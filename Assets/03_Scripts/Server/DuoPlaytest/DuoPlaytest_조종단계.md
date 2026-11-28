@@ -36,6 +36,15 @@ VaroGO.Client.DuoPlaytest.Run("blue", "명령; 명령; ...");
 | `waitfor z2red n` / `z2blue n` / `rope n` / `cp n` | Z2 단계, 밧줄 단계, 체크포인트 order |
 | `waitfor partnerNear x z r` / `partnerIdle` | 상대 위치 / 상대 명령이 끝났을 때 |
 | `log 메모` | 로그에 메모 남기기 |
+| `cam red` / `cam blue` | 게임 카메라가 따라갈 몸 바꾸기 (전환이 끝날 때까지 2.5초 기다림) |
+| `look x z [세로각]` | 지금 켜진 카메라가 그 지점을 바라보게 돌리기 (봇은 카메라를 안 돌림) |
+| `shot 이름` | 게임 카메라 화면 저장 → 프로젝트 루트 `Logs/DuoPlaytest/<ShotFolder>/이름_red|blue.png` |
+| `perf 이름 초` | 그동안 FPS·배치·삼각형·SetPass 평균을 `[Duo] PERF`로 기록 |
+
+- 한 번에 끝까지: `DuoPlaytestStage2Route.RunFull("Stage2_eval/r4")`. Z1 경로는 이웃한 안전 칸만 따라가도록 자동으로 계산한다. 끝나는 신호는 `표시 phaseE`.
+- `Begin`이 `Application.runInBackground`를 켠다. 끄면 에디터 창이 포커스를 잃었을 때 봇이 거의 멈춘다.
+- 큰 프레임 끊김(0.15초 이상)은 `프레임 끊김 dt=`로 기록된다.
+- 관측대(탑뷰)는 범위에 마지막으로 들어온 한 명만 쓸 수 있다. 블루가 나중에 들어가 E를 누르게 한다.
 
 `waitfor`의 제한 시간은 600초다. 다른 명령은 25초다.
 

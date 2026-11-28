@@ -35,6 +35,7 @@ namespace VaroGO.Client
             foreach (var p in PlayerController.All) if (p != null && p.IsLocal) { src = p; break; }
             if (src == null) return "로컬 플레이어 없음";
 
+            Application.runInBackground = true; // 에디터 창이 포커스를 잃어도 봇이 멈추지 않게 (안 켜면 MCP 호출 때만 몇 프레임씩 돈다)
             var go = new GameObject("DuoPlaytest (runtime)");
             Instance = go.AddComponent<DuoPlaytest>();
             Instance.csvPath = csv;
@@ -133,6 +134,8 @@ namespace VaroGO.Client
 
         void Watch()
         {
+            // 큰 프레임 끊김 기록 (셰이더 준비 등). 움직이는 발판에서 떨어지는 원인을 찾을 때 쓴다
+            if (Time.unscaledDeltaTime > 0.15f && Time.frameCount > 10) Log($"프레임 끊김 dt={Time.unscaledDeltaTime:F2}s 레드={Fmt(Red.player.transform.position)} 블루={Fmt(Blue.player.transform.position)}");
             var cp = GameServices.Checkpoints;
             if (cp != null && cp.ActiveOrder != lastCp) { lastCp = cp.ActiveOrder; Log($"체크포인트 활성 order={lastCp}"); }
 
@@ -190,6 +193,7 @@ namespace VaroGO.Client
             bool wasDead;
             bool jumpedThisCmd;
             bool proneOn;
+            float dtLast;
             public int Deaths { get; private set; }
 
             public int QueueCount => queue.Count + (cmd != null ? 1 : 0);
@@ -268,6 +272,7 @@ namespace VaroGO.Client
                     owner.Log($"{name} ▶ {line}");
                 }
                 cmdTime += dt;
+                dtLast = dt;
                 bool done;
                 try { done = Step(); }
                 catch (Exception e) { owner.Log($"{name} 명령 오류 {string.Join(" ", cmd)}: {e.Message}"); done = true; }
@@ -320,9 +325,9 @@ namespace VaroGO.Client
                         proneOn = cmd[1] == "on";
                         Send(Vector2.zero);
                         return true;
-                    case "e":
-                        Send(Vector2.zero, false, true, true);
-                        return true;
+                    case "e": // 상호작용: 처음 한 프레임만 '눌림', 0.12초 동안 '누르고 있음' (탑뷰처럼 누르고 있는 값을 직접 읽는 장치가 놓치지 않게)
+                        Send(Vector2.zero, false, cmdTime <= dtLast, true);
+                        return cmdTime >= 0.12f;
                     case "face": // face x z : 그 지점을 바로 보게 돌린다 (밀기 잡기 전)
                     {
                         var d = new Vector3(F(cmd[1]) - p.x, 0f, F(cmd[2]) - p.z);
@@ -348,6 +353,31 @@ namespace VaroGO.Client
                     case "log":
                         owner.Log($"{name} 메모: {string.Join(" ", cmd, 1, cmd.Length - 1)} 위치={Fmt(p)}");
                         return true;
+                    case "cam": // cam red|blue : 게임 카메라가 따라갈 몸 (그 몸의 카메라 리그만 켠다). Cinemachine 전환이 끝날 때까지 2.5초 기다림
+                        Send(Vector2.zero);
+                        if (cmdTime <= dtLast) owner.UseCamera(cmd[1]);
+                        return cmdTime >= 2.5f;
+                    case "look": // look x z [세로각] : 지금 켜진 카메라가 그 지점을 바라보게 돌린다 (봇은 카메라를 안 돌리므로 평가 캡처용)
+                    {
+                        Send(Vector2.zero);
+                        if (cmdTime <= dtLast) owner.LookAt(F(cmd[1]), F(cmd[2]), cmd.Length > 3 ? F(cmd[3]) : float.NaN);
+                        return cmdTime >= 1.0f;
+                    }
+                    case "shot": // shot 이름 : 지금 게임 카메라 화면을 PNG로 (Logs/DuoPlaytest/<ShotFolder>/)
+                        Send(Vector2.zero);
+                        if (cmdTime < 0.4f) return false; // 카메라가 따라와 자리 잡을 때까지 잠깐
+                        owner.Shot(cmd[1]);
+                        return true;
+                    case "perf": // perf 이름 초 : 그동안 FPS·배치·삼각형 평균
+                    {
+                        Send(Vector2.zero);
+                        float secs = cmd.Length > 2 ? F(cmd[2]) : 5f;
+                        if (cmdTime <= dtLast) owner.PerfBegin();
+                        owner.PerfSample();
+                        if (cmdTime < secs) return false;
+                        owner.PerfEnd(cmd[1]);
+                        return true;
+                    }
                     default:
                         owner.Log($"{name} 모르는 명령 {cmd[0]}");
                         return true;
@@ -393,6 +423,86 @@ namespace VaroGO.Client
                     default: throw new Exception("모르는 조건 " + cmd[i]);
                 }
             }
+        }
+
+        // ---- 평가용: 카메라 바꾸기 · 화면 캡처 · 성능 ----
+        public static string ShotFolder = "Stage2_eval/r1";
+        string camOwner = "red";
+
+        GameObject Rig(PlayerController p)
+        {
+            var f = typeof(PlayerController).GetField("cameraRig", Any);
+            return f != null ? f.GetValue(p) as GameObject : null;
+        }
+
+        public void UseCamera(string who)
+        {
+            var redRig = Rig(Red.player); var blueRig = Rig(Blue.player);
+            Blue.cameraOff = true; // LateUpdate가 다시 끄지 않게
+            if (redRig) redRig.SetActive(who != "blue");
+            if (blueRig) blueRig.SetActive(who == "blue");
+            camOwner = who == "blue" ? "blue" : "red";
+            Log($"카메라 → {camOwner}");
+        }
+
+        public void LookAt(float x, float z, float pitch)
+        {
+            var owner = camOwner == "blue" ? Blue.player : Red.player;
+            var rig = Rig(owner);
+            if (rig == null) return;
+            var orbType = Type.GetType("Unity.Cinemachine.CinemachineOrbitalFollow, Unity.Cinemachine");
+            var orb = orbType != null ? rig.GetComponent(orbType) : null;
+            if (orb == null) { Log("look: OrbitalFollow 없음"); return; }
+            var p = owner.transform.position;
+            float yaw = Mathf.Atan2(x - p.x, z - p.z) * Mathf.Rad2Deg;
+            SetAxis(orbType, orb, "HorizontalAxis", yaw);
+            if (!float.IsNaN(pitch)) SetAxis(orbType, orb, "VerticalAxis", pitch);
+            Log($"카메라 방향 yaw={yaw:F0}" + (float.IsNaN(pitch) ? "" : $" pitch={pitch:F0}"));
+        }
+
+        static void SetAxis(Type t, Component orb, string field, float value)
+        {
+            var f = t.GetField(field);
+            object axis = f.GetValue(orb);
+            var vf = axis.GetType().GetField("Value");
+            vf.SetValue(axis, value);
+            f.SetValue(orb, axis);
+        }
+
+        public void Shot(string name)
+        {
+            var cam = Camera.main;
+            if (cam == null) { Log("캡처 실패: Main Camera 없음"); return; }
+            int w = 1600, h = 900;
+            var lods = FindObjectsByType<LODGroup>(FindObjectsSortMode.None);
+            foreach (var l in lods) l.ForceLOD(0);
+            var rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+            var prevTarget = cam.targetTexture;
+            cam.targetTexture = rt; cam.Render(); cam.targetTexture = prevTarget;
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
+            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            foreach (var l in lods) l.ForceLOD(-1);
+            string dir = System.IO.Path.Combine(System.IO.Directory.GetParent(Application.dataPath).FullName, "Logs", "DuoPlaytest", ShotFolder);
+            System.IO.Directory.CreateDirectory(dir);
+            string file = System.IO.Path.Combine(dir, $"{name}_{camOwner}.png");
+            System.IO.File.WriteAllBytes(file, tex.EncodeToPNG());
+            Destroy(tex);
+            Log($"캡처 {name}_{camOwner}.png");
+        }
+
+        int perfFrames; float perfTime; double perfBatches, perfTris, perfSetPass;
+        public void PerfBegin() { perfFrames = 0; perfTime = 0; perfBatches = perfTris = perfSetPass = 0; }
+        public void PerfSample()
+        {
+            perfFrames++; perfTime += Time.unscaledDeltaTime;
+            perfBatches += UnityEditor.UnityStats.batches; perfTris += UnityEditor.UnityStats.triangles; perfSetPass += UnityEditor.UnityStats.setPassCalls;
+        }
+        public void PerfEnd(string name)
+        {
+            if (perfFrames == 0) return;
+            Log($"PERF {name} fps={perfFrames / Mathf.Max(perfTime, 0.001f):F1} 배치={perfBatches / perfFrames:F0} 삼각형={perfTris / perfFrames:F0} setpass={perfSetPass / perfFrames:F0} 카메라={camOwner}");
         }
 
         // 봇끼리 맞추는 표시: "mark 이름" 명령 대신 Run 스크립트에서 Mark를 쓴다
