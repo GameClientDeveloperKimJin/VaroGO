@@ -191,12 +191,7 @@ namespace VaroGO.Client
                 float dist = moveSpeed * dt;
                 if (Free(dir, dist + 0.02f, true)) step += dir * dist;
             }
-            bool wasMoving = Moving;
             Moving = step != Vector3.zero;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (debugOverlay && Moving != wasMoving)
-                Debug.Log($"[Push] {name} {(Moving ? "움직임 시작" : "멈춤")} 위치={pos:F2} 미는 인원={ActivePushers}/{requiredPushers}");
-#endif
 
             // 받침이 없으면 떨어진다 (절벽 아래로 밀어 다리 만들기)
             float down = (fallSpeed + fallGravity * dt) * dt;

@@ -89,7 +89,7 @@ namespace VaroGO.Client
             openedFrame = Time.frameCount;
             wasHeld = true; // 켤 때 누른 키를 떼기 전까지는 끄지 않는다
             if (topCamera != null) topCamera.enabled = true;
-            if (bridge != null) bridge.SetHintsVisible(true);
+            if (bridge != null) bridge.SetHintsVisible(true, player.Role);
             if (hideWhileViewing != null)
             {
                 hiddenStates = new bool[hideWhileViewing.Length];

@@ -196,9 +196,6 @@ namespace VaroGO.Client
             }
             carrier.SetPositionAndRotation(liftStart, p.transform.rotation);
             p.SetSeat(carrier, false);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Z3] 끌어올리기 시작 역할={p.Role} 위치={liftStart}");
-#endif
         }
 
         void UpdateLift()
@@ -215,9 +212,6 @@ namespace VaroGO.Client
             var p = passenger;
             Release();
             p.Teleport(end, rescueTop.rotation);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Z3] 끌어올리기 끝 역할={p.Role} 위치={end}");
-#endif
             SetStage(3);
         }
 

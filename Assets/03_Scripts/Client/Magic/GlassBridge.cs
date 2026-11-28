@@ -234,16 +234,20 @@ namespace VaroGO.Client
         }
 
         // ---- 탑뷰 표시 (TopViewConsole이 켠다) ----
-        public void SetHintsVisible(bool on)
+        // viewerRole: 탑뷰를 보는 사람의 역할 (None이면 이 PC의 로컬 역할). 온라인은 PC마다 로컬이 한 명이라 같고,
+        // 한 에디터 2인 테스트에서 블루가 볼 때도 블루 칸이 보이게 한다.
+        public void SetHintsVisible(bool on, PlayerRole viewerRole = PlayerRole.None)
         {
             hintsOn = on;
+            hintRole = viewerRole;
             RefreshHints();
         }
+        PlayerRole hintRole = PlayerRole.None;
 
         void RefreshHints()
         {
             if (tiles == null) return;
-            var role = SwitchStates.LocalRole;
+            var role = hintRole != PlayerRole.None ? hintRole : SwitchStates.LocalRole;
             bool all = MagicVisibility.DebugShowAll;
             long layout = Layout;
             int broken = Broken;
@@ -350,9 +354,6 @@ namespace VaroGO.Client
         {
             var t = tiles[index];
             t.requested = true;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Z1] 깨짐 요청 칸={index} 종류={Kind(Layout, index)} 라운드={Round}");
-#endif
             var n = Net;
             if (n != null) { n.RequestBreak(index, n.Round); return; }
             if (GameServices.IsOnline) return;
@@ -370,18 +371,12 @@ namespace VaroGO.Client
             if (n != null) n.RequestFail(n.Round);
             else if (!GameServices.IsOnline) { NewLocalRound(); Apply(); }
             // 떨어진 본인은 기다리지 않고 바로 돌아간다 (상대는 Failed를 받고 돌아간다)
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Z1] 시작점으로 복귀 (원인: 내가 떨어짐) 역할={local.Role}");
-#endif
             Teleport(local);
             // 오프라인에서 로컬 몸이 둘이면(한 에디터 2인 테스트) 다른 몸도 Failed를 받은 것처럼 돌려보낸다
             if (!GameServices.IsOnline)
                 foreach (var p in PlayerController.All)
                 {
                     if (p == null || p == local || !p.IsLocal || p.IsDead || p.IsSeated || !zone.Contains(p.transform.position)) continue;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                    Debug.Log($"[Z1] 시작점으로 복귀 (원인: 상대 추락) 역할={p.Role}");
-#endif
                     Teleport(p);
                 }
         }
@@ -396,9 +391,6 @@ namespace VaroGO.Client
                 if (Time.time < graceUntil) return; // 방금 내가 떨어져 이미 돌아갔다
                 if (!zone.Contains(p.transform.position)) return; // 다리 구역 밖(이미 Z2로 감)은 그대로
                 graceUntil = Time.time + 1f;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                Debug.Log($"[Z1] 시작점으로 복귀 (원인: 상대 추락) 역할={p.Role}");
-#endif
                 Teleport(p);
             }
         }
