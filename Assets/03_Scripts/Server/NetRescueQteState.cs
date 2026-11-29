@@ -19,6 +19,7 @@ namespace VaroGO.Net
         [Networked] int OutcomeNet { get; set; }
         [Networked] double OutcomeTimeNet { get; set; }
         [Networked] int VariantNet { get; set; }
+        [Networked] int AttemptNet { get; set; }
 
         bool spawned;
 
@@ -31,15 +32,17 @@ namespace VaroGO.Net
         public int Outcome => spawned ? OutcomeNet : 0;
         public double OutcomeTime => spawned ? OutcomeTimeNet : 0d;
         public int Variant => spawned ? VariantNet : 0;
+        public int Attempt => spawned ? AttemptNet : 0;
 
         public override void Spawned() => spawned = true;
         public override void Despawned(NetworkRunner runner, bool hasState) => spawned = false;
 
-        public void Begin(double startTime, PlayerRole rescuer, int variant)
+        public void Begin(double startTime, PlayerRole rescuer, int variant, int attempt)
         {
             if (!spawned || !HasStateAuthority) return;
             SeqNet++;
             VariantNet = variant;
+            AttemptNet = attempt;
             StartTimeNet = startTime;
             RescuerNet = rescuer;
             HangerResultNet = 0;
@@ -47,7 +50,7 @@ namespace VaroGO.Net
             OutcomeNet = 0;
             OutcomeTimeNet = 0d;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Net] 구출 QTE 시작 #{SeqNet} 화면={variant} 구하는 사람={rescuer}");
+            Debug.Log($"[Net] 구출 QTE 시작 #{SeqNet} 화면={variant} 기회={attempt} 구하는 사람={rescuer}");
 #endif
         }
 

@@ -124,12 +124,20 @@ namespace VaroGO.Client
         public float rescueQteGrace = 0.35f;
         [Tooltip("판정 표시를 보여 주는 시간 (초)")]
         public float rescueQteResultHold = 0.9f;
+        [Tooltip("구출 기회 횟수. 둘 중 한 명이라도 놓치면 기회 하나를 쓰고, 남아 있으면 손을 놓지 않고 바로 다시 한다. 다 쓰면 떨어진다 (1 = 한 번에 실패)")]
+        [Range(1, 5)] public int rescueQteAttempts = 2;
+        [Tooltip("실패 표시 뒤 다음 기회가 시작될 때까지 (초)")]
+        public float rescueQteRetryDelay = 0.8f;
         [Tooltip("구출 QTE 화면 프리팹 4종. 순서 = 시안 번호 (0: 1안 맞잡은 원형 링, 1: 2안 양방향 합류 슬라이더, 2: 3안 반원 진자, 3: 4안 세로 게이지). 비어 있는 칸은 뽑지 않는다")]
         public GameObject[] rescueQteUis = new GameObject[4];
+        [Tooltip("매달린 동료 옆에서 구하는 사람 화면에 뜨는 '[E] 끌어올리기' 안내 프리팹 (UI_RescuePrompt). 비우면 예전 회색 글상자")]
+        public GameObject rescuePromptUi;
         [Tooltip("핑 원형 메뉴·찍힌 핑 그림 묶음 (PingSkin). 비우면 그레이박스(OnGUI)로 그린다")]
         public PingSkin pingSkin;
         [Tooltip("일시정지·음성 설정 메뉴 프리팹 (UI_PauseVoice). 씬에 메뉴가 없으면(코스 씬 바로 Play) 로컬 플레이어가 하나 만든다")]
         public GameObject pauseMenuUi;
+        [Tooltip("'파트너 재접속 대기 중' 화면 그림 묶음 (PartnerLostSkin, 로비 세트). 비우면 회색 상자")]
+        public UI.PartnerLostSkin partnerLostSkin;
         [Tooltip("0 = 채워진 시안 중 무작위. 1~4 = 그 시안만 (테스트용)")]
         [Range(0, 4)] public int rescueQteForceVariant = 0;
 

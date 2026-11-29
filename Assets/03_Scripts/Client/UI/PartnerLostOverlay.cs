@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -11,13 +12,19 @@ namespace VaroGO.Client.UI
     /// C2-03: 세션이 PartnerLost면 "파트너 재접속 대기 중 (n초)" + 나가기 버튼을 덮어 보여준다.
     /// 보이는 동안 플레이어 입력을 잠근다 (PlayerInputReader.Blocked).
     /// 씬에 따로 놓지 않는다. 게임 시작 시 스스로 하나 만들어 씬이 바뀌어도 유지한다.
+    /// 모양: 처음엔 회색 상자. 로컬 플레이어가 생기면 PlayerTuning.partnerLostSkin(로비 세트)을 ApplySkin으로 입힌다 (2026-11-30).
     /// </summary>
     public class PartnerLostOverlay : MonoBehaviour
     {
         const string Title = "파트너 재접속 대기 중";
 
+        static PartnerLostOverlay instance;
+        static PartnerLostSkin pendingSkin;
+
         GameObject root;
         Text messageText;
+        TMP_Text skinSeconds; // 로비 세트: 초는 따로 한 줄
+        PartnerLostSkin skin;
         float shownSeconds = -1f;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // 서버 끊김 처리(S2-04) 전 확인용: F9로 끊김 상태를 흉내 낸다
@@ -33,9 +40,32 @@ namespace VaroGO.Client.UI
             go.AddComponent<PartnerLostOverlay>();
         }
 
-        void Awake() => Build();
+        void Awake()
+        {
+            instance = this;
+            Build();
+            if (pendingSkin != null) ApplySkin(pendingSkin);
+        }
 
-        void OnDestroy() => PlayerInputReader.Blocked = false;
+        void OnDestroy()
+        {
+            if (instance == this) instance = null;
+            PlayerInputReader.Blocked = false;
+        }
+
+        /// <summary>로비 세트 그림을 입힌다 (같은 스킨이면 아무것도 안 한다). 로컬 플레이어가 부른다</summary>
+        public static void ApplySkin(PartnerLostSkin s)
+        {
+            if (s == null) return;
+            pendingSkin = s;
+            if (instance == null || instance.skin == s) return;
+            instance.skin = s;
+            bool on = instance.root != null && instance.root.activeSelf;
+            if (instance.root != null) Destroy(instance.root);
+            instance.BuildSkinned(s);
+            instance.root.SetActive(on);
+            instance.shownSeconds = -1f;
+        }
 
         void Update()
         {
@@ -67,7 +97,8 @@ namespace VaroGO.Client.UI
             float whole = Mathf.Floor(seconds);
             if (whole == shownSeconds) return;
             shownSeconds = whole;
-            messageText.text = $"{Title} ({whole:0}초)";
+            if (skinSeconds != null) skinSeconds.text = $"{whole:0}초";
+            else messageText.text = $"{Title} ({whole:0}초)";
         }
 
         void Leave()
@@ -135,6 +166,94 @@ namespace VaroGO.Client.UI
             labelText.text = "나가기";
 
             root.SetActive(false);
+        }
+
+        // 로비 세트 (일시정지 판과 같은 짜임): 어두운 바탕 + 판 + 제목 띠 "연결 끊김" + 본문 + 초 + [나가기]
+        void BuildSkinned(PartnerLostSkin s)
+        {
+            root = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            root.transform.SetParent(transform, false);
+            var canvas = root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 1000;
+            var scaler = root.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var dim = NewChild("Dim", root.transform);
+            Stretch(dim);
+            dim.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 140f / 255f);
+
+            var panel = NewChild("Panel", root.transform);
+            panel.sizeDelta = new Vector2(640f, 400f);
+            Sliced(panel, s.panel, s.panelPpu);
+
+            var header = NewChild("Header", panel);
+            header.anchorMin = header.anchorMax = new Vector2(0.5f, 1f);
+            header.pivot = new Vector2(0.5f, 1f);
+            header.offsetMin = new Vector2(-270f, -110f);
+            header.offsetMax = new Vector2(270f, 10f);
+            Sliced(header, s.titleBar, s.titleBarPpu);
+            var title = NewChild("Title", header);
+            Stretch(title);
+            title.offsetMin = new Vector2(60f, 8f);
+            title.offsetMax = new Vector2(-60f, 0f);
+            Tmp(title, "연결 끊김", 40f, s.font, s.titleMaterial, s.titleColor);
+
+            var body = NewChild("Message", panel);
+            body.anchoredPosition = new Vector2(0f, 30f);
+            body.sizeDelta = new Vector2(560f, 50f);
+            Tmp(body, Title, 34f, s.font, null, s.bodyColor);
+
+            var sec = NewChild("Seconds", panel);
+            sec.anchoredPosition = new Vector2(0f, -22f);
+            sec.sizeDelta = new Vector2(300f, 44f);
+            skinSeconds = Tmp(sec, "0초", 30f, s.font, null, s.bodyColor);
+
+            var button = NewChild("LeaveButton", panel);
+            button.anchoredPosition = new Vector2(0f, -112f);
+            button.sizeDelta = new Vector2(320f, 88f);
+            var img = Sliced(button, s.button, s.buttonPpu);
+            var b = button.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            if (s.button != null)
+            {
+                b.transition = Selectable.Transition.SpriteSwap;
+                b.spriteState = new SpriteState { highlightedSprite = s.buttonHover, selectedSprite = s.buttonHover, pressedSprite = s.buttonPressed };
+            }
+            b.onClick.AddListener(Leave);
+            var label = NewChild("Label", button);
+            Stretch(label);
+            label.offsetMin = new Vector2(10f, 4f);
+            label.offsetMax = new Vector2(-10f, -4f);
+            Tmp(label, "나가기", 34f, s.font, s.buttonTextMaterial, s.buttonTextColor);
+        }
+
+        static Image Sliced(RectTransform rt, Sprite sprite, float ppu)
+        {
+            var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = sprite;
+            if (sprite != null)
+            {
+                img.type = Image.Type.Sliced;
+                img.pixelsPerUnitMultiplier = ppu;
+            }
+            return img;
+        }
+
+        static TMP_Text Tmp(RectTransform rt, string text, float size, TMP_FontAsset font, Material mat, Color color)
+        {
+            var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            if (font != null) t.font = font;
+            if (mat != null) t.fontSharedMaterial = mat;
+            t.text = text;
+            t.fontSize = size;
+            t.color = color;
+            t.alignment = TextAlignmentOptions.Center;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.raycastTarget = false;
+            return t;
         }
 
         static RectTransform NewChild(string name, Transform parent)

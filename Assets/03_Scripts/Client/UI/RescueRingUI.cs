@@ -134,8 +134,8 @@ namespace VaroGO.Client
             keyImg.gameObject.SetActive(!done && v.MyResult == 0);
 
             string text;
-            if (done) text = v.Outcome == 1 ? "성공!" : "놓쳤다…";
-            else if (waiting) text = v.IAmHanger ? "손을 잡았다!" : "손을 잡았다!";
+            if (done) text = v.Outcome == 1 ? "성공!" : v.Retry ? "한 번 더!" : "놓쳤다…";
+            else if (waiting) text = WaitText(v);
             else if (v.MyResult == 1) text = "좋아! 동료 기다리는 중";
             else if (v.MyResult == 2) text = "빗나갔다!";
             else text = "링이 초록에 겹칠 때 E!";

@@ -30,6 +30,13 @@ namespace VaroGO.Client
             return on;
         }
 
+        // 손 잡은 직후 문구. 두 번째 기회부터는 남은 기회를 알려 준다
+        protected static string WaitText(PlayerController.RescueQteView v)
+        {
+            if (v.Attempt <= 1) return "손을 잡았다!";
+            return v.Attempt >= v.MaxAttempts ? "마지막 기회!" : $"다시! ({v.Attempt}/{v.MaxAttempts})";
+        }
+
         // 화면 Canvas (Overlay, 1920×1080 기준)
         protected Canvas SetupCanvas(int sortingOrder)
         {

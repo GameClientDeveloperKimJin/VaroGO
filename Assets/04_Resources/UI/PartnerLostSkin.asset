@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0349482c4356a9b4983f9f262b161366, type: 3}
+  m_Name: PartnerLostSkin
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.PartnerLostSkin
+  panel: {fileID: 21300000, guid: 0a20473f4930482d890ea055c2f461f5, type: 3}
+  panelPpu: 2
+  titleBar: {fileID: 21300000, guid: e9eab15238084a5e89d9e376ae44a617, type: 3}
+  titleBarPpu: 2.6
+  button: {fileID: 21300000, guid: 3987a0e6fad34cbcbe87fc18ef2e0197, type: 3}
+  buttonHover: {fileID: 21300000, guid: 34852cd2e8094a628ba6bb541542893e, type: 3}
+  buttonPressed: {fileID: 21300000, guid: 6b63f2565997475e8bc4aa7e8d959912, type: 3}
+  buttonPpu: 2
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  titleMaterial: {fileID: 2100000, guid: ccabdd28e148d8b418bb10e3612d564f, type: 2}
+  titleColor: {r: 1, g: 0.96862745, b: 0.9019608, a: 1}
+  bodyColor: {r: 0.36862746, g: 0.21960784, b: 0.101960786, a: 1}
+  buttonTextMaterial: {fileID: 5173919011705305390, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  buttonTextColor: {r: 0.36862746, g: 0.21960784, b: 0.101960786, a: 1}

@@ -1394,8 +1394,9 @@ namespace VaroGO.Client
             if (HasQteUi && TryGetRescueQteView(out _)) return; // 구출 QTE는 링 UI가 안내한다
             if (bound) text = $"묶였어요! 파트너가 옆에서 A/D를 번갈아 눌러 구해 줘야 해요  ({rescueCount}/{tuning.rescuePresses})";
             else if (rescuing) text = $"A/D 번갈아 눌러 구출!  ({rescueSent})";
-            else if (hanging) text = tuning.ledgeSelfClimb ? "W/Space 올라가기 · S 놓기" : "매달렸어요! 파트너가 와서 E로 끌어올려 줘야 해요";
-            else if (ledgeRescuer) text = $"E 파트너 끌어올리기  ({ledgeRescueSent}/{Mathf.Max(1, tuning.ledgeRescuePresses)})";
+            // 매달린 사람 화면에는 구출 안내를 띄우지 않는다 (2026-11-30 KJ). 혼자 올라가기 치트일 때만 조작 안내
+            else if (hanging) { if (tuning.ledgeSelfClimb) text = "W/Space 올라가기 · S 놓기"; }
+            else if (ledgeRescuer) { if (!hasRescuePromptUi) text = "E 끌어올리기"; } // 새 안내는 LedgeRescuePromptUI
             else if (carried != null) text = "E 던지기";
             else if (grabbedPushable != null)
                 text = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving

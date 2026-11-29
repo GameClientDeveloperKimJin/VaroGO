@@ -18,7 +18,11 @@ namespace VaroGO.Client
             public float OutcomeAge;     // 판정 뒤 지난 시간 (초)
             public PlayerRole MyRole, PartnerRole;
             public int Variant;          // 1 링, 2 합류 슬라이더, 3 진자, 4 세로 게이지
+            public int Attempt, MaxAttempts; // 몇 번째 기회 / 전체 기회
+            public bool Retry;           // 실패했지만 기회가 남아 곧 다시 한다
             public Vector3 Anchor;       // 맞잡은 손 (월드)
+            public Vector3 MyPos, PartnerPos; // 두 캐릭터 몸 가운데 (월드, 4안 세로 게이지)
+            public float MyPressT;       // 내가 E를 누른 순간의 진행 t (안 눌렀으면 -1)
         }
 
         IRescueQteState qteNet;
@@ -28,6 +32,7 @@ namespace VaroGO.Client
         int qteSeenSeq;      // 구하는 쪽: 손 잡는 자세를 잡은 QTE 번호
         int myPressSeq;      // 내가 이미 누른 QTE 번호 (한 번만)
         int myPressResult;
+        float myPressT = -1f;
         readonly System.Collections.Generic.List<GameObject> qteUis = new System.Collections.Generic.List<GameObject>();
         bool qteUiBuilt;
 
@@ -48,6 +53,13 @@ namespace VaroGO.Client
         // 진행 중 (판정 전). 오래된 값(매달린 사람이 나감 등)은 끝난 것으로 본다
         bool QteLive(IRescueQteState s) =>
             s != null && s.Seq > 0 && s.Outcome == 0 && QteNow - s.StartTime < QteTotal + 2f;
+
+        int MaxAttempts => Mathf.Max(1, tuning.rescueQteAttempts);
+
+        // 실패했지만 기회가 남아 있다 → 매달린 PC가 곧 다음 기회를 시작한다
+        bool QteRetryPending(IRescueQteState s) =>
+            s != null && s.Seq > 0 && s.Outcome == 2 && Mathf.Max(1, s.Attempt) < MaxAttempts
+            && QteNow - s.OutcomeTime < tuning.rescueQteRetryDelay + 2f;
 
         // 판정 뒤 결과 표시 중
         bool QteHolding(IRescueQteState s) =>
@@ -72,7 +84,8 @@ namespace VaroGO.Client
             var s = QteState;
             if (s == null) return false;
             if (QteLive(s)) return true; // 이미 진행 중 (늦게 온 E는 버린다)
-            s.Begin(QteNow, ledgeRescueFrom, PickQteVariant());
+            if (QteRetryPending(s)) return true; // 다음 기회를 기다리는 중 (새로 시작하지 않는다)
+            s.Begin(QteNow, ledgeRescueFrom, PickQteVariant(), 1);
             return true;
         }
 
@@ -95,6 +108,13 @@ namespace VaroGO.Client
         bool UpdateQteHanger()
         {
             var s = QteState;
+            if (QteRetryPending(s))
+            {
+                // 실패 표시를 잠깐 보여 준 뒤 같은 화면으로 다음 기회. 그동안 손은 놓지 않는다
+                if (QteNow - s.OutcomeTime >= tuning.rescueQteRetryDelay)
+                    s.Begin(QteNow, s.Rescuer, s.Variant, Mathf.Max(1, s.Attempt) + 1);
+                return false;
+            }
             if (!QteLive(s)) return false;
             int h = s.HangerResult, r = s.RescuerResult;
             if (!GameServices.IsOnline)
@@ -110,8 +130,9 @@ namespace VaroGO.Client
             else if (QteNow - s.StartTime > QteTotal) outcome = 2; // 시간 안에 못 누름
             if (outcome == 0) return false;
             s.SetOutcome(outcome, QteNow);
-            if (outcome == 1) StartClimb(true);
-            else ReleaseLedge();
+            if (outcome == 1) { StartClimb(true); return true; }
+            if (Mathf.Max(1, s.Attempt) < MaxAttempts) return false; // 기회 남음: 매달린 채 다음 기회
+            ReleaseLedge();
             return true;
         }
 
@@ -131,6 +152,7 @@ namespace VaroGO.Client
             if (res == 0) return;
             myPressSeq = s.Seq;
             myPressResult = res;
+            myPressT = QteProgress(s);
             s.SetHangerResult(res);
         }
 
@@ -143,7 +165,8 @@ namespace VaroGO.Client
             if (p == null) return null;
             var s = p.QteState;
             if (s == null || s.Seq == 0 || s.Rescuer != Role) return null;
-            return QteLive(s) || (includeHold && QteHolding(s)) ? s : null;
+            // 다음 기회를 기다리는 동안에도 구하는 사람은 손을 잡은 채 서 있는다
+            return QteLive(s) || QteRetryPending(s) || (includeHold && QteHolding(s)) ? s : null;
         }
 
         // TryLedgeRescue에서. QTE 중이면 E를 타이밍 입력으로 쓴다
@@ -159,6 +182,7 @@ namespace VaroGO.Client
                 {
                     myPressSeq = s.Seq;
                     myPressResult = res;
+                    myPressT = QteProgress(s);
                     rescuePressedAt = Time.time; // 성공해서 파트너가 올라오면 끌어올리기 자세 (PlayPullUp)
                     s.SendRescuerResult(s.Seq, res);
                 }
@@ -197,7 +221,23 @@ namespace VaroGO.Client
                 if (ui != null) ui.Bind(this, i + 1);
                 qteUis.Add(go);
             }
+            if (tuning.rescuePromptUi != null)
+            {
+                var go = Instantiate(tuning.rescuePromptUi);
+                go.name = tuning.rescuePromptUi.name + " (" + name + ")";
+                var prompt = go.GetComponent<LedgeRescuePromptUI>();
+                if (prompt != null) prompt.Bind(this);
+                qteUis.Add(go);
+                hasRescuePromptUi = true;
+            }
         }
+
+        bool hasRescuePromptUi;
+
+        // 구하는 사람 화면 "[E] 끌어올리기" 안내 (LedgeRescuePromptUI). 매달린 사람 화면에는 안 뜬다. QTE 중에는 QTE 화면이 안내
+        public bool ShowLedgeRescuePrompt =>
+            IsLocal && ledgeRescuer && !dead && !PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen && !PlayerInputReader.PauseOpen
+            && !TryGetRescueQteView(out _);
 
         bool HasQteUi => qteUis.Count > 0;
 
@@ -205,6 +245,7 @@ namespace VaroGO.Client
         // 이미 있으면(타이틀부터 시작) 아무것도 안 한다. 중복은 PersistentUI가 막는다
         void EnsurePauseMenu()
         {
+            if (IsLocal && tuning.partnerLostSkin != null) UI.PartnerLostOverlay.ApplySkin(tuning.partnerLostSkin); // 같은 스킨이면 바로 돌아온다
             if (!IsLocal || tuning.pauseMenuUi == null || UI.PauseMenu.Exists) return;
             var go = Instantiate(tuning.pauseMenuUi);
             go.name = tuning.pauseMenuUi.name;
@@ -223,7 +264,7 @@ namespace VaroGO.Client
             IRescueQteState s = null;
             bool hanger = false;
             var own = QteState;
-            if (own != null && own.Seq > 0 && (QteLive(own) || QteHolding(own))) { s = own; hanger = true; }
+            if (own != null && own.Seq > 0 && (QteLive(own) || QteRetryPending(own) || QteHolding(own))) { s = own; hanger = true; }
             else s = PartnerQte(true);
             if (s == null) return false;
 
@@ -233,6 +274,9 @@ namespace VaroGO.Client
             v.Window = tuning.rescueQteWindow;
             v.IAmHanger = hanger;
             v.Variant = s.Variant > 0 ? s.Variant : 1;
+            v.Attempt = Mathf.Max(1, s.Attempt);
+            v.MaxAttempts = MaxAttempts;
+            v.Retry = QteRetryPending(s);
             v.Outcome = s.Outcome;
             v.OutcomeAge = s.Outcome != 0 ? (float)(QteNow - s.OutcomeTime) : 0f;
             v.MyRole = Role;
@@ -243,10 +287,20 @@ namespace VaroGO.Client
             v.PartnerResult = hanger ? s.RescuerResult : s.HangerResult;
             var hangerPc = hanger ? this : partner;
             var rescuerPc = hanger ? partner : this;
+            v.MyPressT = myPressSeq == s.Seq ? myPressT : -1f;
+            v.MyPos = BodyPoint();
+            v.PartnerPos = partner != null ? partner.BodyPoint() : v.MyPos;
             v.Anchor = hangerPc != null && rescuerPc != null
                 ? (hangerPc.HandPoint() + rescuerPc.HandPoint()) * 0.5f
                 : HandPoint();
             return true;
+        }
+
+        // 몸 가운데 (발 + 키의 절반)
+        Vector3 BodyPoint()
+        {
+            float h = cc != null ? cc.height : 1.8f;
+            return transform.position + Vector3.up * h * 0.5f;
         }
 
         // 양손 가운데 (휴머노이드가 아니면 머리 높이)
