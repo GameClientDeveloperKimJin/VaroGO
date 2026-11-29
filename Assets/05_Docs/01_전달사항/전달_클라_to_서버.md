@@ -43,6 +43,7 @@
 - **무엇을**: 아트_UI ② 리소스(KJ 승인) 적용. `LobbyUI`가 찾는 경로·이름은 그대로, 새 오브젝트는 추가만: `JoinCodePopup/Window/GuideText`, `PasteButton/Icon`, `CodeBar/CodeLabel`, `CopyCodeButton/Icon`, `SteamInviteButton/InviteIcon`, `VisibilityTag/LockIcon`, `PrivateNoticeText/LockIcon`, 토글 `RadioBg`. 붙여넣기·복사 버튼은 아이콘만(Label 끔). 팝업 Footer 순서: 확인(초록) → 취소. `CodeInput` 바탕은 투명(6칸 위에 겹쳐 키 입력만).
 - **상태 그림**: 클라 `LobbySkinState`(UI_Lobby 루트)가 `NetBootstrap`을 읽어 그림만 바꿈 — 팀 버튼(기본/내가/상대/둘 다), 준비 버튼(준비 초록 ↔ 준비 취소 주황), 공개 태그 색·자물쇠, 코드 6칸(빈칸/입력됨/ErrorText 켜지면 오류). 팀 버튼은 `interactable=false`여도 색이 바래지 않게 disabledColor 흰색. `RoomStageReadyBadge`(슬롯마다)가 `GetSlot(i).Ready`로 이름표 옆 배지 교체. 이름표 테두리 색(`RoomStageView`)은 그대로.
 - **영향**: 동작·네트워크 변화 없음. Play로 확인: 팝업 2개, 방 만들기 → 대기실(팀 선택 → 내 팀 금빛 테두리, 준비·시작 비활성 그림), 나가기. 에러 0.
+- **2026-11-29 KJ**: 대기실(RoomPanel) 배치를 원래 UX로 되돌림(그림은 새 리소스 유지) — 방 정보 왼쪽 위 640×80, 방 코드 바 오른쪽 위 660×80(복사·친구 초대 포함), 나가기 오른쪽 위, 팀·준비 판 왼쪽 아래 620×250, 게임 시작 오른쪽 아래 360×110. 팀 버튼만 270×72 → 270×92(그림 비율 때문에 별이 찌그러짐). 오브젝트 경로·이름 변화 없음.
 - **⚠ 서버 파일 수정 (KJ 직접 지시 2026-11-28)**: `Server/Lobby/LobbyUI.cs:339` 대기실 공개 태그 글자 `"비밀"` → `"비공개"`(한 줄). 같이 클라 프리팹 문구도 맞춤: 방 만들기 토글 "비밀" → "비공개", 안내문 "비밀방은…" → "비공개 방은…", 초대 버튼 "스팀 초대" → "친구 초대".
 - **서버가 할 일**: 확인만. 위 한 줄 변경을 알고 있기.
 
