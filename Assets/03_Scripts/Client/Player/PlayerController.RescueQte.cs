@@ -1,0 +1,229 @@
+using UnityEngine;
+using VaroGO.Shared;
+
+namespace VaroGO.Client
+{
+    // 매달림 구출 QTE (ui_4.md). 구하는 사람이 E로 손을 잡으면 매달린 사람 PC가 QTE를 시작하고,
+    // 두 화면 모두 같은 GameClock 시각으로 링을 그린다. 각자 자기 화면에서 E를 눌러 판정(성공 구간 안/밖)을 정하고,
+    // 매달린 PC가 둘 다 성공 → 끌어올리기 / 한 명이라도 실패·시간 초과 → 손을 놓고 떨어짐.
+    // UI(1안 링 등)는 TryGetRescueQteView로 값만 읽는다.
+    public partial class PlayerController
+    {
+        public struct RescueQteView
+        {
+            public float Progress;       // 링 진행 0~1 (준비 중에는 음수)
+            public float Target, Window; // 성공 구간 가운데·반폭
+            public bool IAmHanger;
+            public int MyResult, PartnerResult, Outcome; // 0 아직, 1 성공, 2 실패
+            public float OutcomeAge;     // 판정 뒤 지난 시간 (초)
+            public PlayerRole MyRole, PartnerRole;
+            public Vector3 Anchor;       // 맞잡은 손 (월드)
+        }
+
+        IRescueQteState qteNet;
+        bool qteNetResolved;
+        LocalRescueQteState qteLocal;
+        PlayerRole ledgeRescueFrom = PlayerRole.None;
+        int qteSeenSeq;      // 구하는 쪽: 손 잡는 자세를 잡은 QTE 번호
+        int myPressSeq;      // 내가 이미 누른 QTE 번호 (한 번만)
+        int myPressResult;
+        RescueRingUI qteUi;
+
+        IRescueQteState QteState
+        {
+            get
+            {
+                if (!qteNetResolved) { qteNetResolved = true; qteNet = GetComponent<IRescueQteState>(); }
+                if (GameServices.IsOnline) return qteNet != null && qteNet.Ready ? qteNet : null;
+                return qteLocal ??= new LocalRescueQteState();
+            }
+        }
+
+        static double QteNow => GameServices.Clock != null ? GameServices.Clock.Now : Time.timeAsDouble;
+
+        float QteTotal => tuning.rescueQteLead + tuning.rescueQteDuration + tuning.rescueQteGrace;
+
+        // 진행 중 (판정 전). 오래된 값(매달린 사람이 나감 등)은 끝난 것으로 본다
+        bool QteLive(IRescueQteState s) =>
+            s != null && s.Seq > 0 && s.Outcome == 0 && QteNow - s.StartTime < QteTotal + 2f;
+
+        // 판정 뒤 결과 표시 중
+        bool QteHolding(IRescueQteState s) =>
+            s != null && s.Seq > 0 && s.Outcome != 0 && QteNow - s.OutcomeTime <= tuning.rescueQteResultHold;
+
+        float QteProgress(IRescueQteState s) =>
+            (float)((QteNow - (s.StartTime + tuning.rescueQteLead)) / Mathf.Max(0.1f, tuning.rescueQteDuration));
+
+        int QteJudge(IRescueQteState s)
+        {
+            float t = QteProgress(s);
+            if (t < 0f) return 0; // 아직 링이 안 움직임: 무시
+            return Mathf.Abs(t - tuning.rescueQteTarget) <= tuning.rescueQteWindow ? 1 : 2;
+        }
+
+        // ---------- 매달린 쪽 (판정 권한) ----------
+
+        // UpdateHang에서. 끌어올릴 요청이 왔을 때 QTE를 시작했으면 true (false면 예전처럼 바로 올라간다)
+        bool QteBegin()
+        {
+            if (!tuning.ledgeRescueQte) return false;
+            var s = QteState;
+            if (s == null) return false;
+            if (QteLive(s)) return true; // 이미 진행 중 (늦게 온 E는 버린다)
+            s.Begin(QteNow, ledgeRescueFrom);
+            return true;
+        }
+
+        // UpdateHang에서 매 틱. 판정이 나서 올라가거나 떨어졌으면 true
+        bool UpdateQteHanger()
+        {
+            var s = QteState;
+            if (!QteLive(s)) return false;
+            int h = s.HangerResult, r = s.RescuerResult;
+            if (!GameServices.IsOnline)
+            {
+                // 혼자 테스트: 조종하지 않는 쪽(더미)은 상대가 누르면 성공으로 본다
+                var rescuer = Partner;
+                if (!IsLocal && h == 0 && r != 0) h = 1;
+                if ((rescuer == null || !rescuer.IsLocal) && r == 0 && h != 0) r = 1;
+            }
+            int outcome = 0;
+            if (h == 2 || r == 2) outcome = 2;
+            else if (h == 1 && r == 1) outcome = 1;
+            else if (QteNow - s.StartTime > QteTotal) outcome = 2; // 시간 안에 못 누름
+            if (outcome == 0) return false;
+            s.SetOutcome(outcome, QteNow);
+            if (outcome == 1) StartClimb(true);
+            else ReleaseLedge();
+            return true;
+        }
+
+        // 매달리지 않게 됐는데(죽음·순간이동 등) QTE가 남아 있으면 실패로 닫는다
+        void UpdateQteOwnerSafety()
+        {
+            if (hanging || (!IsLocal && GameServices.IsOnline)) return;
+            var s = QteState;
+            if (QteLive(s)) s.SetOutcome(2, QteNow);
+        }
+
+        void QtePressHanger()
+        {
+            var s = QteState;
+            if (!QteLive(s) || myPressSeq == s.Seq) return;
+            int res = QteJudge(s);
+            if (res == 0) return;
+            myPressSeq = s.Seq;
+            myPressResult = res;
+            s.SetHangerResult(res);
+        }
+
+        // ---------- 구하는 쪽 ----------
+
+        // 파트너가 나를 구하는 사람으로 QTE를 진행 중이면 그 상태
+        IRescueQteState PartnerQte(bool includeHold)
+        {
+            var p = Partner;
+            if (p == null) return null;
+            var s = p.QteState;
+            if (s == null || s.Seq == 0 || s.Rescuer != Role) return null;
+            return QteLive(s) || (includeHold && QteHolding(s)) ? s : null;
+        }
+
+        // TryLedgeRescue에서. QTE 중이면 E를 타이밍 입력으로 쓴다
+        bool TryQtePressRescuer()
+        {
+            if (!IsLocal) return false;
+            var s = PartnerQte(true);
+            if (s == null) return false;
+            if (s.Outcome == 0 && myPressSeq != s.Seq)
+            {
+                int res = QteJudge(s);
+                if (res != 0)
+                {
+                    myPressSeq = s.Seq;
+                    myPressResult = res;
+                    rescuePressedAt = Time.time; // 성공해서 파트너가 올라오면 끌어올리기 자세 (PlayPullUp)
+                    s.SendRescuerResult(s.Seq, res);
+                }
+            }
+            return true; // QTE 중 E는 다른 상호작용으로 넘기지 않는다
+        }
+
+        // Simulate에서 UpdatePullUp 전에. 구하는 동안 손 잡는 자리에 서서 움직이지 않는다
+        void UpdateQteRescuer()
+        {
+            if (!IsLocal || hanging || climbing || bound) return;
+            var s = PartnerQte(false);
+            if (s == null) return;
+            if (qteSeenSeq != s.Seq)
+            {
+                qteSeenSeq = s.Seq;
+                StartPullUpPose(Partner);
+            }
+            if (pullUpUntil < simTime + 0.1f) pullUpUntil = simTime + 0.1f;
+        }
+
+        // ---------- UI ----------
+
+        void EnsureQteUi()
+        {
+            if (qteUi != null || !IsLocal || tuning.rescueQteUi == null) return;
+            var go = Instantiate(tuning.rescueQteUi);
+            go.name = "RescueRingUI (" + name + ")";
+            qteUi = go.GetComponent<RescueRingUI>();
+            if (qteUi == null) qteUi = go.AddComponent<RescueRingUI>();
+            qteUi.Bind(this);
+        }
+
+        void OnDestroyQteUi()
+        {
+            if (qteUi != null) Destroy(qteUi.gameObject);
+        }
+
+        public bool TryGetRescueQteView(out RescueQteView v)
+        {
+            v = default;
+            if (!IsLocal || dead) return false;
+            IRescueQteState s = null;
+            bool hanger = false;
+            var own = QteState;
+            if (own != null && own.Seq > 0 && (QteLive(own) || QteHolding(own))) { s = own; hanger = true; }
+            else s = PartnerQte(true);
+            if (s == null) return false;
+
+            var partner = Partner;
+            v.Progress = QteProgress(s);
+            v.Target = tuning.rescueQteTarget;
+            v.Window = tuning.rescueQteWindow;
+            v.IAmHanger = hanger;
+            v.Outcome = s.Outcome;
+            v.OutcomeAge = s.Outcome != 0 ? (float)(QteNow - s.OutcomeTime) : 0f;
+            v.MyRole = Role;
+            v.PartnerRole = partner != null ? partner.Role : PlayerRole.None;
+            int mine = hanger ? s.HangerResult : s.RescuerResult;
+            if (mine == 0 && myPressSeq == s.Seq) mine = myPressResult; // 상대 PC에 도착하기 전에도 내 입력은 바로 보인다
+            v.MyResult = mine;
+            v.PartnerResult = hanger ? s.RescuerResult : s.HangerResult;
+            var hangerPc = hanger ? this : partner;
+            var rescuerPc = hanger ? partner : this;
+            v.Anchor = hangerPc != null && rescuerPc != null
+                ? (hangerPc.HandPoint() + rescuerPc.HandPoint()) * 0.5f
+                : HandPoint();
+            return true;
+        }
+
+        // 양손 가운데 (휴머노이드가 아니면 머리 높이)
+        Vector3 HandPoint()
+        {
+            if (animator != null && animator.isHuman)
+            {
+                var l = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                var r = animator.GetBoneTransform(HumanBodyBones.RightHand);
+                if (l != null && r != null) return (l.position + r.position) * 0.5f;
+                if (r != null) return r.position;
+            }
+            float h = cc != null ? cc.height : 1.8f;
+            return transform.position + Vector3.up * h * 0.9f;
+        }
+    }
+}

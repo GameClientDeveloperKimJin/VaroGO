@@ -225,7 +225,7 @@ namespace VaroGO.Client
             bool mine = GameServices.IsOnline ? IsLocal : Role != from;
             if (!mine) return;
             if (bound) pendingShakes++;
-            else if (hanging) ledgeRescueShakes++; // 매달림 구출도 같은 요청을 쓴다 (계약 §3.9)
+            else if (hanging) { ledgeRescueShakes++; ledgeRescueFrom = from; } // 매달림 구출도 같은 요청을 쓴다 (계약 §3.9)
         }
 
         void UpdateBound(float dt)
@@ -449,7 +449,13 @@ namespace VaroGO.Client
             verticalVelocity = 0f;
             hangFor += dt;
             bool jump = input.ConsumeJump();
-            if (ledgeRescueShakes >= Mathf.Max(1, tuning.ledgeRescuePresses)) { StartClimb(true); return; }
+            if (ledgeRescueShakes >= Mathf.Max(1, tuning.ledgeRescuePresses))
+            {
+                ledgeRescueShakes = 0;
+                // 구출 QTE: 손을 잡고 두 사람 타이밍 판정. 꺼져 있거나 네트워크 준비 전이면 예전처럼 바로 올라간다
+                if (!QteBegin()) { StartClimb(true); return; }
+            }
+            if (UpdateQteHanger()) return;
             if (tuning.ledgeSelfClimb || DevCheats.SelfClimb) // 개발 치트: 혼자 올라가기
             {
                 Vector3 move = GetMoveDirection();
@@ -468,6 +474,7 @@ namespace VaroGO.Client
         // 매달린 파트너 옆에서 E. 처리했으면 줍기·레버에는 넘기지 않는다
         bool TryLedgeRescue()
         {
+            if (TryQtePressRescuer()) return true; // 구출 QTE 중: E = 타이밍 입력
             UpdateLedgeRescuer();
             if (!ledgeRescuer) return false;
             var service = GameServices.Interaction;
@@ -1371,7 +1378,7 @@ namespace VaroGO.Client
         void DebugBindKey()
         {
             if (bound) { pendingShakes++; return; }
-            if (hanging) { ledgeRescueShakes++; return; }
+            if (hanging) { ledgeRescueShakes++; ledgeRescueFrom = Partner != null ? Partner.Role : PlayerRole.None; return; }
             var partner = Partner;
             if (!GameServices.IsOnline && partner != null && !partner.bound && partner.Bind()) return;
             Bind();
@@ -1384,6 +1391,7 @@ namespace VaroGO.Client
         {
             if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return;
             string text = null;
+            if (qteUi != null && TryGetRescueQteView(out _)) return; // 구출 QTE는 링 UI가 안내한다
             if (bound) text = $"묶였어요! 파트너가 옆에서 A/D를 번갈아 눌러 구해 줘야 해요  ({rescueCount}/{tuning.rescuePresses})";
             else if (rescuing) text = $"A/D 번갈아 눌러 구출!  ({rescueSent})";
             else if (hanging) text = tuning.ledgeSelfClimb ? "W/Space 올라가기 · S 놓기" : "매달렸어요! 파트너가 와서 E로 끌어올려 줘야 해요";

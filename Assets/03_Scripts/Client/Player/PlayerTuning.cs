@@ -109,6 +109,24 @@ namespace VaroGO.Client
         [Tooltip("0보다 크면 이 시간(초) 동안 아무도 안 구하면 손을 놓고 떨어진다. 0 = 계속 매달려 있음")]
         public float ledgeHangMaxSeconds = 0f;
 
+        [Header("구출 QTE (ui_4.md 1안 맞잡은 원형 링)")]
+        [Tooltip("켜면 E로 손을 잡은 뒤 두 사람이 타이밍 맞춰 E를 눌러야 끌어올린다. 한 명이라도 놓치면 떨어진다. 끄면 예전처럼 E 한 번에 끌어올림")]
+        public bool ledgeRescueQte = true;
+        [Tooltip("손을 잡고 링이 줄어들기 시작할 때까지 (초). 두 화면이 같이 시작하도록 네트워크 여유도 겸한다")]
+        public float rescueQteLead = 0.6f;
+        [Tooltip("링이 다 줄어드는 시간 (초)")]
+        public float rescueQteDuration = 1.6f;
+        [Tooltip("성공 구간 가운데 (0~1, 링이 줄어든 비율)")]
+        [Range(0.2f, 0.95f)] public float rescueQteTarget = 0.7f;
+        [Tooltip("성공 구간 반폭 (0~1). 클수록 쉽다")]
+        [Range(0.02f, 0.3f)] public float rescueQteWindow = 0.09f;
+        [Tooltip("링이 끝난 뒤 상대 입력을 기다리는 여유 (초, 네트워크 지연)")]
+        public float rescueQteGrace = 0.35f;
+        [Tooltip("판정 표시를 보여 주는 시간 (초)")]
+        public float rescueQteResultHold = 0.9f;
+        [Tooltip("구출 링 UI 프리팹 (RescueRingUI)")]
+        public GameObject rescueQteUi;
+
         [Header("붙잡기 점프 (P18)")]
         [Tooltip("켜면 발판 끝자락에서, 일반 점프로 발은 못 올라서지만 손은 닿는 건너편 끝에 손 표시가 뜬다. 그때 점프하면 공중에서 그 끝을 붙잡는다 (점프 자체는 일반 점프)")]
         public bool ledgeAssist = true;

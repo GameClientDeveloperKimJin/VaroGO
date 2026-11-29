@@ -57,6 +57,14 @@ MonoBehaviour:
   ledgeRescuePresses: 1
   ledgeRescueRange: 2.2
   ledgeHangMaxSeconds: 0
+  ledgeRescueQte: 1
+  rescueQteLead: 0.6
+  rescueQteDuration: 1.6
+  rescueQteTarget: 0.7
+  rescueQteWindow: 0.09
+  rescueQteGrace: 0.35
+  rescueQteResultHold: 0.9
+  rescueQteUi: {fileID: 5968744698645354075, guid: 7016862d930a9b2498a29100a856df39, type: 3}
   ledgeAssist: 1
   ledgeAssistEdgeDistance: 0.6
   ledgeAssistRange: 7

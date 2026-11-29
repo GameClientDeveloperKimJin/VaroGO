@@ -128,6 +128,7 @@ namespace VaroGO.Client
             SubscribeInteraction(null);
             if (assistHint != null) Destroy(assistHint.gameObject);
             if (powerGauge != null) Destroy(powerGauge.gameObject);
+            OnDestroyQteUi();
         }
 
         // 오프라인 테스트용 원격 플레이어: 입력 없이 중력·넉백만 돌린다 (OfflinePlayerDriver)
@@ -165,6 +166,8 @@ namespace VaroGO.Client
             SubscribeInteraction(GameServices.Interaction);
             bool interact = input.ConsumeInteract(); // 죽은 동안 누른 입력이 부활 뒤에 터지지 않게 먼저 비운다
             bool push = input.ConsumePush();
+            EnsureQteUi();
+            UpdateQteOwnerSafety(); // 구출 QTE 중 매달림이 풀렸으면(죽음 등) 실패로 닫는다
             if (dead)
             {
                 pushedPending = false;
@@ -198,6 +201,8 @@ namespace VaroGO.Client
             if (push && !bound && !ledgeBusy && FindPushable() == null) TryPush();
             if (pushedPending) ApplyPushed();
 
+            if (interact && hanging) QtePressHanger(); // 구출 QTE: 매달린 쪽 타이밍 입력
+
             // P18: 절벽에 매달리거나 올라가는 동안에는 일반 이동을 하지 않는다
             if (climbing || hanging)
             {
@@ -206,7 +211,8 @@ namespace VaroGO.Client
                 UpdateAnimator();
                 return;
             }
-            // P18: 매달린 파트너를 끌어올리는 동안 제자리
+            // P18: 매달린 파트너를 끌어올리는 동안 제자리 (구출 QTE 중에도)
+            UpdateQteRescuer();
             if (UpdatePullUp(deltaTime))
             {
                 UpdateAnimator();

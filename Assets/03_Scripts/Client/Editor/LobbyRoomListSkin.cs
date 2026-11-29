@@ -203,6 +203,9 @@ namespace VaroGO.Client.EditorTools
         static RectTransform Child(Transform parent, string name, int index)
         {
             var t = parent.Find(name) as RectTransform;
+            // 이미 있는 자식이 index보다 앞에 있으면, 자기가 빠진 만큼 한 칸 당겨야 "index 자리의 형제 바로 앞"에 남는다
+            // (안 당기면 다시 돌릴 때 배경이 글자 뒤로 가서 글자를 덮는다 — 2026-11-29 방 리스트 인원·상태 글자 안 보임)
+            if (t != null && t.GetSiblingIndex() < index) index--;
             if (t == null)
             {
                 var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));

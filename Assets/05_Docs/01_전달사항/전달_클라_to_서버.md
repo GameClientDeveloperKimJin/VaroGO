@@ -32,6 +32,21 @@
 
 ---
 
+## C-1129-1 · 알림: MPPM 가상 플레이어 "Failed to load NetworkProjectConfigAsset" 수정 (서버 파일, KJ 허락)
+
+| 항목 | 내용 |
+| --- | --- |
+| 날짜 | 2026-11-29 |
+| 상태 | 미확인 |
+| 파일 | `Assets/03_Scripts/Server/Editor/FusionMppmDependencyResync.cs` (수정) |
+
+- **무엇을**: `SkipNames`에서 `Fusion.AddressablesDependency`를 뺐다(빈 배열). 같은 항목 재전송 로그는 한 번만 찍게 했다.
+- **왜**: 11-27 Addressables 패키지를 설치한 뒤로 Fusion asmdef의 `FUSION_ENABLE_ADDRESSABLES`가 켜졌다. 그래서 NetworkProjectConfig 임포트가 Addressables 해시에 의존하게 됐다. 그런데 `Temp/FusionMppm/Dependency_Fusion.AddressablesDependency.json`이 빠져 있었고, 이 스크립트가 그 항목을 건너뛰어 다시 보내지 않았다. 그 결과 가상 플레이어가 방 참가 때 config 로드에 실패했다.
+- **영향**: 에디터 전용(MPPM 메인 에디터)이다. 빌드와 런타임에는 영향이 없다.
+- **서버가 할 일**: 확인만 하면 된다. Addressables를 지울 일이 생기면 이 항목은 해시가 null이 되어 다시 파일이 안 생긴다. 이때는 로그만 한 번 찍히고 동작에는 문제가 없다.
+
+---
+
 ## C-1128-3 · 알림: 로비 팝업·대기실·무대 이름표 아트 적용 (이름·경로 그대로)
 
 | 항목 | 내용 |
