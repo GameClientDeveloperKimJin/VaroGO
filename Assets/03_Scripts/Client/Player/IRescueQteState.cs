@@ -16,9 +16,10 @@ namespace VaroGO.Client
         int RescuerResult { get; }
         int Outcome { get; }
         double OutcomeTime { get; }      // 판정이 난 GameClock 시각
+        int Variant { get; }             // 이번 QTE 화면 시안 (1 링, 2 합류 슬라이더, 3 진자, 4 세로 게이지). 두 PC가 같은 걸 본다
 
         // 매달린 PC(상태 권한)만
-        void Begin(double startTime, PlayerRole rescuer);
+        void Begin(double startTime, PlayerRole rescuer, int variant);
         void SetHangerResult(int result);
         void SetOutcome(int outcome, double time);
 
@@ -37,10 +38,12 @@ namespace VaroGO.Client
         public int RescuerResult { get; private set; }
         public int Outcome { get; private set; }
         public double OutcomeTime { get; private set; }
+        public int Variant { get; private set; }
 
-        public void Begin(double startTime, PlayerRole rescuer)
+        public void Begin(double startTime, PlayerRole rescuer, int variant)
         {
             Seq++;
+            Variant = variant;
             StartTime = startTime;
             Rescuer = rescuer;
             HangerResult = RescuerResult = Outcome = 0;

@@ -124,8 +124,14 @@ namespace VaroGO.Client
         public float rescueQteGrace = 0.35f;
         [Tooltip("판정 표시를 보여 주는 시간 (초)")]
         public float rescueQteResultHold = 0.9f;
-        [Tooltip("구출 링 UI 프리팹 (RescueRingUI)")]
-        public GameObject rescueQteUi;
+        [Tooltip("구출 QTE 화면 프리팹 4종. 순서 = 시안 번호 (0: 1안 맞잡은 원형 링, 1: 2안 양방향 합류 슬라이더, 2: 3안 반원 진자, 3: 4안 세로 게이지). 비어 있는 칸은 뽑지 않는다")]
+        public GameObject[] rescueQteUis = new GameObject[4];
+        [Tooltip("핑 원형 메뉴·찍힌 핑 그림 묶음 (PingSkin). 비우면 그레이박스(OnGUI)로 그린다")]
+        public PingSkin pingSkin;
+        [Tooltip("일시정지·음성 설정 메뉴 프리팹 (UI_PauseVoice). 씬에 메뉴가 없으면(코스 씬 바로 Play) 로컬 플레이어가 하나 만든다")]
+        public GameObject pauseMenuUi;
+        [Tooltip("0 = 채워진 시안 중 무작위. 1~4 = 그 시안만 (테스트용)")]
+        [Range(0, 4)] public int rescueQteForceVariant = 0;
 
         [Header("붙잡기 점프 (P18)")]
         [Tooltip("켜면 발판 끝자락에서, 일반 점프로 발은 못 올라서지만 손은 닿는 건너편 끝에 손 표시가 뜬다. 그때 점프하면 공중에서 그 끝을 붙잡는다 (점프 자체는 일반 점프)")]

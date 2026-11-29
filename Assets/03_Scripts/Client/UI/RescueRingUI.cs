@@ -11,7 +11,7 @@ namespace VaroGO.Client
     /// 아래 점 두 개 = 나·동료 입력 결과 (회색 대기 / 초록 성공 / 빨강 실패).
     /// 그림이 비어 있으면 코드로 만든 임시 원을 쓴다 (아트 리소스 오면 프리팹에 끼우기만 하면 된다).
     /// </summary>
-    public class RescueRingUI : MonoBehaviour
+    public class RescueRingUI : RescueQteUIBase
     {
         [Header("그림 (비우면 임시 원)")]
         [SerializeField] Sprite targetRingSprite;
@@ -24,7 +24,6 @@ namespace VaroGO.Client
         [SerializeField] Sprite resultFailSprite;
         [Tooltip("성공 순간 퍼지는 링 (흰색, 색 곱하기)")]
         [SerializeField] Sprite burstSprite;
-        [SerializeField] TMP_FontAsset font;
 
         [Header("크기·색")]
         [Tooltip("성공 구간 가운데 링 지름 (기준 해상도 1920×1080 px)")]
@@ -43,7 +42,6 @@ namespace VaroGO.Client
         [SerializeField] Color okColor = new Color(0.35f, 0.9f, 0.35f);
         [SerializeField] Color failColor = new Color(0.95f, 0.25f, 0.2f);
 
-        PlayerController owner;
         Canvas canvas;
         RectTransform canvasRect, root, target, shrink;
         Image targetImg, shrinkImg, handImg, keyImg, resultImg, burstImg;
@@ -53,7 +51,6 @@ namespace VaroGO.Client
         float bandInner, bandOuter; // 성공 구간 링 크기 (ringSize 대비)
         float builtTarget = -1f, builtWindow = -1f;
 
-        public void Bind(PlayerController p) => owner = p;
 
         void Awake()
         {
@@ -63,9 +60,7 @@ namespace VaroGO.Client
 
         void LateUpdate()
         {
-            PlayerController.RescueQteView v = default;
-            bool on = owner != null && owner.IsLocal && owner.TryGetRescueQteView(out v);
-            if (on && v.Outcome != 0 && v.OutcomeAge > 0.9f) on = false;
+            bool on = TryView(out var v);
             if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
             if (!on) return;
             Draw(v);
@@ -244,104 +239,5 @@ namespace VaroGO.Client
             label.outlineColor = new Color32(60, 35, 15, 255);
         }
 
-        static RectTransform New(string n, RectTransform parent, Vector2 pos, Vector2 size)
-        {
-            var go = new GameObject(n, typeof(RectTransform));
-            var rt = (RectTransform)go.transform;
-            rt.SetParent(parent, false);
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
-            return rt;
-        }
-
-        static Image Img(RectTransform rt, Sprite s)
-        {
-            var img = rt.gameObject.AddComponent<Image>();
-            img.sprite = s;
-            img.raycastTarget = false;
-            img.preserveAspect = true;
-            return img;
-        }
-
-        TMP_Text Txt(RectTransform rt, string text, float size, Color color)
-        {
-            // 그림(Image)이 이미 있으면 글자는 자식에 (Graphic은 오브젝트당 하나)
-            if (rt.GetComponent<Graphic>() != null)
-            {
-                rt = New("Text", rt, Vector2.zero, Vector2.zero);
-                rt.anchorMin = Vector2.zero;
-                rt.anchorMax = Vector2.one;
-            }
-            var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
-            if (font != null) t.font = font;
-            t.text = text;
-            t.fontSize = size;
-            t.color = color;
-            t.alignment = TextAlignmentOptions.Center;
-            t.raycastTarget = false;
-            t.textWrappingMode = TextWrappingModes.NoWrap;
-            return t;
-        }
-
-        // ---------- 임시 그림 (아트 오기 전) ----------
-
-        static readonly System.Collections.Generic.Dictionary<int, Sprite> cache = new System.Collections.Generic.Dictionary<int, Sprite>();
-
-        // inner/outer: 반지름 비율 (inner 0 = 꽉 찬 원)
-        static Sprite RingSprite(float inner, float outer)
-        {
-            int key = Mathf.RoundToInt(inner * 1000f) * 10000 + Mathf.RoundToInt(outer * 1000f);
-            if (cache.TryGetValue(key, out var s) && s != null) return s;
-            const int N = 256;
-            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "RescueRing_tmp" };
-            var px = new Color32[N * N];
-            float half = N * 0.5f, ro = half * outer, ri = half * inner;
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half));
-                    float a = Mathf.Clamp01(ro - d) * (inner <= 0f ? 1f : Mathf.Clamp01(d - ri));
-                    px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255f));
-                }
-            tex.SetPixels32(px);
-            tex.Apply();
-            s = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f);
-            cache[key] = s;
-            return s;
-        }
-
-        static Sprite check, cross;
-        static Sprite Check() => check != null ? check : (check = Glyph(true));
-        static Sprite Cross() => cross != null ? cross : (cross = Glyph(false));
-
-        // 임시 체크(✓) / 엑스(✕) 그림
-        static Sprite Glyph(bool ok)
-        {
-            const int N = 128;
-            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[N * N];
-            Vector2 a0, a1, b0, b1;
-            if (ok) { a0 = new Vector2(22, 66); a1 = new Vector2(52, 34); b0 = a1; b1 = new Vector2(106, 96); }
-            else { a0 = new Vector2(28, 28); a1 = new Vector2(100, 100); b0 = new Vector2(28, 100); b1 = new Vector2(100, 28); }
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {
-                    var p = new Vector2(x + 0.5f, y + 0.5f);
-                    float d = Mathf.Min(SegDist(p, a0, a1), SegDist(p, b0, b1));
-                    float a = Mathf.Clamp01(11f - d);
-                    px[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255f));
-                }
-            tex.SetPixels32(px);
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f);
-        }
-
-        static float SegDist(Vector2 p, Vector2 a, Vector2 b)
-        {
-            Vector2 ab = b - a;
-            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
-            return Vector2.Distance(p, a + ab * t);
-        }
     }
 }

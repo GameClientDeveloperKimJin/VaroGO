@@ -167,6 +167,7 @@ namespace VaroGO.Client
             bool interact = input.ConsumeInteract(); // 죽은 동안 누른 입력이 부활 뒤에 터지지 않게 먼저 비운다
             bool push = input.ConsumePush();
             EnsureQteUi();
+            EnsurePauseMenu();
             UpdateQteOwnerSafety(); // 구출 QTE 중 매달림이 풀렸으면(죽음 등) 실패로 닫는다
             if (dead)
             {

@@ -1391,7 +1391,7 @@ namespace VaroGO.Client
         {
             if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return;
             string text = null;
-            if (qteUi != null && TryGetRescueQteView(out _)) return; // 구출 QTE는 링 UI가 안내한다
+            if (HasQteUi && TryGetRescueQteView(out _)) return; // 구출 QTE는 링 UI가 안내한다
             if (bound) text = $"묶였어요! 파트너가 옆에서 A/D를 번갈아 눌러 구해 줘야 해요  ({rescueCount}/{tuning.rescuePresses})";
             else if (rescuing) text = $"A/D 번갈아 눌러 구출!  ({rescueSent})";
             else if (hanging) text = tuning.ledgeSelfClimb ? "W/Space 올라가기 · S 놓기" : "매달렸어요! 파트너가 와서 E로 끌어올려 줘야 해요";

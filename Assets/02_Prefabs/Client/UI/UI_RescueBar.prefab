@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2604575802708161762
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3972345863210976836}
+  - component: {fileID: 3133088597474795155}
+  m_Layer: 0
+  m_Name: UI_RescueBar
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &3972345863210976836
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2604575802708161762}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 100, y: 100}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &3133088597474795155
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2604575802708161762}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f8c3dbc88c307643ae3af31066be931, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.RescueBarUI
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  trackSprite: {fileID: 21300000, guid: cbb31586206048728c4223a29b8702e2, type: 3}
+  zoneSprite: {fileID: 21300000, guid: 448254810f8d4377b2233c5d5f4fe864, type: 3}
+  handIconSprite: {fileID: 21300000, guid: ffb9484f312cd454aba5a7681b05e60a, type: 3}
+  keySprite: {fileID: 21300000, guid: 87e3cf3f68983da418fa5bbec82d54ee, type: 3}
+  redIconSprite: {fileID: 21300000, guid: 54d4743f0a59aae48ac8e4260437c9df, type: 3}
+  blueIconSprite: {fileID: 21300000, guid: c8236a60e755f1c48b93b74adc448c05, type: 3}
+  resultOkSprite: {fileID: 21300000, guid: f9db2b0920a626641aa381ba4f0cbbbb, type: 3}
+  resultFailSprite: {fileID: 21300000, guid: da070710388c69248b9994de6c4dee3d, type: 3}
+  burstSprite: {fileID: 21300000, guid: 40b3cd5cea801fc47b3d4bb0c4fe824e, type: 3}
+  barWidth: 900
+  barHeight: 34
+  bottomOffset: 230
+  iconSize: 78
+  sortingOrder: 60
+  trackColor: {r: 0.35, g: 0.22, b: 0.12, a: 0.9}
+  zoneColor: {r: 0.35, g: 0.9, b: 0.35, a: 1}
+  redColor: {r: 0.92, g: 0.3, b: 0.25, a: 1}
+  blueColor: {r: 0.3, g: 0.55, b: 0.95, a: 1}
+  pendingColor: {r: 0.55, g: 0.55, b: 0.55, a: 0.8}
+  okColor: {r: 0.35, g: 0.9, b: 0.35, a: 1}
+  failColor: {r: 0.95, g: 0.25, b: 0.2, a: 1}

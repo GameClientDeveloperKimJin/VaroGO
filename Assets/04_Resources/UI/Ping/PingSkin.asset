@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d83303d6a4bb8ce46a4e41edfaf01bcc, type: 3}
+  m_Name: PingSkin
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.PingSkin
+  wheelBg: {fileID: 21300000, guid: dfe13f7bd0f04b26bbd343f4b240f1ec, type: 3}
+  wheelHalf: {fileID: 21300000, guid: a76bfe137a254ff9a6aa48ec0f629206, type: 3}
+  iconStep: {fileID: 21300000, guid: 11025c1d0db34548b8e87a3dae0bf010, type: 3}
+  iconDanger: {fileID: 21300000, guid: 9cc84766d3b64ea98f9f2b15a4b27bf4, type: 3}
+  cooldownRing: {fileID: 21300000, guid: 4e10797738da4fbab6b5da68dcb7480e, type: 3}
+  cursor: {fileID: 21300000, guid: 8e689d6002ef4870a27b9500d86615ea, type: 3}
+  markerStep: {fileID: 21300000, guid: 4ab7662525ca424cb85a5bae9dbaa5f4, type: 3}
+  markerDanger: {fileID: 21300000, guid: 3fe404c415ce4182ae1ffb38db7f2a13, type: 3}
+  edgeArrow: {fileID: 21300000, guid: ccd55c35bc824a618f80ff0f01e3df4a, type: 3}
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}

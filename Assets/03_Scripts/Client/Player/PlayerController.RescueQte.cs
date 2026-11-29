@@ -17,6 +17,7 @@ namespace VaroGO.Client
             public int MyResult, PartnerResult, Outcome; // 0 아직, 1 성공, 2 실패
             public float OutcomeAge;     // 판정 뒤 지난 시간 (초)
             public PlayerRole MyRole, PartnerRole;
+            public int Variant;          // 1 링, 2 합류 슬라이더, 3 진자, 4 세로 게이지
             public Vector3 Anchor;       // 맞잡은 손 (월드)
         }
 
@@ -27,7 +28,8 @@ namespace VaroGO.Client
         int qteSeenSeq;      // 구하는 쪽: 손 잡는 자세를 잡은 QTE 번호
         int myPressSeq;      // 내가 이미 누른 QTE 번호 (한 번만)
         int myPressResult;
-        RescueRingUI qteUi;
+        readonly System.Collections.Generic.List<GameObject> qteUis = new System.Collections.Generic.List<GameObject>();
+        bool qteUiBuilt;
 
         IRescueQteState QteState
         {
@@ -70,8 +72,23 @@ namespace VaroGO.Client
             var s = QteState;
             if (s == null) return false;
             if (QteLive(s)) return true; // 이미 진행 중 (늦게 온 E는 버린다)
-            s.Begin(QteNow, ledgeRescueFrom);
+            s.Begin(QteNow, ledgeRescueFrom, PickQteVariant());
             return true;
+        }
+
+        // 이번 구출 화면 시안. 매달린 PC가 뽑아 공유 상태에 넣으므로 두 화면이 같다
+        int PickQteVariant()
+        {
+            var uis = tuning.rescueQteUis;
+            int force = tuning.rescueQteForceVariant;
+            if (force >= 1 && uis != null && force <= uis.Length && uis[force - 1] != null) return force;
+            int count = 0;
+            if (uis != null) foreach (var u in uis) if (u != null) count++;
+            if (count == 0) return 1;
+            int pick = Random.Range(0, count);
+            for (int i = 0; i < uis.Length; i++)
+                if (uis[i] != null && pick-- == 0) return i + 1;
+            return 1;
         }
 
         // UpdateHang에서 매 틱. 판정이 나서 올라가거나 떨어졌으면 true
@@ -165,19 +182,38 @@ namespace VaroGO.Client
 
         // ---------- UI ----------
 
+        // 시안 4종 화면을 모두 만들어 두고, 각 화면은 View.Variant가 자기 번호일 때만 켜진다
         void EnsureQteUi()
         {
-            if (qteUi != null || !IsLocal || tuning.rescueQteUi == null) return;
-            var go = Instantiate(tuning.rescueQteUi);
-            go.name = "RescueRingUI (" + name + ")";
-            qteUi = go.GetComponent<RescueRingUI>();
-            if (qteUi == null) qteUi = go.AddComponent<RescueRingUI>();
-            qteUi.Bind(this);
+            if (qteUiBuilt || !IsLocal || tuning.rescueQteUis == null) return;
+            qteUiBuilt = true;
+            for (int i = 0; i < tuning.rescueQteUis.Length; i++)
+            {
+                var prefab = tuning.rescueQteUis[i];
+                if (prefab == null) continue;
+                var go = Instantiate(prefab);
+                go.name = prefab.name + " (" + name + ")";
+                var ui = go.GetComponent<RescueQteUIBase>();
+                if (ui != null) ui.Bind(this, i + 1);
+                qteUis.Add(go);
+            }
+        }
+
+        bool HasQteUi => qteUis.Count > 0;
+
+        // 코스 씬을 바로 Play하면 일시정지 메뉴(타이틀에서 따라오는 공용 UI)가 없다 → 하나 만든다.
+        // 이미 있으면(타이틀부터 시작) 아무것도 안 한다. 중복은 PersistentUI가 막는다
+        void EnsurePauseMenu()
+        {
+            if (!IsLocal || tuning.pauseMenuUi == null || UI.PauseMenu.Exists) return;
+            var go = Instantiate(tuning.pauseMenuUi);
+            go.name = tuning.pauseMenuUi.name;
         }
 
         void OnDestroyQteUi()
         {
-            if (qteUi != null) Destroy(qteUi.gameObject);
+            foreach (var go in qteUis) if (go != null) Destroy(go);
+            qteUis.Clear();
         }
 
         public bool TryGetRescueQteView(out RescueQteView v)
@@ -196,6 +232,7 @@ namespace VaroGO.Client
             v.Target = tuning.rescueQteTarget;
             v.Window = tuning.rescueQteWindow;
             v.IAmHanger = hanger;
+            v.Variant = s.Variant > 0 ? s.Variant : 1;
             v.Outcome = s.Outcome;
             v.OutcomeAge = s.Outcome != 0 ? (float)(QteNow - s.OutcomeTime) : 0f;
             v.MyRole = Role;

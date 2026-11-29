@@ -64,7 +64,14 @@ MonoBehaviour:
   rescueQteWindow: 0.09
   rescueQteGrace: 0.35
   rescueQteResultHold: 0.9
-  rescueQteUi: {fileID: 5968744698645354075, guid: 7016862d930a9b2498a29100a856df39, type: 3}
+  rescueQteUis:
+  - {fileID: 5968744698645354075, guid: 7016862d930a9b2498a29100a856df39, type: 3}
+  - {fileID: 2604575802708161762, guid: 399e7c04a2c716d45a93cd058d41d2bb, type: 3}
+  - {fileID: 0}
+  - {fileID: 0}
+  pingSkin: {fileID: 11400000, guid: 9e3d42df12ae14946a7a0d1d7ec9ba6e, type: 2}
+  pauseMenuUi: {fileID: 190181700196088693, guid: c8747ee810a7c6b4b973fae0b783308e, type: 3}
+  rescueQteForceVariant: 0
   ledgeAssist: 1
   ledgeAssistEdgeDistance: 0.6
   ledgeAssistRange: 7
