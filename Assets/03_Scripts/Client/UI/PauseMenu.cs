@@ -101,8 +101,8 @@ namespace VaroGO.Client.UI
         {
             if (instance != this) return;
 
-            // 내 캐릭터가 없거나 끊김 화면이 뜨면 닫는다
-            if (FindLocal() == null || PlayerInputReader.Blocked)
+            // 내 캐릭터가 없거나 끊김 화면이 뜨면 닫는다 (타이틀에서 옵션만 연 경우는 캐릭터 없이 유지)
+            if (!standalone && (FindLocal() == null || PlayerInputReader.Blocked))
             {
                 if (page != Page.Closed) Close();
                 return;
@@ -113,6 +113,15 @@ namespace VaroGO.Client.UI
             bool esc = (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                     || (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame);
             if (!esc || escHandledFrame == Time.frameCount) return;
+            if (OptionsPanel.Rebinding) return; // 조작키 바꾸는 중 Esc = 키 바꾸기 취소만
+
+            if (standalone)
+            {
+                if (page == Page.Voice && deviceDropdown.IsExpanded) deviceDropdown.Hide();
+                else Close();
+                MarkEscHandled();
+                return;
+            }
 
             switch (page)
             {
@@ -150,7 +159,22 @@ namespace VaroGO.Client.UI
         {
             ShowPage(Page.Closed);
             PlayerInputReader.PauseOpen = false;
-            if (!PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen) Cursor.lockState = CursorLockMode.Locked;
+            standalone = false;
+            // 캐릭터가 있을 때만 커서를 다시 잠근다 (타이틀에서는 풀어 둔다)
+            if (FindLocal() != null && !PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen) Cursor.lockState = CursorLockMode.Locked;
+        }
+
+        // 타이틀 옵션 버튼: 일시정지 화면 없이 옵션 창만 연다 (캐릭터 없음). 닫기·Esc로 닫힌다
+        bool standalone;
+
+        public static void OpenOptions()
+        {
+            if (instance == null) return;
+            instance.standalone = FindLocal() == null;
+            EnsureEventSystem();
+            PlayerInputReader.PauseOpen = true;
+            Cursor.lockState = CursorLockMode.None;
+            instance.ShowPage(Page.Voice);
         }
 
         void ShowPage(Page next)

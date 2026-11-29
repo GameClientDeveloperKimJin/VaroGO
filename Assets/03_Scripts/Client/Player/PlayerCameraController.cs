@@ -37,7 +37,7 @@ namespace VaroGO.Client
             if (input == null || !input.enabled) return;
 
             Vector2 delta = input.LookIsPointer
-                ? input.Look * tuning.mouseSensitivity
+                ? input.Look * (tuning.mouseSensitivity * GameSettings.MouseSensitivity) // 옵션 창 마우스 감도 (1 = 튜닝 그대로)
                 : input.Look * (tuning.stickLookSpeed * Time.deltaTime);
             if (!tuning.invertY) delta.y = -delta.y;
 

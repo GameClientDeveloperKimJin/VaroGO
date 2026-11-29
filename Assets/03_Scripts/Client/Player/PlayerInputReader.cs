@@ -54,6 +54,18 @@ namespace VaroGO.Client
             fastTravel = map.FindAction("FastTravel", false); // C2-08
             ping = map.FindAction("Ping", false);
             prone = map.FindAction("Prone", false);
+            GameSettings.ApplyBindings(map); // 옵션 창에서 바꾼 조작키
+            GameSettings.BindingsChanged += OnBindingsChanged;
+        }
+
+        void OnDestroy() => GameSettings.BindingsChanged -= OnBindingsChanged;
+
+        void OnBindingsChanged()
+        {
+            bool on = map.enabled;
+            if (on) map.Disable();
+            GameSettings.ApplyBindings(map);
+            if (on) map.Enable();
         }
 
         void OnEnable()
