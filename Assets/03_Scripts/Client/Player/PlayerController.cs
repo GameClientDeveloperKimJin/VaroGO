@@ -128,6 +128,7 @@ namespace VaroGO.Client
             SubscribeInteraction(null);
             if (assistHint != null) Destroy(assistHint.gameObject);
             if (powerGauge != null) Destroy(powerGauge.gameObject);
+            OnDestroyQteUi();
         }
 
         // 오프라인 테스트용 원격 플레이어: 입력 없이 중력·넉백만 돌린다 (OfflinePlayerDriver)
@@ -165,6 +166,9 @@ namespace VaroGO.Client
             SubscribeInteraction(GameServices.Interaction);
             bool interact = input.ConsumeInteract(); // 죽은 동안 누른 입력이 부활 뒤에 터지지 않게 먼저 비운다
             bool push = input.ConsumePush();
+            EnsureQteUi();
+            EnsurePauseMenu();
+            UpdateQteOwnerSafety(); // 구출 QTE 중 매달림이 풀렸으면(죽음 등) 실패로 닫는다
             if (dead)
             {
                 pushedPending = false;
@@ -198,6 +202,8 @@ namespace VaroGO.Client
             if (push && !bound && !ledgeBusy && FindPushable() == null) TryPush();
             if (pushedPending) ApplyPushed();
 
+            if (interact && hanging) QtePressHanger(); // 구출 QTE: 매달린 쪽 타이밍 입력
+
             // P18: 절벽에 매달리거나 올라가는 동안에는 일반 이동을 하지 않는다
             if (climbing || hanging)
             {
@@ -206,7 +212,8 @@ namespace VaroGO.Client
                 UpdateAnimator();
                 return;
             }
-            // P18: 매달린 파트너를 끌어올리는 동안 제자리
+            // P18: 매달린 파트너를 끌어올리는 동안 제자리 (구출 QTE 중에도)
+            UpdateQteRescuer();
             if (UpdatePullUp(deltaTime))
             {
                 UpdateAnimator();
@@ -228,9 +235,12 @@ namespace VaroGO.Client
             UpdateVertical(deltaTime);
 
             Vector3 motion = (horizontalVelocity + pushVelocity + Vector3.up * verticalVelocity) * deltaTime;
-            if (grounded && groundObstacle != null) motion += groundObstacle.GetVelocityAt(transform.position) * deltaTime;
+            ClockDrivenObstacle riding = grounded ? groundObstacle : null;
+            if (riding != null) motion += riding.GetVelocityAt(transform.position) * deltaTime;
             groundObstacle = null; // cc.Move 안의 OnControllerColliderHit가 다시 채운다
             cc.Move(motion);
+            // 오르내리는 발판: 발판(물리 단계)과 캐릭터(프레임) 박자가 달라 한 프레임 발이 뜨면 낙하 애니가 깜빡인다 → 같은 발판으로 다시 붙인다
+            if (riding != null && !cc.isGrounded && verticalVelocity <= 0f && !jumping) StickToRide(riding, deltaTime);
             pushVelocity = Vector3.MoveTowards(pushVelocity, Vector3.zero, tuning.lightPushSpeed / Mathf.Max(0.01f, tuning.lightPushDuration) * deltaTime);
 
             bool wasGrounded = grounded;
@@ -344,6 +354,20 @@ namespace VaroGO.Client
             SetAnimFloat(SpeedHash, flat.magnitude);
             SetGroundAnim(grounded, simTime);
             UpdateGimmickAnimator();
+        }
+
+        void StickToRide(ClockDrivenObstacle riding, float deltaTime)
+        {
+            float speed = Mathf.Abs(riding.GetVelocityAt(transform.position).y);
+            float reach = speed * deltaTime * 2f + 0.12f;
+            Vector3 feet = transform.position + cc.center - Vector3.up * (cc.height * 0.5f - cc.radius);
+            // 캡슐 안에서 시작하면 맞지 않으므로 조금 위에서 쏜다 (발판이 먼저 올라와 발이 살짝 파묻힌 경우도 잡는다)
+            const float lift = 0.3f;
+            if (!Physics.SphereCast(feet + Vector3.up * lift, cc.radius * 0.9f, Vector3.down, out RaycastHit hit, lift + reach, ~0, QueryTriggerInteraction.Ignore)) return;
+            if (hit.collider == cc || hit.collider.GetComponentInParent<ClockDrivenObstacle>() != riding) return;
+            float down = hit.distance - lift;
+            cc.Move(Vector3.up * -Mathf.Max(down, 0f) + Vector3.down * 0.02f);
+            if (cc.isGrounded) groundObstacle = riding;
         }
 
         // 부활 등 순간이동. CharacterController를 끄고 옮긴 뒤 다시 켠다.

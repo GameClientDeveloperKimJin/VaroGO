@@ -92,10 +92,15 @@ namespace VaroGO.Client
         {
             get
             {
+                // 한 에디터 2인 테스트(DuoPlaytest): 오프라인에서 몸마다 역할을 정해 둔다. 온라인에서는 쓰지 않는다
+                if (DebugRoleOverride != PlayerRole.None && !GameServices.IsOnline) return DebugRoleOverride;
                 var local = SwitchStates.LocalRole;
                 return IsLocal ? local : Other(local);
             }
         }
+
+        // 한 에디터 2인 테스트 전용 (기본 None = 기존 규칙)
+        [System.NonSerialized] public PlayerRole DebugRoleOverride = PlayerRole.None;
 
         public static PlayerRole Other(PlayerRole role)
         {
@@ -220,7 +225,7 @@ namespace VaroGO.Client
             bool mine = GameServices.IsOnline ? IsLocal : Role != from;
             if (!mine) return;
             if (bound) pendingShakes++;
-            else if (hanging) ledgeRescueShakes++; // 매달림 구출도 같은 요청을 쓴다 (계약 §3.9)
+            else if (hanging) { ledgeRescueShakes++; ledgeRescueFrom = from; } // 매달림 구출도 같은 요청을 쓴다 (계약 §3.9)
         }
 
         void UpdateBound(float dt)
@@ -444,7 +449,13 @@ namespace VaroGO.Client
             verticalVelocity = 0f;
             hangFor += dt;
             bool jump = input.ConsumeJump();
-            if (ledgeRescueShakes >= Mathf.Max(1, tuning.ledgeRescuePresses)) { StartClimb(true); return; }
+            if (ledgeRescueShakes >= Mathf.Max(1, tuning.ledgeRescuePresses))
+            {
+                ledgeRescueShakes = 0;
+                // 구출 QTE: 손을 잡고 두 사람 타이밍 판정. 꺼져 있거나 네트워크 준비 전이면 예전처럼 바로 올라간다
+                if (!QteBegin()) { StartClimb(true); return; }
+            }
+            if (UpdateQteHanger()) return;
             if (tuning.ledgeSelfClimb || DevCheats.SelfClimb) // 개발 치트: 혼자 올라가기
             {
                 Vector3 move = GetMoveDirection();
@@ -463,6 +474,7 @@ namespace VaroGO.Client
         // 매달린 파트너 옆에서 E. 처리했으면 줍기·레버에는 넘기지 않는다
         bool TryLedgeRescue()
         {
+            if (TryQtePressRescuer()) return true; // 구출 QTE 중: E = 타이밍 입력
             UpdateLedgeRescuer();
             if (!ledgeRescuer) return false;
             var service = GameServices.Interaction;
@@ -818,7 +830,7 @@ namespace VaroGO.Client
             {
                 if (pushHits[i].collider == cc) continue;
                 var p = pushHits[i].collider.GetComponentInParent<Pushable>();
-                if (p == null || pushHits[i].distance >= bestDist) continue;
+                if (p == null || pushHits[i].distance >= bestDist || !p.CanBePushedBy(Role)) continue;
                 best = p;
                 bestDist = pushHits[i].distance;
             }
@@ -1317,6 +1329,12 @@ namespace VaroGO.Client
             Vector3 feet = transform.position + cc.center - Vector3.up * (cc.height * 0.5f - cc.radius);
             bool onGround = Physics.SphereCast(feet, cc.radius * 0.9f, Vector3.down, out RaycastHit _, cc.radius * 0.1f + 0.15f,
                 ~0, QueryTriggerInteraction.Ignore);
+            // 오르내리는 발판 위: 원격 위치는 네트워크로 조금 늦게 와서 발판 속에 파묻히거나(올라갈 때) 떠 보인다(내려갈 때).
+            // 시계로 움직이는 발판일 때만 위아래 0.5m 여유를 둔다 (일반 점프 판정은 그대로)
+            if (!onGround && Physics.SphereCast(feet + Vector3.up * 0.5f, cc.radius * 0.9f, Vector3.down, out RaycastHit rideHit, 1.0f,
+                    ~0, QueryTriggerInteraction.Ignore)
+                && rideHit.collider != cc && rideHit.collider.GetComponentInParent<ClockDrivenObstacle>() != null)
+                onGround = true;
             SetGroundAnim(onGround, Time.time);
         }
 
@@ -1360,7 +1378,7 @@ namespace VaroGO.Client
         void DebugBindKey()
         {
             if (bound) { pendingShakes++; return; }
-            if (hanging) { ledgeRescueShakes++; return; }
+            if (hanging) { ledgeRescueShakes++; ledgeRescueFrom = Partner != null ? Partner.Role : PlayerRole.None; return; }
             var partner = Partner;
             if (!GameServices.IsOnline && partner != null && !partner.bound && partner.Bind()) return;
             Bind();
@@ -1373,10 +1391,12 @@ namespace VaroGO.Client
         {
             if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return;
             string text = null;
+            if (HasQteUi && TryGetRescueQteView(out _)) return; // 구출 QTE는 링 UI가 안내한다
             if (bound) text = $"묶였어요! 파트너가 옆에서 A/D를 번갈아 눌러 구해 줘야 해요  ({rescueCount}/{tuning.rescuePresses})";
             else if (rescuing) text = $"A/D 번갈아 눌러 구출!  ({rescueSent})";
-            else if (hanging) text = tuning.ledgeSelfClimb ? "W/Space 올라가기 · S 놓기" : "매달렸어요! 파트너가 와서 E로 끌어올려 줘야 해요";
-            else if (ledgeRescuer) text = $"E 파트너 끌어올리기  ({ledgeRescueSent}/{Mathf.Max(1, tuning.ledgeRescuePresses)})";
+            // 매달린 사람 화면에는 구출 안내를 띄우지 않는다 (2026-11-30 KJ). 혼자 올라가기 치트일 때만 조작 안내
+            else if (hanging) { if (tuning.ledgeSelfClimb) text = "W/Space 올라가기 · S 놓기"; }
+            else if (ledgeRescuer) { if (!hasRescuePromptUi) text = "E 끌어올리기"; } // 새 안내는 LedgeRescuePromptUI
             else if (carried != null) text = "E 던지기";
             else if (grabbedPushable != null)
                 text = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving

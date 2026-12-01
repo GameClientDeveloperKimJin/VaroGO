@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using VaroGO.Shared;
 
 namespace VaroGO.Client
@@ -40,6 +42,11 @@ namespace VaroGO.Client
             public GameObject root;
             public LineRenderer[] rings;
             public LineRenderer beam;
+            // 화면 표시 (PingSkin이 있을 때)
+            public RectTransform ui;
+            public CanvasGroup group;
+            public Image pin, arrow;
+            public TMP_Text label;
         }
 
         readonly List<Ping> pings = new List<Ping>();
@@ -93,6 +100,7 @@ namespace VaroGO.Client
                 if (age >= p.lifetime || p.root == null)
                 {
                     if (p.root != null) Destroy(p.root);
+                    if (p.ui != null) Destroy(p.ui.gameObject);
                     pings.RemoveAt(i);
                     continue;
                 }
@@ -107,6 +115,7 @@ namespace VaroGO.Client
             {
                 if (pings[i].sender != sender) continue;
                 if (pings[i].root != null) Destroy(pings[i].root);
+                if (pings[i].ui != null) Destroy(pings[i].ui.gameObject);
                 pings.RemoveAt(i);
             }
 
@@ -207,8 +216,103 @@ namespace VaroGO.Client
             lr.endColor = c;
         }
 
+        // ---------- 화면 표시 (PingSkin, 2026-11-29 아트) ----------
+        // 기준 해상도 1920×1080. 핀 80×100(화면 밖 64×80), 핀 끝 = 핑 위치. 글자는 핀 아래
+        static readonly Vector2 PinSize = new Vector2(80f, 100f), PinSizeEdge = new Vector2(64f, 80f);
+        const float EdgeMarginUi = 70f;
+        PingSkin skin;
+
+        void LateUpdate()
+        {
+            if (skin == null) skin = PingHud.Skin;
+            if (skin == null || pings.Count == 0) return;
+            var cam = Camera.main;
+            var root = PingHud.Root(transform);
+            Vector3 viewer = cam != null ? cam.transform.position : Vector3.zero;
+            var localPlayer = FindLocalPlayer();
+            if (localPlayer != null) viewer = localPlayer.transform.position;
+            PlayerRole localRole = SwitchStates.LocalRole;
+            float now = Time.time;
+
+            foreach (var p in pings)
+            {
+                if (p.ui == null) BuildUi(p, root);
+                if (cam == null) { p.ui.gameObject.SetActive(false); continue; }
+                float age = now - p.startTime;
+                float fade = Mathf.Clamp01((p.lifetime - age) / FadeTime);
+                bool danger = p.type == PingType.Danger;
+
+                Vector3 vp = cam.WorldToViewportPoint(p.position);
+                bool behind = vp.z < 0f;
+                bool onScreen = !behind && vp.x >= 0f && vp.x <= 1f && vp.y >= 0f && vp.y <= 1f;
+                Vector2 screen;
+                Vector2 dir = Vector2.zero;
+                if (onScreen) screen = new Vector2(vp.x * Screen.width, vp.y * Screen.height);
+                else
+                {
+                    dir = new Vector2(vp.x - 0.5f, vp.y - 0.5f);
+                    if (behind) dir = -dir;
+                    if (dir.sqrMagnitude < 0.0001f) dir = Vector2.down;
+                    dir.Normalize();
+                    float scale = Screen.height / 1080f;
+                    float halfW = Screen.width * 0.5f - EdgeMarginUi * 1.4f * scale;
+                    float halfH = Screen.height * 0.5f - EdgeMarginUi * 1.4f * scale;
+                    float k = Mathf.Min(Mathf.Abs(dir.x) > 0.0001f ? halfW / Mathf.Abs(dir.x) : float.MaxValue,
+                                        Mathf.Abs(dir.y) > 0.0001f ? halfH / Mathf.Abs(dir.y) : float.MaxValue);
+                    screen = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f) + dir * k;
+                }
+
+                p.ui.gameObject.SetActive(true);
+                Vector2 local = PingHud.ToLocal(screen);
+                p.ui.anchoredPosition = local;
+                // 글자가 화면 밖으로 잘리지 않게 가로로 안쪽에 당긴다 (핀은 제자리)
+                float halfCanvas = root.rect.width * 0.5f;
+                float halfLabel = Mathf.Min(p.label.preferredWidth * 0.5f + 12f, halfCanvas);
+                float lx = Mathf.Clamp(local.x, -halfCanvas + halfLabel, halfCanvas - halfLabel) - local.x;
+                p.label.rectTransform.anchoredPosition = new Vector2(lx, -24f);
+                p.pin.rectTransform.sizeDelta = onScreen ? PinSize : PinSizeEdge;
+                p.arrow.gameObject.SetActive(!onScreen);
+                if (!onScreen)
+                {
+                    // 핀 가운데 옆, 화면 가장자리 쪽에 화살표
+                    Vector2 pinCenter = new Vector2(0f, PinSizeEdge.y * 0.5f);
+                    p.arrow.rectTransform.anchoredPosition = pinCenter + dir * 52f;
+                    p.arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+                }
+
+                string who = p.sender == localRole ? "" : " (파트너)";
+                float dist = Vector3.Distance(viewer, p.position);
+                // 2026-11-29 KJ: "위험!"/"여기 밟아!" 글자 제거 (핀 그림이 종류를 알려 줌). 거리와 파트너 표시만
+                string text = $"{dist:0}m{who}";
+                if (p.label.text != text) p.label.text = text;
+
+                // 위험 핑은 깜빡인다 (밝아졌다 돌아옴)
+                bool flash = danger && Mathf.Sin(age * Mathf.PI * 4f) < 0f;
+                p.pin.color = flash ? new Color(1f, 0.82f, 0.78f) : Color.white;
+                p.label.color = flash ? Color.white : PingHud.Cream;
+                p.group.alpha = fade;
+            }
+        }
+
+        void BuildUi(Ping p, RectTransform root)
+        {
+            bool danger = p.type == PingType.Danger;
+            p.ui = PingHud.New($"Ping_{p.type}_{p.sender}", root, Vector2.zero);
+            p.group = p.ui.gameObject.AddComponent<CanvasGroup>();
+            p.group.blocksRaycasts = false;
+            p.group.interactable = false;
+            p.pin = PingHud.Img("Pin", p.ui, danger ? skin.markerDanger : skin.markerStep, PinSize);
+            p.pin.rectTransform.pivot = new Vector2(0.5f, 0f); // 핀 끝(아래 가운데) = 핑 위치
+            p.arrow = PingHud.Img("EdgeArrow", p.ui, skin.edgeArrow, Vector2.one * 44f);
+            p.arrow.color = danger ? PingHud.DangerArrowTint : PingHud.StepTint;
+            p.label = PingHud.Txt("Label", p.ui, skin.font, 26f, new Vector2(360f, 36f));
+            p.label.rectTransform.anchoredPosition = new Vector2(0f, -24f);
+            PingHud.Outline(p.label, danger ? PingHud.DangerOutline : PingHud.StepOutline);
+        }
+
         void OnGUI()
         {
+            if (skin != null) return; // 그림이 있으면 위 uGUI로 그린다
             if (pings.Count == 0) return;
             var cam = Camera.main;
             if (cam == null) return;

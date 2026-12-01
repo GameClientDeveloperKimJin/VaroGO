@@ -25,17 +25,19 @@ namespace VaroGO.Client
         void Update()
         {
             // 플레이 중에 튜닝 값을 바꿔도 바로 반영되도록 매 프레임 맞춘다
-            if (deoccluder != null && deoccluder.AvoidObstacles.Enabled != tuning.cameraAvoidObstacles)
+            // 씬이 켜라고 하면(StageCameraSettings, 예: 벽으로 둘러싸인 Stage2 던전) 튜닝 값과 상관없이 벽 앞으로 당긴다
+            bool avoidWanted = tuning.cameraAvoidObstacles || StageCameraSettings.AvoidObstacles;
+            if (deoccluder != null && deoccluder.AvoidObstacles.Enabled != avoidWanted)
             {
                 var avoid = deoccluder.AvoidObstacles;
-                avoid.Enabled = tuning.cameraAvoidObstacles;
+                avoid.Enabled = avoidWanted;
                 deoccluder.AvoidObstacles = avoid;
             }
 
             if (input == null || !input.enabled) return;
 
             Vector2 delta = input.LookIsPointer
-                ? input.Look * tuning.mouseSensitivity
+                ? input.Look * (tuning.mouseSensitivity * GameSettings.MouseSensitivity) // 옵션 창 마우스 감도 (1 = 튜닝 그대로)
                 : input.Look * (tuning.stickLookSpeed * Time.deltaTime);
             if (!tuning.invertY) delta.y = -delta.y;
 

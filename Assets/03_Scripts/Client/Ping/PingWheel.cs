@@ -1,4 +1,6 @@
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using VaroGO.Shared;
 
 namespace VaroGO.Client
@@ -176,8 +178,151 @@ namespace VaroGO.Client
             return true;
         }
 
+        // ---------- 그림 (PingSkin, 2026-11-29 아트) ----------
+        // 기준 해상도 1920×1080. 메뉴 지름 300, 아이콘은 가운데에서 지름의 24.5%, 글자는 11.8%
+        const float WheelSize = 300f;
+        const float IconOffset = WheelSize * 0.245f, TextOffset = WheelSize * 0.118f;
+        const float IconSize = 58f, IconSizeOn = 66f;
+        static readonly Color CoolTint = new Color(0.55f, 0.55f, 0.55f, 0.8f);
+        static readonly Color CoolText = new Color32(180, 180, 180, 255);
+        static readonly Color CoolOutline = new Color32(60, 60, 60, 255);
+        static readonly Color CoolRing = new Color32(255, 215, 100, 255);
+        static readonly Color NumberOutline = new Color32(70, 40, 18, 255);
+        static readonly Color CancelInk = new Color32(90, 48, 18, 255);
+
+        PingSkin skin;
+        RectTransform wheelRoot;
+        Image halfTop, halfBottom, iconStep, iconDanger, coolRing, cursorImg, aimDot, aimShadow;
+        TMP_Text stepText, dangerText, coolText, cancelText, failLabel;
+        static Sprite dotSprite;
+
+        bool BaseVisible => local != null && input != null && input.enabled
+                            && !PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen && !PlayerInputReader.PauseOpen;
+
+        void LateUpdate()
+        {
+            if (skin == null) skin = PingHud.Skin;
+            if (skin == null) return;
+            if (wheelRoot == null) BuildSkin();
+
+            bool show = BaseVisible;
+            bool failing = Time.time < failUntil && !string.IsNullOrEmpty(failText);
+            bool aim = show && (Cursor.lockState == CursorLockMode.Locked || wheelOpen || failing);
+            SetOn(aimDot, aim);
+            SetOn(aimShadow, aim);
+            if (aim)
+            {
+                float dot = wasHeld ? 8f : 6f;
+                aimDot.rectTransform.sizeDelta = Vector2.one * dot;
+                aimShadow.rectTransform.sizeDelta = Vector2.one * (dot + 2f);
+            }
+            SetOn(failLabel, show && failing);
+            if (show && failing && failLabel.text != failText) failLabel.text = failText;
+
+            bool open = show && wheelOpen;
+            if (wheelRoot.gameObject.activeSelf != open) wheelRoot.gameObject.SetActive(open);
+            if (!open) return;
+
+            float cool = CooldownLeft;
+            bool ready = cool <= 0f;
+            bool selected = TryGetSelection(out var type);
+            bool up = ready && selected && type == PingType.Step;
+            bool down = ready && selected && type == PingType.Danger;
+
+            SetOn(halfTop, up);
+            SetOn(halfBottom, down);
+            Option(iconStep, stepText, up, ready, PingHud.StepOutline);
+            Option(iconDanger, dangerText, down, ready, PingHud.DangerOutline);
+
+            SetOn(coolRing, !ready);
+            SetOn(coolText, !ready);
+            if (!ready)
+            {
+                coolRing.fillAmount = Mathf.Clamp01(cool / Cooldown);
+                string s = cool.ToString("0.0");
+                if (coolText.text != s) coolText.text = s;
+            }
+            SetOn(cancelText, ready && !selected);
+
+            // 선택 커서: 메뉴 안에서 마우스·스틱 위치 (위쪽 +y)
+            cursorImg.rectTransform.anchoredPosition = wheelCursor / WheelRadius * (WheelSize * 0.5f - 22f);
+        }
+
+        void Option(Image icon, TMP_Text text, bool on, bool ready, Color outline)
+        {
+            float size = on ? IconSizeOn : IconSize;
+            icon.rectTransform.sizeDelta = new Vector2(size, size);
+            icon.color = ready ? Color.white : CoolTint;
+            float fs = on ? 23f : 20f;
+            if (!Mathf.Approximately(text.fontSize, fs)) text.fontSize = fs;
+            text.color = ready ? PingHud.Cream : CoolText;
+            PingHud.Outline(text, ready ? outline : CoolOutline);
+        }
+
+        static void SetOn(Graphic g, bool on)
+        {
+            if (g != null && g.gameObject.activeSelf != on) g.gameObject.SetActive(on);
+        }
+
+        void BuildSkin()
+        {
+            var root = PingHud.Root(transform);
+            if (dotSprite == null)
+            {
+                var tex = MakeCircle(32);
+                dotSprite = Sprite.Create(tex, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f), 100f);
+            }
+            aimShadow = PingHud.Img("AimShadow", root, dotSprite, Vector2.one * 8f);
+            aimShadow.color = new Color(0f, 0f, 0f, 0.6f);
+            aimDot = PingHud.Img("AimDot", root, dotSprite, Vector2.one * 6f);
+            aimDot.color = new Color(1f, 1f, 1f, 0.9f);
+            failLabel = PingHud.Txt("Fail", root, skin.font, 22f, new Vector2(600f, 40f));
+            failLabel.rectTransform.anchoredPosition = new Vector2(0f, -40f);
+            failLabel.color = new Color(1f, 0.6f, 0.5f);
+            PingHud.Outline(failLabel, PingHud.DangerOutline);
+
+            wheelRoot = PingHud.New("PingWheel", root, Vector2.one * WheelSize);
+            PingHud.Img("Bg", wheelRoot, skin.wheelBg, Vector2.one * WheelSize);
+            halfTop = PingHud.Img("HalfTop", wheelRoot, skin.wheelHalf, Vector2.one * WheelSize);
+            halfTop.color = PingHud.StepTint;
+            halfBottom = PingHud.Img("HalfBottom", wheelRoot, skin.wheelHalf, Vector2.one * WheelSize);
+            halfBottom.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+            halfBottom.color = PingHud.DangerTint;
+
+            iconStep = PingHud.Img("IconStep", wheelRoot, skin.iconStep, Vector2.one * IconSize);
+            iconStep.rectTransform.anchoredPosition = new Vector2(0f, IconOffset);
+            iconDanger = PingHud.Img("IconDanger", wheelRoot, skin.iconDanger, Vector2.one * IconSize);
+            iconDanger.rectTransform.anchoredPosition = new Vector2(0f, -IconOffset);
+            stepText = PingHud.Txt("StepText", wheelRoot, skin.font, 20f, new Vector2(220f, 32f));
+            stepText.rectTransform.anchoredPosition = new Vector2(0f, TextOffset);
+            stepText.text = "여기 밟아!";
+            dangerText = PingHud.Txt("DangerText", wheelRoot, skin.font, 20f, new Vector2(220f, 32f));
+            dangerText.rectTransform.anchoredPosition = new Vector2(0f, -TextOffset);
+            dangerText.text = "위험!";
+            // 2026-11-29 KJ: 아이콘만으로 충분 → 글자 숨김 (켜려면 아래 두 줄 삭제)
+            stepText.gameObject.SetActive(false);
+            dangerText.gameObject.SetActive(false);
+
+            coolRing = PingHud.Img("CooldownRing", wheelRoot, skin.cooldownRing, Vector2.one * 48f);
+            coolRing.type = Image.Type.Filled;
+            coolRing.fillMethod = Image.FillMethod.Radial360;
+            coolRing.fillOrigin = (int)Image.Origin360.Top;
+            coolRing.fillClockwise = false;
+            coolRing.color = CoolRing;
+            coolText = PingHud.Txt("CooldownText", wheelRoot, skin.font, 16f, new Vector2(60f, 24f));
+            PingHud.Outline(coolText, NumberOutline);
+            cancelText = PingHud.Txt("Cancel", wheelRoot, skin.font, 14f, new Vector2(60f, 24f));
+            cancelText.text = "취소";
+            cancelText.color = CancelInk;
+            cancelText.outlineWidth = 0f;
+
+            cursorImg = PingHud.Img("Cursor", wheelRoot, skin.cursor, Vector2.one * 26f);
+            wheelRoot.gameObject.SetActive(false);
+        }
+
         void OnGUI()
         {
+            if (skin != null) return; // 그림이 있으면 위 uGUI로 그린다
             if (local == null || input == null || !input.enabled) return;
             if (PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return;
             if (Cursor.lockState != CursorLockMode.Locked && !wheelOpen && Time.time >= failUntil) return;

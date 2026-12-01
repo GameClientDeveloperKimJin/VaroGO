@@ -48,6 +48,9 @@ namespace VaroGO.Client.UI
         [Header("공개 태그")]
         [SerializeField] Image visibilityTag;
         [SerializeField] GameObject lockIcon;
+        [Tooltip("태그 글자. 자물쇠가 보일 때만 왼쪽 여백을 둔다 (공개일 땐 가운데)")]
+        [SerializeField] TMP_Text tagText;
+        [SerializeField] float lockMargin = 28f;
         [SerializeField] Color privateColor = new(0.95f, 0.8f, 0.45f);
         [SerializeField] Color publicColor = new(0.55f, 0.95f, 0.45f);
 
@@ -73,6 +76,11 @@ namespace VaroGO.Client.UI
 
             if (visibilityTag != null) visibilityTag.color = net.IsPrivate ? privateColor : publicColor;
             if (lockIcon != null && lockIcon.activeSelf != net.IsPrivate) lockIcon.SetActive(net.IsPrivate);
+            if (tagText != null)
+            {
+                float left = net.IsPrivate ? lockMargin : 0f;
+                if (!Mathf.Approximately(tagText.margin.x, left)) tagText.margin = new Vector4(left, 0f, 0f, 0f);
+            }
         }
 
         void DrawCodeSlots()

@@ -41,9 +41,20 @@ namespace VaroGO.Client.UI
         [SerializeField] Slider partnerVolumeSlider;
         [SerializeField] TMP_Text partnerVolumeText;
 
-        [Header("마이크 버튼 색")]
+        [Header("마이크 버튼 색 (아래 그림이 비어 있을 때만)")]
         [SerializeField] Color selectedColor = new(0.3f, 0.45f, 0.75f);
         [SerializeField] Color unselectedColor = new(0.22f, 0.24f, 0.3f);
+
+        [System.Serializable]
+        public class MicSkin
+        {
+            public Sprite normal, highlighted, pressed;
+            public Color textColor = Color.white;
+            public Material textMaterial;
+        }
+        [Header("마이크 버튼 그림 (로비 세트, 2026-11-29). 채우면 색 대신 그림을 바꿔 끼운다")]
+        [SerializeField] MicSkin micSelected;
+        [SerializeField] MicSkin micUnselected;
 
         const string DefaultDeviceLabel = "기본 장치";
 
@@ -54,6 +65,8 @@ namespace VaroGO.Client.UI
         readonly List<string> deviceValues = new();
 
         public static bool IsOpen => instance != null && instance.page != Page.Closed;
+        // 씬에 메뉴가 있는가. 없으면 로컬 플레이어가 PlayerTuning.pauseMenuUi로 만든다 (코스 씬 바로 Play)
+        public static bool Exists => instance != null;
 
         // 다른 메뉴가 이번 프레임 Esc를 이미 썼다고 알린다
         public static void MarkEscHandled() => escHandledFrame = Time.frameCount;
@@ -88,8 +101,8 @@ namespace VaroGO.Client.UI
         {
             if (instance != this) return;
 
-            // 내 캐릭터가 없거나 끊김 화면이 뜨면 닫는다
-            if (FindLocal() == null || PlayerInputReader.Blocked)
+            // 내 캐릭터가 없거나 끊김 화면이 뜨면 닫는다 (타이틀에서 옵션만 연 경우는 캐릭터 없이 유지)
+            if (!standalone && (FindLocal() == null || PlayerInputReader.Blocked))
             {
                 if (page != Page.Closed) Close();
                 return;
@@ -100,6 +113,15 @@ namespace VaroGO.Client.UI
             bool esc = (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                     || (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame);
             if (!esc || escHandledFrame == Time.frameCount) return;
+            if (OptionsPanel.Rebinding) return; // 조작키 바꾸는 중 Esc = 키 바꾸기 취소만
+
+            if (standalone)
+            {
+                if (page == Page.Voice && deviceDropdown.IsExpanded) deviceDropdown.Hide();
+                else Close();
+                MarkEscHandled();
+                return;
+            }
 
             switch (page)
             {
@@ -137,7 +159,22 @@ namespace VaroGO.Client.UI
         {
             ShowPage(Page.Closed);
             PlayerInputReader.PauseOpen = false;
-            if (!PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen) Cursor.lockState = CursorLockMode.Locked;
+            standalone = false;
+            // 캐릭터가 있을 때만 커서를 다시 잠근다 (타이틀에서는 풀어 둔다)
+            if (FindLocal() != null && !PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen) Cursor.lockState = CursorLockMode.Locked;
+        }
+
+        // 타이틀 옵션 버튼: 일시정지 화면 없이 옵션 창만 연다 (캐릭터 없음). 닫기·Esc로 닫힌다
+        bool standalone;
+
+        public static void OpenOptions()
+        {
+            if (instance == null) return;
+            instance.standalone = FindLocal() == null;
+            EnsureEventSystem();
+            PlayerInputReader.PauseOpen = true;
+            Cursor.lockState = CursorLockMode.None;
+            instance.ShowPage(Page.Voice);
         }
 
         void ShowPage(Page next)
@@ -205,7 +242,28 @@ namespace VaroGO.Client.UI
 
         void Tint(Button button, bool selected)
         {
-            if (button.targetGraphic != null) button.targetGraphic.color = selected ? selectedColor : unselectedColor;
+            if (button == null) return;
+            var skin = selected ? micSelected : micUnselected;
+            if (skin == null || skin.normal == null)
+            {
+                if (button.targetGraphic != null) button.targetGraphic.color = selected ? selectedColor : unselectedColor;
+                return;
+            }
+            // 로비 그림은 색을 곱하면 탁해진다 → 고른 쪽/안 고른 쪽 그림을 바꿔 끼우고 색은 흰색
+            if (button.image != null)
+            {
+                if (button.image.sprite != skin.normal) button.image.sprite = skin.normal;
+                if (button.image.color != Color.white) button.image.color = Color.white;
+            }
+            var st = button.spriteState;
+            if (st.highlightedSprite != skin.highlighted || st.pressedSprite != skin.pressed)
+                button.spriteState = new SpriteState { highlightedSprite = skin.highlighted, selectedSprite = skin.highlighted, pressedSprite = skin.pressed };
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                if (label.color != skin.textColor) label.color = skin.textColor;
+                if (skin.textMaterial != null && label.fontSharedMaterial != skin.textMaterial) label.fontSharedMaterial = skin.textMaterial;
+            }
         }
 
         // 코스 씬에는 EventSystem이 없을 수 있다. 없으면 버튼이 눌리지 않으므로 만든다.

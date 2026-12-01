@@ -20,8 +20,12 @@ namespace VaroGO.Net.Editor
         const string PersistentCommandsFolder = "Temp/FusionMppm";
         const double CheckInterval = 2.0;
 
-        // Fusion.AddressablesDependency처럼 해시가 null이라 Fusion이 원래 파일을 만들지 않는 항목은 건너뛴다
-        static readonly string[] SkipNames = { "Fusion.AddressablesDependency" };
+        // 2026-11-29 (KJ 허락, C-1129-1): Addressables 패키지 설치(11-27) 뒤 Fusion.AddressablesDependency도 해시가 생겨
+        // 가상 플레이어에 필요해졌다. 예전엔 해시가 null이라 건너뛰었으나, 건너뛰면 가상 플레이어가 config 로드에 실패한다.
+        static readonly string[] SkipNames = { };
+
+        // 해시가 null이라 Refresh해도 파일이 안 생기는 항목은 2초마다 로그가 반복되지 않게 한 번만 알린다
+        static readonly System.Collections.Generic.HashSet<string> logged = new();
 
         static double nextCheckTime;
 
@@ -49,7 +53,7 @@ namespace VaroGO.Net.Editor
                 if (System.Array.IndexOf(SkipNames, dependency.Name) >= 0) continue;
                 if (File.Exists(PersistentFilePath(dependency.Name))) continue;
 
-                UnityEngine.Debug.Log($"[Net] MPPM 의존성 해시 재전송: {dependency.Name}");
+                if (logged.Add(dependency.Name)) UnityEngine.Debug.Log($"[Net] MPPM 의존성 해시 재전송: {dependency.Name}");
                 dependency.Refresh();
             }
         }

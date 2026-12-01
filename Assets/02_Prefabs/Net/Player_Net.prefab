@@ -296,6 +296,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8458234461602992682, guid: 142be8f9fae960e4b8b2e89961e498fe, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2782685324559293825}
+    - targetCorrespondingSourceObject: {fileID: 8458234461602992682, guid: 142be8f9fae960e4b8b2e89961e498fe, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1436283200549084946}
   m_SourcePrefab: {fileID: 100100000, guid: 142be8f9fae960e4b8b2e89961e498fe, type: 3}
 --- !u!4 &653387187925515445 stripped
 Transform:
@@ -328,6 +331,7 @@ MonoBehaviour:
   - {fileID: 6668425641135649421}
   - {fileID: 6979024355051579512}
   - {fileID: 2782685324559293825}
+  - {fileID: 1436283200549084946}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &6668425641135649421
 MonoBehaviour:
@@ -383,6 +387,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Net.NetPlayer
   _Role: 0
+  _Prone:
+    RawValue: 0
+  _ThrowCharging:
+    RawValue: 0
+  _Pushing:
+    RawValue: 0
+  _Bound:
+    RawValue: 0
+  _Hanging:
+    RawValue: 0
+  _Carrying:
+    RawValue: 0
+  _Dead:
+    RawValue: 0
+  _MushroomJumpCount: 0
 --- !u!114 &2782685324559293825
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -395,3 +414,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6376dd7fc23b3764483a7349b58502e2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: PhotonVoice.Fusion::Photon.Voice.Fusion.VoiceNetworkObject
+--- !u!114 &1436283200549084946
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5849757482115039762}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d04a87d9c69c42d498f0f9e170231185, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Net.NetRescueQteState

@@ -109,6 +109,38 @@ namespace VaroGO.Client
         [Tooltip("0보다 크면 이 시간(초) 동안 아무도 안 구하면 손을 놓고 떨어진다. 0 = 계속 매달려 있음")]
         public float ledgeHangMaxSeconds = 0f;
 
+        [Header("구출 QTE (ui_4.md 1안 맞잡은 원형 링)")]
+        [Tooltip("켜면 E로 손을 잡은 뒤 두 사람이 타이밍 맞춰 E를 눌러야 끌어올린다. 한 명이라도 놓치면 떨어진다. 끄면 예전처럼 E 한 번에 끌어올림")]
+        public bool ledgeRescueQte = true;
+        [Tooltip("손을 잡고 링이 줄어들기 시작할 때까지 (초). 두 화면이 같이 시작하도록 네트워크 여유도 겸한다")]
+        public float rescueQteLead = 0.6f;
+        [Tooltip("링이 다 줄어드는 시간 (초)")]
+        public float rescueQteDuration = 1.6f;
+        [Tooltip("성공 구간 가운데 (0~1, 링이 줄어든 비율)")]
+        [Range(0.2f, 0.95f)] public float rescueQteTarget = 0.7f;
+        [Tooltip("성공 구간 반폭 (0~1). 클수록 쉽다")]
+        [Range(0.02f, 0.3f)] public float rescueQteWindow = 0.09f;
+        [Tooltip("링이 끝난 뒤 상대 입력을 기다리는 여유 (초, 네트워크 지연)")]
+        public float rescueQteGrace = 0.35f;
+        [Tooltip("판정 표시를 보여 주는 시간 (초)")]
+        public float rescueQteResultHold = 0.9f;
+        [Tooltip("구출 기회 횟수. 둘 중 한 명이라도 놓치면 기회 하나를 쓰고, 남아 있으면 손을 놓지 않고 바로 다시 한다. 다 쓰면 떨어진다 (1 = 한 번에 실패)")]
+        [Range(1, 5)] public int rescueQteAttempts = 2;
+        [Tooltip("실패 표시 뒤 다음 기회가 시작될 때까지 (초)")]
+        public float rescueQteRetryDelay = 0.8f;
+        [Tooltip("구출 QTE 화면 프리팹 4종. 순서 = 시안 번호 (0: 1안 맞잡은 원형 링, 1: 2안 양방향 합류 슬라이더, 2: 3안 반원 진자, 3: 4안 세로 게이지). 비어 있는 칸은 뽑지 않는다")]
+        public GameObject[] rescueQteUis = new GameObject[4];
+        [Tooltip("매달린 동료 옆에서 구하는 사람 화면에 뜨는 '[E] 끌어올리기' 안내 프리팹 (UI_RescuePrompt). 비우면 예전 회색 글상자")]
+        public GameObject rescuePromptUi;
+        [Tooltip("핑 원형 메뉴·찍힌 핑 그림 묶음 (PingSkin). 비우면 그레이박스(OnGUI)로 그린다")]
+        public PingSkin pingSkin;
+        [Tooltip("일시정지·음성 설정 메뉴 프리팹 (UI_PauseVoice). 씬에 메뉴가 없으면(코스 씬 바로 Play) 로컬 플레이어가 하나 만든다")]
+        public GameObject pauseMenuUi;
+        [Tooltip("'파트너 재접속 대기 중' 화면 그림 묶음 (PartnerLostSkin, 로비 세트). 비우면 회색 상자")]
+        public UI.PartnerLostSkin partnerLostSkin;
+        [Tooltip("0 = 채워진 시안 중 무작위. 1~4 = 그 시안만 (테스트용)")]
+        [Range(0, 4)] public int rescueQteForceVariant = 0;
+
         [Header("붙잡기 점프 (P18)")]
         [Tooltip("켜면 발판 끝자락에서, 일반 점프로 발은 못 올라서지만 손은 닿는 건너편 끝에 손 표시가 뜬다. 그때 점프하면 공중에서 그 끝을 붙잡는다 (점프 자체는 일반 점프)")]
         public bool ledgeAssist = true;

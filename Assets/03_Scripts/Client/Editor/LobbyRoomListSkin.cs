@@ -22,7 +22,14 @@ namespace VaroGO.Client.EditorTools
         static TMP_FontAsset font;
         static Material outline;
 
-        [MenuItem("VAROGO/Lobby/Apply Room List Skin")]
+        // ⚠ 2026-11-29: UI_Lobby.prefab은 KJ가 직접 손본 상태가 기준이다. 아래 메뉴는 위치·크기·그림을 코드 값으로 다시 덮어쓰므로
+        // 손으로 고친 내용이 사라진다. 처음 적용용 기록으로만 남기고, 실행 전에 확인 창을 띄운다 (Claude는 실행하지 않는다).
+        static bool ConfirmOverwrite(string what) =>
+            EditorUtility.DisplayDialog("UI_Lobby 덮어쓰기", $"{what}의 위치·크기·그림을 코드 값으로 다시 씁니다.\n프리팹에서 손으로 고친 내용이 사라집니다. 계속할까요?", "덮어쓰기", "취소");
+
+        [MenuItem("VAROGO/Lobby/Apply Room List Skin (덮어씀)")]
+        public static void ApplyMenu() { if (ConfirmOverwrite("방 목록")) Apply(); }
+
         public static void Apply()
         {
             font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
@@ -196,6 +203,9 @@ namespace VaroGO.Client.EditorTools
         static RectTransform Child(Transform parent, string name, int index)
         {
             var t = parent.Find(name) as RectTransform;
+            // 이미 있는 자식이 index보다 앞에 있으면, 자기가 빠진 만큼 한 칸 당겨야 "index 자리의 형제 바로 앞"에 남는다
+            // (안 당기면 다시 돌릴 때 배경이 글자 뒤로 가서 글자를 덮는다 — 2026-11-29 방 리스트 인원·상태 글자 안 보임)
+            if (t != null && t.GetSiblingIndex() < index) index--;
             if (t == null)
             {
                 var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
@@ -275,7 +285,9 @@ namespace VaroGO.Client.EditorTools
         static readonly Color Ink = new(0.37f, 0.22f, 0.1f);   // 판 위 라벨·안내문
         static readonly Color ErrorRed = new(0.8f, 0.24f, 0.16f);
 
-        [MenuItem("VAROGO/Lobby/Apply Popups and Room Skin")]
+        [MenuItem("VAROGO/Lobby/Apply Popups and Room Skin (덮어씀)")]
+        public static void ApplyPopupsAndRoomMenu() { if (ConfirmOverwrite("팝업·대기실")) ApplyPopupsAndRoom(); }
+
         public static void ApplyPopupsAndRoom()
         {
             font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
@@ -477,28 +489,19 @@ namespace VaroGO.Client.EditorTools
             var img = Img(ic, file); img.preserveAspect = true; img.raycastTarget = false;
         }
 
+        // 대기실: 위치·크기는 원래 UX(로비 기획서, 2026-11-09 프리팹) 그대로, 그림만 새 리소스 (2026-11-29 KJ).
+        // 칸이 아트 기준보다 작은 곳은 테두리가 겹치지 않게 Pixels Per Unit Multiplier만 키운다.
         static void RoomPanel(Transform room, SerializedObject state)
         {
-            // 나가기 (왼쪽 위)
-            var leave = (RectTransform)room.Find("LeaveButton");
-            leave.anchorMin = leave.anchorMax = new Vector2(0f, 1f); leave.pivot = new Vector2(0f, 1f);
-            leave.sizeDelta = new Vector2(200f, 80f); leave.anchoredPosition = new Vector2(30f, -30f);
-            PrimaryButton(leave.GetComponent<Button>(), 2.6f, "UI_Lobby_BtnSecondary");
-            LabelOf(leave, 30f);
-            Text(leave.Find("Label").GetComponent<TMP_Text>(), 30f, Ink, false);
-
-            // 방 이름 바 (가운데 위) + 공개 태그
+            // 방 정보 (왼쪽 위 640×80): 이름 + 공개 태그
             var info = (RectTransform)room.Find("RoomInfo");
-            info.anchorMin = info.anchorMax = new Vector2(0.5f, 1f); info.pivot = new Vector2(0.5f, 1f);
-            info.sizeDelta = new Vector2(900f, 130f); info.anchoredPosition = new Vector2(0f, -24f);
-            Sliced(info, "UI_Lobby_TitleBar", 2.4f, false);
+            Place(info, new Vector2(0f, 1f), new Vector2(40f, -40f), new Vector2(640f, 80f));
+            Sliced(info, "UI_Lobby_TitleBar", 3f, false);
             var rn = (RectTransform)info.Find("RoomNameText");
-            rn.anchorMin = rn.anchorMax = new Vector2(0.5f, 0.5f); rn.pivot = new Vector2(0.5f, 0.5f);
-            rn.sizeDelta = new Vector2(560f, 70f); rn.anchoredPosition = new Vector2(-40f, 6f);
-            var rnt = rn.GetComponent<TMP_Text>(); Text(rnt, 40f, Cream, true); rnt.alignment = TextAlignmentOptions.Center;
+            Place(rn, new Vector2(0f, 0.5f), new Vector2(64f, 3f), new Vector2(400f, 70f));
+            var rnt = rn.GetComponent<TMP_Text>(); Text(rnt, 34f, Cream, true); rnt.alignment = TextAlignmentOptions.MidlineLeft;
             var tag = (RectTransform)info.Find("VisibilityTag");
-            tag.anchorMin = tag.anchorMax = new Vector2(1f, 0.5f); tag.pivot = new Vector2(1f, 0.5f);
-            tag.sizeDelta = new Vector2(130f, 44f); tag.anchoredPosition = new Vector2(-110f, 6f);
+            Place(tag, new Vector2(0f, 0.5f), new Vector2(476f, 3f), new Vector2(130f, 44f));
             var tagImg = Sliced(tag, "UI_Lobby_StatusTag", 2f, false);
             var lockRt = Child(tag, "LockIcon", 0);
             lockRt.anchorMin = lockRt.anchorMax = new Vector2(0f, 0.5f); lockRt.pivot = new Vector2(0f, 0.5f);
@@ -508,78 +511,84 @@ namespace VaroGO.Client.EditorTools
             Text(tt, 22f, Ink, false); tt.alignment = TextAlignmentOptions.Center; tt.margin = new Vector4(28f, 0f, 0f, 0f);
             state.FindProperty("visibilityTag").objectReferenceValue = tagImg;
             state.FindProperty("lockIcon").objectReferenceValue = lockRt.gameObject;
+            state.FindProperty("tagText").objectReferenceValue = tt;
 
-            // 방 코드 바 + 복사 + 친구 초대
+            // 방 코드 바 (오른쪽 위 660×80, 나가기 왼쪽): 라벨 + 코드 + 복사 + 친구 초대
             var bar = (RectTransform)room.Find("CodeBar");
-            bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 1f); bar.pivot = new Vector2(0.5f, 1f);
-            bar.sizeDelta = new Vector2(520f, 80f); bar.anchoredPosition = new Vector2(-190f, -170f);
+            Place(bar, new Vector2(1f, 1f), new Vector2(-260f, -40f), new Vector2(660f, 80f));
             Sliced(bar, "UI_Lobby_InputField", 2f, false);
             var cl = Child(bar, "CodeLabel", 0);
             var clImg = cl.GetComponent<Image>(); if (clImg != null) Object.DestroyImmediate(clImg);
             var clt = cl.GetComponent<TextMeshProUGUI>() ?? cl.gameObject.AddComponent<TextMeshProUGUI>();
-            cl.anchorMin = cl.anchorMax = new Vector2(0f, 0.5f); cl.pivot = new Vector2(0f, 0.5f);
-            cl.sizeDelta = new Vector2(130f, 60f); cl.anchoredPosition = new Vector2(28f, 0f);
-            clt.text = "방 코드"; Text(clt, 28f, Ink, false); clt.alignment = TextAlignmentOptions.Left; clt.raycastTarget = false;
+            Place(cl, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(100f, 60f));
+            clt.text = "방 코드"; Text(clt, 26f, Ink, false); clt.alignment = TextAlignmentOptions.MidlineLeft; clt.raycastTarget = false;
             var code = (RectTransform)bar.Find("CodeText");
-            code.anchorMin = code.anchorMax = new Vector2(0f, 0.5f); code.pivot = new Vector2(0f, 0.5f);
-            code.sizeDelta = new Vector2(320f, 70f); code.anchoredPosition = new Vector2(150f, 0f);
-            var ct = code.GetComponent<TMP_Text>(); Text(ct, 36f, Ink, false); ct.alignment = TextAlignmentOptions.Left; ct.fontStyle = FontStyles.Bold; ct.characterSpacing = 6f;
+            Place(code, new Vector2(0f, 0.5f), new Vector2(124f, 0f), new Vector2(200f, 70f));
+            var ct = code.GetComponent<TMP_Text>(); Text(ct, 32f, Ink, false); ct.alignment = TextAlignmentOptions.MidlineLeft; ct.fontStyle = FontStyles.Bold; ct.characterSpacing = 4f;
             var copy = (RectTransform)bar.Find("CopyCodeButton");
-            copy.anchorMin = copy.anchorMax = new Vector2(1f, 0.5f); copy.pivot = new Vector2(0f, 0.5f);
-            copy.sizeDelta = new Vector2(76f, 76f); copy.anchoredPosition = new Vector2(16f, 0f);
+            Place(copy, new Vector2(0f, 0.5f), new Vector2(338f, 0f), new Vector2(64f, 64f));
             PrimaryButton(copy.GetComponent<Button>(), 1f, "UI_Lobby_RoundBtn", false);
             copy.GetComponent<Image>().preserveAspect = true;
-            Icon(copy, "UI_Lobby_Icon_Copy_Dark", 44f, Vector2.zero);
+            Icon(copy, "UI_Lobby_Icon_Copy_Dark", 38f, Vector2.zero);
             var steam = (RectTransform)bar.Find("SteamInviteButton");
-            steam.anchorMin = steam.anchorMax = new Vector2(1f, 0.5f); steam.pivot = new Vector2(0f, 0.5f);
-            steam.sizeDelta = new Vector2(260f, 80f); steam.anchoredPosition = new Vector2(108f, 0f);
-            PrimaryButton(steam.GetComponent<Button>(), 2.6f, "UI_Lobby_BtnPrimaryBlue");
-            LabelOf(steam, 28f);
-            ((RectTransform)steam.Find("Label")).offsetMin = new Vector2(70f, 4f);
+            Place(steam, new Vector2(0f, 0.5f), new Vector2(420f, 0f), new Vector2(222f, 62f));
+            PrimaryButton(steam.GetComponent<Button>(), 3f, "UI_Lobby_BtnPrimaryBlue");
+            LabelOf(steam, 24f);
+            ((RectTransform)steam.Find("Label")).offsetMin = new Vector2(56f, 4f);
             var inv = Child(steam, "InviteIcon", steam.childCount);
             inv.anchorMin = inv.anchorMax = new Vector2(0f, 0.5f); inv.pivot = new Vector2(0f, 0.5f);
-            inv.sizeDelta = new Vector2(44f, 44f); inv.anchoredPosition = new Vector2(26f, 2f);
+            inv.sizeDelta = new Vector2(36f, 36f); inv.anchoredPosition = new Vector2(20f, 2f);
             var invImg = Img(inv, "UI_Lobby_Icon_Invite"); invImg.preserveAspect = true; invImg.raycastTarget = false;
 
-            // 팀·준비 (아래 가운데). 판 바탕은 없앤다 (3D 무대가 보이게)
-            var panel = (RectTransform)room.Find("TeamReadyPanel");
-            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0f); panel.pivot = new Vector2(0.5f, 0f);
-            panel.sizeDelta = new Vector2(900f, 300f); panel.anchoredPosition = new Vector2(0f, 30f);
-            var pImg = panel.GetComponent<Image>(); pImg.sprite = null; pImg.color = new Color(1f, 1f, 1f, 0f); pImg.raycastTarget = false;
-            var teamLabel = (RectTransform)panel.Find("TeamLabel");
-            teamLabel.anchorMin = teamLabel.anchorMax = new Vector2(0.5f, 1f); teamLabel.pivot = new Vector2(0.5f, 1f);
-            teamLabel.sizeDelta = new Vector2(400f, 44f); teamLabel.anchoredPosition = Vector2.zero;
-            var tl = teamLabel.GetComponent<TMP_Text>(); Text(tl, 30f, Cream, true); tl.alignment = TextAlignmentOptions.Center;
-            Team((RectTransform)panel.Find("RedTeamButton"), new Vector2(0f, 1f), "UI_Lobby_TeamRed", state, "redButton", "redSprites");
-            Team((RectTransform)panel.Find("BlueTeamButton"), new Vector2(1f, 1f), "UI_Lobby_TeamBlue", state, "blueButton", "blueSprites");
+            // 나가기 (오른쪽 위 200×80)
+            var leave = (RectTransform)room.Find("LeaveButton");
+            Place(leave, new Vector2(1f, 1f), new Vector2(-40f, -40f), new Vector2(200f, 80f));
+            PrimaryButton(leave.GetComponent<Button>(), 2.6f, "UI_Lobby_BtnSecondary");
+            LabelOf(leave, 30f);
+            Text(leave.Find("Label").GetComponent<TMP_Text>(), 30f, Ink, false);
 
+            // 팀·준비 판 (왼쪽 아래 620×250): 팀 선택 글자, 레드·블루 270×72, 준비 564×72
+            var panel = (RectTransform)room.Find("TeamReadyPanel");
+            Place(panel, new Vector2(0f, 0f), new Vector2(40f, 40f), new Vector2(620f, 250f));
+            Sliced(panel, "UI_Lobby_Panel", 4.6f, true); // 작은 판이라 테두리(덩굴)를 얇게
+            var teamLabel = (RectTransform)panel.Find("TeamLabel");
+            Place(teamLabel, new Vector2(0f, 1f), new Vector2(52f, -16f), new Vector2(300f, 40f));
+            var tl = teamLabel.GetComponent<TMP_Text>(); Text(tl, 26f, Ink, false); tl.alignment = TextAlignmentOptions.MidlineLeft;
+            // 팀 버튼은 원래 270×72였지만 그림 비율(619×232)과 너무 달라 별이 찌그러져서 높이만 92로 (배율 232/92 = 위아래 늘림 없음)
+            Team((RectTransform)panel.Find("RedTeamButton"), new Vector2(28f, -56f), "UI_Lobby_TeamRed", state, "redButton", "redSprites");
+            Team((RectTransform)panel.Find("BlueTeamButton"), new Vector2(322f, -56f), "UI_Lobby_TeamBlue", state, "blueButton", "blueSprites");
             var ready = (RectTransform)panel.Find("ReadyButton");
-            ready.anchorMin = ready.anchorMax = new Vector2(0f, 0f); ready.pivot = new Vector2(0.5f, 0f);
-            ready.sizeDelta = new Vector2(360f, 90f); ready.anchoredPosition = new Vector2(210f, 0f);
-            PrimaryButton(ready.GetComponent<Button>(), 2f);
-            LabelOf(ready, 36f);
+            Place(ready, new Vector2(0f, 0f), new Vector2(28f, 24f), new Vector2(564f, 72f));
+            PrimaryButton(ready.GetComponent<Button>(), 3f);
+            LabelOf(ready, 32f);
             WriteSet(state.FindProperty("readySet"), Set("UI_Lobby_BtnPrimary"));
             WriteSet(state.FindProperty("cancelSet"), Set("UI_Lobby_BtnPrimaryOrange"));
             state.FindProperty("readyButton").objectReferenceValue = ready.GetComponent<Button>();
 
+            // 게임 시작 (오른쪽 아래 360×110, 방장만)
             var start = (RectTransform)room.Find("StartGameButton");
-            start.anchorMin = start.anchorMax = new Vector2(0.5f, 0f); start.pivot = new Vector2(0.5f, 0f);
-            start.sizeDelta = new Vector2(360f, 90f); start.anchoredPosition = new Vector2(240f, 30f);
+            Place(start, new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(360f, 110f));
             PrimaryButton(start.GetComponent<Button>(), 2f, "UI_Lobby_BtnPrimaryGold");
-            LabelOf(start, 36f);
+            LabelOf(start, 38f);
         }
 
-        static void Team(RectTransform b, Vector2 anchor, string baseName, SerializedObject state, string imgProp, string setProp)
+        // 앵커 = 피벗 = corner (원래 프리팹 방식)
+        static void Place(RectTransform t, Vector2 corner, Vector2 pos, Vector2 size)
         {
-            b.anchorMin = b.anchorMax = anchor; b.pivot = anchor;
-            b.sizeDelta = new Vector2(420f, 150f); b.anchoredPosition = new Vector2(0f, -52f);
-            var img = Sliced(b, baseName, 2f, true);
+            t.anchorMin = t.anchorMax = corner; t.pivot = corner;
+            t.sizeDelta = size; t.anchoredPosition = pos;
+        }
+
+        static void Team(RectTransform b, Vector2 pos, string baseName, SerializedObject state, string imgProp, string setProp)
+        {
+            Place(b, new Vector2(0f, 1f), pos, new Vector2(270f, 92f));
+            var img = Sliced(b, baseName, 232f / 92f, true);
             var btn = b.GetComponent<Button>();
             btn.targetGraphic = img;
             btn.transition = Selectable.Transition.ColorTint; // 그림은 LobbySkinState가 상태로 바꾼다. 비활성(이미 고름)도 색은 그대로
             var cb = btn.colors; cb.normalColor = Color.white; cb.highlightedColor = new Color(1.1f, 1.1f, 1.1f); cb.pressedColor = new Color(0.85f, 0.85f, 0.85f); cb.selectedColor = Color.white; cb.disabledColor = Color.white; btn.colors = cb;
-            LabelOf(b, 48f);
-            ((RectTransform)b.Find("Label")).offsetMin = new Vector2(90f, 6f);
+            LabelOf(b, 32f);
+            ((RectTransform)b.Find("Label")).offsetMin = new Vector2(60f, 4f);
             state.FindProperty(imgProp).objectReferenceValue = img;
             var arr = state.FindProperty(setProp); arr.arraySize = 4;
             string[] suffix = { "", "_Mine", "_Other", "_Both" };

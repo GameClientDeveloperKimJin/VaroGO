@@ -32,17 +32,33 @@
 
 ---
 
+## C-1129-1 · 알림: MPPM 가상 플레이어 "Failed to load NetworkProjectConfigAsset" 수정 (서버 파일, KJ 허락)
+
+| 항목 | 내용 |
+| --- | --- |
+| 날짜 | 2026-11-29 |
+| 상태 | 미확인 |
+| 파일 | `Assets/03_Scripts/Server/Editor/FusionMppmDependencyResync.cs` (수정) |
+
+- **무엇을**: `SkipNames`에서 `Fusion.AddressablesDependency`를 뺐다(빈 배열). 같은 항목 재전송 로그는 한 번만 찍게 했다.
+- **왜**: 11-27 Addressables 패키지를 설치한 뒤로 Fusion asmdef의 `FUSION_ENABLE_ADDRESSABLES`가 켜졌다. 그래서 NetworkProjectConfig 임포트가 Addressables 해시에 의존하게 됐다. 그런데 `Temp/FusionMppm/Dependency_Fusion.AddressablesDependency.json`이 빠져 있었고, 이 스크립트가 그 항목을 건너뛰어 다시 보내지 않았다. 그 결과 가상 플레이어가 방 참가 때 config 로드에 실패했다.
+- **영향**: 에디터 전용(MPPM 메인 에디터)이다. 빌드와 런타임에는 영향이 없다.
+- **서버가 할 일**: 확인만 하면 된다. Addressables를 지울 일이 생기면 이 항목은 해시가 null이 되어 다시 파일이 안 생긴다. 이때는 로그만 한 번 찍히고 동작에는 문제가 없다.
+
+---
+
 ## C-1128-3 · 알림: 로비 팝업·대기실·무대 이름표 아트 적용 (이름·경로 그대로)
 
 | 항목 | 내용 |
 | --- | --- |
 | 날짜 | 2026-11-28 |
-| 상태 | 미확인 |
+| 상태 | 확인함 |
 | 파일 | 수정: `UI_Lobby.prefab`(CreateRoomPopup·JoinCodePopup·RoomPanel), `LobbyScene.unity`(위 셋의 인스턴스 덮어쓰기 16개 되돌림, `RoomStage/Slot_P*/Occupied/NameTag` 그림·크기 + `ReadyBadge` 추가) / 새 파일: `Client/UI/LobbySkinState.cs`·`RoomStageReadyBadge.cs` (+ `Client/Editor/LobbyRoomListSkin.cs` 메뉴 `VAROGO/Lobby/Apply Popups and Room Skin`) |
 
 - **무엇을**: 아트_UI ② 리소스(KJ 승인) 적용. `LobbyUI`가 찾는 경로·이름은 그대로, 새 오브젝트는 추가만: `JoinCodePopup/Window/GuideText`, `PasteButton/Icon`, `CodeBar/CodeLabel`, `CopyCodeButton/Icon`, `SteamInviteButton/InviteIcon`, `VisibilityTag/LockIcon`, `PrivateNoticeText/LockIcon`, 토글 `RadioBg`. 붙여넣기·복사 버튼은 아이콘만(Label 끔). 팝업 Footer 순서: 확인(초록) → 취소. `CodeInput` 바탕은 투명(6칸 위에 겹쳐 키 입력만).
 - **상태 그림**: 클라 `LobbySkinState`(UI_Lobby 루트)가 `NetBootstrap`을 읽어 그림만 바꿈 — 팀 버튼(기본/내가/상대/둘 다), 준비 버튼(준비 초록 ↔ 준비 취소 주황), 공개 태그 색·자물쇠, 코드 6칸(빈칸/입력됨/ErrorText 켜지면 오류). 팀 버튼은 `interactable=false`여도 색이 바래지 않게 disabledColor 흰색. `RoomStageReadyBadge`(슬롯마다)가 `GetSlot(i).Ready`로 이름표 옆 배지 교체. 이름표 테두리 색(`RoomStageView`)은 그대로.
 - **영향**: 동작·네트워크 변화 없음. Play로 확인: 팝업 2개, 방 만들기 → 대기실(팀 선택 → 내 팀 금빛 테두리, 준비·시작 비활성 그림), 나가기. 에러 0.
+- **2026-11-29 KJ**: 대기실(RoomPanel) 배치를 원래 UX로 되돌림(그림은 새 리소스 유지) — 방 정보 왼쪽 위 640×80, 방 코드 바 오른쪽 위 660×80(복사·친구 초대 포함), 나가기 오른쪽 위, 팀·준비 판 왼쪽 아래 620×250, 게임 시작 오른쪽 아래 360×110. 팀 버튼만 270×72 → 270×92(그림 비율 때문에 별이 찌그러짐). 오브젝트 경로·이름 변화 없음.
 - **⚠ 서버 파일 수정 (KJ 직접 지시 2026-11-28)**: `Server/Lobby/LobbyUI.cs:339` 대기실 공개 태그 글자 `"비밀"` → `"비공개"`(한 줄). 같이 클라 프리팹 문구도 맞춤: 방 만들기 토글 "비밀" → "비공개", 안내문 "비밀방은…" → "비공개 방은…", 초대 버튼 "스팀 초대" → "친구 초대".
 - **서버가 할 일**: 확인만. 위 한 줄 변경을 알고 있기.
 
@@ -53,7 +69,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 날짜 | 2026-11-28 |
-| 상태 | 미확인 |
+| 상태 | 확인함 |
 | 파일 | 수정: `02_Prefabs/Client/UI/Lobby/UI_Lobby.prefab`(RoomListPanel), `LobbyScene.unity`(UI_Lobby 인스턴스의 RoomListPanel 하위 덮어쓰기 25개 되돌림 — `RoomListPanel` 켜짐/`Background`는 유지) / 새 파일: `Client/UI/RoomStatusTagTint.cs`, `Client/Editor/LobbyRoomListSkin.cs`, `04_Resources/UI/ONE Mobile POP SDF - Lobby Outline.mat` |
 
 - **무엇을**: 아트_UI 리소스(KJ 승인)로 방 목록을 꾸밈. `LobbyUI`가 찾는 경로(`RoomListPanel/TopBar/BackButton`, `.../Content/RoomItem_Template` 안 `RoomNameText`·`PlayerCountText`·`StateText`·`JoinButton`, `Footer/*`, `EmptyText` 등)는 이름·계층 그대로. 새 오브젝트는 추가만 함: `RoomListPanel/Frame`, `TopBar/BarBg`, 템플릿 안 `CountSlot`·`StatusTag`, `EmptyText/EmptyIsland`. 템플릿에 `Button`(호버 그림용, onClick 없음)과 `RoomStatusTagTint`(StateText 글자로 태그 색) 추가. 뒤로·새로고침은 아이콘만(Label 끔). Footer 순서: 방 만들기 → 코드로 참가.
@@ -68,7 +84,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 날짜 | 2026-11-28 |
-| 상태 | 미확인 |
+| 상태 | 확인함 |
 | 파일 | 수정: `TitleScene.unity`(클라 오브젝트만: BootMenu 배경·로고·버튼, 새 루트 `TitleForest`·`TitleCamera`·`TitleVolume`·`LobbyPreload`, `BootCamera` 끔), `LobbyScene.unity`(새 루트 `LobbyLoadingCover`만), `Client/Loading/AddressablePrefabLoader.cs` / 새 파일: `Client/Loading/AddressablePreload.cs`·`LoadingCover.cs`, `Client/Editor/TitleForestBuilder.cs`, `02_Prefabs/Client/Map/Title/Title_ForestBackground.prefab`(Addressable 그룹 `Title_Background`)·`VP_Title.asset` / Addressables: `Shared_Forest`에 중복 에셋 23개 추가 |
 
 - **무엇을**
@@ -85,7 +101,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 날짜 | 2026-11-27 |
-| 상태 | 미확인 |
+| 상태 | 확인함 |
 | 파일 | (서버) `Server/NetBootstrap.cs` 수정 · `LobbyScene.unity` 수정 / (클라) `Packages/manifest.json`(`com.unity.addressables` 5.0.0) · `ProjectSettings/EditorBuildSettings.asset` · 새 `Assets/AddressableAssetsData/` · 새 `Client/Loading/AddressablePrefabLoader.cs` · 새 `02_Prefabs/Client/Map/Lobby/Lobby_CampBackground.prefab` · `Client/Goal/StageExit.cs`·`ClearUI.cs` · `Client/Editor/CI/VaroGOCIBuild.cs` |
 
 - **무엇을**
@@ -112,7 +128,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 날짜 | 2026-11-22 |
-| 상태 | 미확인 |
+| 상태 | 확인함 |
 | 파일 | 수정: `TitleScene.unity`(클라 `BootMenu`만) · `Client/UI/BootMenuUI.cs` · `Client/Editor/BootMenuBuilder.cs` / 삭제: `Client/UI/FakeSessionLobby.cs` |
 
 - **무엇을**: `TitleScene`에서 `BootMenu/StartPanel`·`BootMenu/SessionPanel`을 삭제했다(방 만들기·코드 참가·준비·시작). `BootMenuUI`는 종료 버튼만 처리한다. 쓰는 곳이 없어진 테스트용 `FakeSessionLobby`도 삭제했다. `NetBootstrap`·`StartButton`의 `TitleStartLink`·`UI_Message`·`OptionPopup`은 건드리지 않았다.
@@ -127,7 +143,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 날짜 | 2026-11-22 |
-| 상태 | 미확인 |
+| 상태 | 확인함 |
 | 파일 | (서버) `Server/NetBootstrap.cs` · `Server/NetSession.cs` — 클라는 수정하지 않음 |
 
 - **무엇을**
