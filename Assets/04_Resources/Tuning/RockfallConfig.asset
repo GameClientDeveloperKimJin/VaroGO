@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6da8ea8850e3950449889caac8b04333, type: 3}
+  m_Name: RockfallConfig
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.RockfallConfig
+  nextSpawnDelay: 1.5
+  telegraphDuration: 1.2
+  fallSpeed: 18
+  fallArc: 3
+  rockMoveSpeed: 10
+  rockRadius: 2.4
+  endDropForward: 3
+  waterY: -12.5
+  maxHoldDuration: 4
+  holdCreepSpeed: 0.4
+  holdCreepAccel: 0.5
+  blockCatchRadius: 2
+  holdWarnRatio: 0.3
+  releaseDodge: 1.2
+  releaseImmunity: 1.2
+  catchHitStop: 0.05
+  shoveReach: 1.8
+  shoveWindow: 0.6
+  pushOffSpeed: 7
+  pushOffForward: 2
+  impactRadius: 0.7
+  edgeHitMargin: 2.5
+  pushTime: 2
+  knockbackForce: 8
+  knockbackUp: 4
+  guardBreakStun: 1
+  hitCooldown: 1
+  respawnDrop: 5
+  promptDistance: 8
+  activateMargin: 6
+  idleTimeout: 5

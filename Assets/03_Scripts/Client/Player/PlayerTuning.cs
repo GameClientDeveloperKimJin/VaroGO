@@ -102,6 +102,8 @@ namespace VaroGO.Client
         public bool ledgeJumpGrab = false;
         [Tooltip("켜면 매달린 사람이 혼자 올라가고(W/Space) 놓을(S) 수 있다. 끄면 파트너가 구해 줄 때까지 기다린다")]
         public bool ledgeSelfClimb = false;
+        [Tooltip("켜면 매달린 사람이 Space를 눌러 스스로 손을 놓고 떨어질 수 있다 (혼자 올라가기가 켜져 있으면 Space는 올라가기라 무시)")]
+        public bool ledgeJumpRelease = true;
         [Tooltip("매달린 파트너를 끌어올리려면 상호작용 키(E)를 몇 번 눌러야 하는지")]
         public int ledgeRescuePresses = 1;
         [Tooltip("매달린 파트너와 이 거리(m) 안에 있어야 끌어올릴 수 있다")]
@@ -136,6 +138,14 @@ namespace VaroGO.Client
         public GameObject thornPromptUi;
         [Tooltip("상호작용 가능 표시 프리팹 (UI_InteractPrompt). 레버 등이 InteractPrompt.Show를 부르면 그 지점 위에 링+E 키. 비우면 오브젝트별 회색 글자")]
         public GameObject interactPromptUi;
+        [Tooltip("줄 활강 화면 안내 프리팹 (UI_ZipRope). 잡는 자리 표시 + 오른쪽 아래 '파트너를 기다리는 중'·'E 놓기'. 비우면 줄 활강의 임시 글자")]
+        public GameObject zipRopeUi;
+        [Tooltip("줄 활강 주행 화면 프리팹 (UI_ZipRide). 역할 배지·조작 안내·체력 하트·딱따구리 경고·쿨타임·추락")]
+        public GameObject zipRideUi;
+        [Tooltip("낙석 경사로 화면 프리팹 (UI_Rockfall). 막는 중 게이지·'지금 올라가!'·낙석 예고 '!'·피격 번쩍")]
+        public GameObject rockfallUi;
+        [Tooltip("매달려 있을 때 '[Space] 놓고 떨어지기' 안내 프리팹 (UI_HangPrompt). 비우면 예전 회색 글상자")]
+        public GameObject hangPromptUi;
         [Tooltip("핑 원형 메뉴·찍힌 핑 그림 묶음 (PingSkin). 비우면 그레이박스(OnGUI)로 그린다")]
         public PingSkin pingSkin;
         [Tooltip("일시정지·음성 설정 메뉴 프리팹 (UI_PauseVoice). 씬에 메뉴가 없으면(코스 씬 바로 Play) 로컬 플레이어가 하나 만든다")]

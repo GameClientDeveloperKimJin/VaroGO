@@ -456,7 +456,10 @@ namespace VaroGO.Client
                 if (!QteBegin()) { StartClimb(true); return; }
             }
             if (UpdateQteHanger()) return;
-            if (tuning.ledgeSelfClimb || DevCheats.SelfClimb) // 개발 치트: 혼자 올라가기
+            bool selfClimb = tuning.ledgeSelfClimb || DevCheats.SelfClimb;
+            // Space = 스스로 손을 놓고 떨어진다 (구출 QTE 중에는 위에서 이미 걸러진다). 혼자 올라가기가 켜져 있으면 Space는 올라가기
+            if (jump && !selfClimb && tuning.ledgeJumpRelease) { ReleaseLedge(); return; }
+            if (selfClimb) // 개발 치트: 혼자 올라가기
             {
                 Vector3 move = GetMoveDirection();
                 float toward = Vector3.Dot(move, -ledgeNormal);
@@ -495,6 +498,12 @@ namespace VaroGO.Client
 
         // 구해 줄 수 있는 매달림 (올라가는 중은 제외)
         bool HangingForRescue => hanging || remoteHanging;
+
+        // "Space 놓고 떨어지기" 안내를 띄울 때: 내가 매달려 있고, 놓기가 켜져 있고, 혼자 올라가기가 꺼져 있고, 구출 QTE 중이 아닐 때.
+        // UI 세션이 이 값을 보고 안내 UI를 켜고 끈다 (UI가 붙으면 hasHangPromptUi를 true로 → 임시 글상자 숨김)
+        public bool HangReleasePrompt => IsLocal && hanging && !dead && tuning.ledgeJumpRelease && !tuning.ledgeSelfClimb && !DevCheats.SelfClimb
+            && !(HasQteUi && TryGetRescueQteView(out _));
+        bool hasHangPromptUi;
 
         void ReleaseLedge()
         {
@@ -1420,7 +1429,7 @@ namespace VaroGO.Client
             if (bound) { if (!hasThornPromptUi) text = $"묶였어요! 파트너가 옆에서 A/D를 번갈아 눌러 구해 줘야 해요  ({rescueCount}/{tuning.rescuePresses})"; }
             else if (rescuing) { if (!hasThornPromptUi) text = $"A/D 번갈아 눌러 구출!  ({rescueSent})"; }
             // 매달린 사람 화면에는 구출 안내를 띄우지 않는다 (2026-11-30 KJ). 혼자 올라가기 치트일 때만 조작 안내
-            else if (hanging) { if (tuning.ledgeSelfClimb) text = "W/Space 올라가기 · S 놓기"; }
+            else if (hanging) { if (tuning.ledgeSelfClimb) text = "W/Space 올라가기 · S 놓기"; else if (HangReleasePrompt && !hasHangPromptUi) text = "Space 놓고 떨어지기"; }
             else if (hasRescuePromptUi)
             {
                 // 끌어올리기·던지기·잡기·놓기는 E 안내 알약(LedgeRescuePromptUI). 돌 위 표시 UI가 없을 때만 회색 "E 줍기"

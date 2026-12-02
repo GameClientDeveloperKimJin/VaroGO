@@ -37,7 +37,7 @@ namespace VaroGO.Client
         /// <summary>이 PC가 돌 물리를 돌리는가 (오프라인 = 항상, 온라인 = 방장)</summary>
         public bool HasAuthority => State != null && State.HasAuthority;
         // 드러난 "돌이 박히는 발판"에 붙어 있는가 (모든 PC에서 같은 답)
-        public bool Stuck => Holder == PlayerRole.None && StoneStickPlatform.AnyHolds(transform.position, radius);
+        public bool Stuck => StickToPlatforms && Holder == PlayerRole.None && StoneStickPlatform.AnyHolds(transform.position, radius);
 
         ICarryState State
         {
@@ -202,9 +202,16 @@ namespace VaroGO.Client
             if (speed < MinRevealSpeed) return;
             var platform = other.GetComponentInParent<RevealablePlatform>();
             if (platform != null) platform.Reveal(lastHolder);
-            var sticky = StoneStickPlatform.Of(other);
-            if (sticky != null) StickTo(sticky, other);
+            // KJ 2026-12-03: 돌은 어떤 발판에도 붙지 않는다 (돌이 박히는 발판도 드러나기만 하고 돌은 튕겨 나감)
+            if (StickToPlatforms)
+            {
+                var sticky = StoneStickPlatform.Of(other);
+                if (sticky != null) StickTo(sticky, other);
+            }
         }
+
+        // 돌이 '돌이 박히는 발판'에 붙는 기능. 꺼 두면 그 발판도 숨겨진 발판처럼 드러나기만 한다
+        const bool StickToPlatforms = false;
 
         // 권한 PC: 맞은 자리에 붙인다. 물리를 멈추고 위치는 NetworkTransform으로 다른 PC에 전달된다
         void StickTo(StoneStickPlatform sticky, Collider hit)

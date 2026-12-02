@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3171654707013212257}
   - component: {fileID: 8149219381056497244}
+  - component: {fileID: 9057157971309308}
   m_Layer: 0
   m_Name: UI_InteractPrompt
   m_TagString: Untagged
@@ -55,6 +56,31 @@ MonoBehaviour:
   gap: 4
   pillHeight: 56
   sortingOrder: 54
+  farRange: 9
+  farScale: 0.7
+  farAlpha: 0.75
   keyTextColor: {r: 0.37254903, g: 0.21568628, b: 0.09803922, a: 1}
   pillColor: {r: 0.078431375, g: 0.05490196, b: 0.03137255, a: 0.5882353}
   textColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}
+--- !u!114 &9057157971309308
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8821790452662279331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eedb0fbb427043844b05d7e9321a0616, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.InteractPromptFx
+  popFrom: 0.55
+  popTime: 0.25
+  ringSpin: 40
+  arrowBob: 6
+  arrowHz: 1.4
+  keyPulse: 0.08
+  keyHz: 1.6
+  farPopTime: 0.2
+  farBreath: 0.08
+  farHz: 0.8

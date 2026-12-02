@@ -247,6 +247,39 @@ namespace VaroGO.Client
                 if (prompt != null) prompt.Bind(this);
                 qteUis.Add(go);
             }
+            if (tuning.zipRopeUi != null)
+            {
+                var go = Instantiate(tuning.zipRopeUi);
+                go.name = tuning.zipRopeUi.name + " (" + name + ")";
+                var zip = go.GetComponent<ZipRopeUI>();
+                if (zip != null) zip.Bind(this);
+                qteUis.Add(go);
+            }
+            if (tuning.zipRideUi != null)
+            {
+                var go = Instantiate(tuning.zipRideUi);
+                go.name = tuning.zipRideUi.name + " (" + name + ")";
+                var ride = go.GetComponent<ZipRideUI>();
+                if (ride != null) ride.Bind(this);
+                qteUis.Add(go);
+            }
+            if (tuning.rockfallUi != null)
+            {
+                var go = Instantiate(tuning.rockfallUi);
+                go.name = tuning.rockfallUi.name + " (" + name + ")";
+                var rock = go.GetComponent<RockfallUI>();
+                if (rock != null) rock.Bind(this);
+                qteUis.Add(go);
+            }
+            if (tuning.hangPromptUi != null)
+            {
+                var go = Instantiate(tuning.hangPromptUi);
+                go.name = tuning.hangPromptUi.name + " (" + name + ")";
+                var hang = go.GetComponent<HangReleasePromptUI>();
+                if (hang != null) hang.Bind(this);
+                qteUis.Add(go);
+                hasHangPromptUi = true; // 임시 회색 글상자(Gimmicks.cs OnGUI) 숨김
+            }
         }
 
         bool hasRescuePromptUi, hasThornPromptUi;

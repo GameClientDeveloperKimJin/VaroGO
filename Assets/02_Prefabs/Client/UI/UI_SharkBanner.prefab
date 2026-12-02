@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &636860790342460948
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4871251357075604525}
+  - component: {fileID: 7090751482830913209}
+  - component: {fileID: 6475999719722587993}
+  m_Layer: 0
+  m_Name: UI_SharkBanner
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4871251357075604525
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 636860790342460948}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7090751482830913209
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 636860790342460948}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: df50823b9b59d2e4b9efaba9e654ef34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.SharkBannerUI
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  bandSprite: {fileID: 21300000, guid: 5529c0a24e7549ffaa0cac2b2d50f520, type: 3}
+  finSprite: {fileID: 21300000, guid: d5c932e56aa045a4a304497532e616eb, type: 3}
+  showWarningLabel: 1
+  warningText: WARNING
+  bandSize: {x: 1250, y: 110}
+  topRatio: 0.16
+  finHeight: 64
+  fontSize: 46
+  warningSize: 18
+  sortingOrder: 60
+  textColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}
+  outlineColor: {r: 0.27450982, g: 0.15686275, b: 0.07058824, a: 1}
+  outlineWidth: 0.28
+  warningColor: {r: 1, g: 0.47058824, b: 0.3529412, a: 1}
+  fadeIn: 0.25
+  fadeOut: 0.4
+--- !u!114 &6475999719722587993
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 636860790342460948}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a969076b7c6a3242a376657c89d4425, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.SharkBannerUIFx
+  openTime: 0.35
+  textDelay: 0.2
+  shakePx: 2.5
+  shakeDeg: 0.6
+  finPulse: 0.18
+  finBeatsPerSec: 1.6
+  closeTime: 0.4

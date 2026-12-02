@@ -54,6 +54,7 @@ MonoBehaviour:
   ledgeFallReach: 1.2
   ledgeJumpGrab: 0
   ledgeSelfClimb: 0
+  ledgeJumpRelease: 1
   ledgeRescuePresses: 1
   ledgeRescueRange: 2.2
   ledgeHangMaxSeconds: 0
@@ -74,6 +75,10 @@ MonoBehaviour:
   rescuePromptUi: {fileID: 8863939003470814069, guid: d09eb0c3af512704dba335690cc2e008, type: 3}
   thornPromptUi: {fileID: 8606641820037502333, guid: 6a09c2d5a6aa36047abf92381549ab34, type: 3}
   interactPromptUi: {fileID: 8821790452662279331, guid: db50bdb181e5bbb41803b1dbb4cc3852, type: 3}
+  zipRopeUi: {fileID: 5555336800854114157, guid: 96c56b9e6cbc9f94fa42da514b14c4dd, type: 3}
+  zipRideUi: {fileID: 8454003510089273183, guid: 34bfc21eccfc59f439c591167306bfe4, type: 3}
+  rockfallUi: {fileID: 1877184810209811179, guid: 4b7dcb4611684f3488d558fb5c39daed, type: 3}
+  hangPromptUi: {fileID: 921984988355844683, guid: e464c82258959114fa957fd8994c95c7, type: 3}
   pingSkin: {fileID: 11400000, guid: 9e3d42df12ae14946a7a0d1d7ec9ba6e, type: 2}
   pauseMenuUi: {fileID: 190181700196088693, guid: c8747ee810a7c6b4b973fae0b783308e, type: 3}
   partnerLostSkin: {fileID: 11400000, guid: 756279e02393e054cad8c4cc9eba7d69, type: 2}

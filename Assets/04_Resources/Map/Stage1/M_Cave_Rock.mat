@@ -12,7 +12,8 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _USEINNERMASK_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -24,18 +25,31 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 131387cd138ec7945bd281ba2041a16b, type: 3}
+        m_Texture: {fileID: 2800000, guid: cc38cf15029d3bc4f842886f06de9bfc, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: 6c84a58d7d389f448a16683b64c0729f, type: 3}
+        m_Texture: {fileID: 2800000, guid: 54244a6f8654487498474bdd7ece2f7b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TopMap:
+        m_Texture: {fileID: 2800000, guid: 980715c7f96a7e6438c034c785e78cc0, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _InnerDarken: 0.8
+    - _InnerMoss: 0
+    - _SideAmount: 0.68
+    - _SidePatch: 7
     - _Smoothness: 0.1
-    - _Tile: 9
+    - _Tile: 6
+    - _TopAmount: 0.45
+    - _TopSharpness: 5
+    - _TopTile: 5
+    - _UseInnerMask: 1
     m_Colors:
-    - _Tint: {r: 0.55, g: 0.55, b: 0.6, a: 1}
+    - _Tint: {r: 0.72, g: 0.68, b: 0.62, a: 1}
+    - _TopTint: {r: 0.17, g: 0.5, b: 0.21, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -151,7 +151,7 @@ namespace VaroGO.Client.Map
                 : cp + cam.transform.forward * 3f;
         }
 
-        bool IsInside(Vector3 p)
+        public bool IsInside(Vector3 p) // CaveCameraBounds도 쓴다
         {
             float best = float.MaxValue; float py = 0f;
             for (int i = 0; i < path.Length - 1; i++)

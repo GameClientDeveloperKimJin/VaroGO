@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2481281073587582771
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 354070571148302521}
+  - component: {fileID: 2503500828922440758}
+  m_Layer: 0
+  m_Name: SharkSea
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &354070571148302521
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2481281073587582771}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2503500828922440758
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2481281073587582771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4727ca76dce6b614a9d66f85530fbf39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.SharkSea
+  startLine: {fileID: 0}
+  outsideSign: -1
+  seaArea:
+    serializedVersion: 2
+    x: -90
+    y: 125
+    width: 390
+    height: 750
+  sharkPrefab: {fileID: 5568933053587845510, guid: e36bd3140b8094446a28ce9250376934, type: 3}
+  count: 8
+  sharkScale: 1.6
+  waterY: -13
+  swimDepth: 0.55
+  hiddenDepth: 6
+  speedRange: {x: 6, y: 10}
+  sideDistance: {x: 14, y: 45}
+  passLength: {x: 45, y: 80}
+  surfaceRamp: 7
+  restRange: {x: 0.5, y: 4}
+  clearance: 3
+  tailSwing: 28
+  tailFrequency: 1.6
+  bodyYaw: 5
+  weave: 0.8
+  attackZone: {fileID: 0}
+  scareCount: 4
+  scareInterval: {x: 1.5, y: 4}
+  scareDistance: {x: 7, y: 16}
+  scareHeight: {x: -1, y: 6}
+  scareTime: {x: 1.6, y: 2.4}
+  scareSpan: {x: 6, y: 12}
+  scareScale: 1.3

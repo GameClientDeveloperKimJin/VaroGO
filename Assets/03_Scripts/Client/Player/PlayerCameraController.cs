@@ -20,6 +20,9 @@ namespace VaroGO.Client
         {
             orbit = GetComponent<CinemachineOrbitalFollow>();
             deoccluder = GetComponent<CinemachineDeoccluder>();
+            // 동굴이 있는 씬(Stage1 Z3)이면 카메라가 동굴 입구·출구 밖에 남지 않게 하는 보정을 런타임에 붙인다
+            if (GetComponent<CaveCameraBounds>() == null && FindFirstObjectByType<VaroGO.Client.Map.CaveDarkness>(FindObjectsInactive.Include) != null)
+                gameObject.AddComponent<CaveCameraBounds>();
         }
 
         void Update()

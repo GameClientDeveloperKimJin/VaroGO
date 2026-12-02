@@ -8,6 +8,17 @@ Shader "VAROGO/TriplanarLit"
         _Tint ("색", Color) = (1, 1, 1, 1)
         _Tile ("텍스처 한 장 크기 (m)", Float) = 3
         _Smoothness ("매끈함", Range(0, 1)) = 0.1
+        [Header(Top Layer (moss on upward faces))]
+        _TopMap ("윗면 텍스처 (이끼)", 2D) = "white" {}
+        _TopTint ("윗면 색", Color) = (1, 1, 1, 1)
+        _TopTile ("윗면 텍스처 한 장 크기 (m)", Float) = 4
+        _TopAmount ("윗면 덮는 양 (0 = 끔)", Range(0, 1)) = 0
+        _TopSharpness ("윗면 경계 선명도", Range(1, 20)) = 6
+        _SideAmount ("옆면 이끼 얼룩 양 (0 = 끔)", Range(0, 1)) = 0
+        _SidePatch ("옆면 이끼 얼룩 크기 (m)", Float) = 6
+        [Toggle] _UseInnerMask ("메시 정점색으로 안쪽 면 구분 (빨강 0 = 안쪽)", Float) = 0
+        _InnerMoss ("안쪽 면 이끼 양 (0 = 없음)", Range(0, 1)) = 0
+        _InnerDarken ("안쪽 면 밝기", Range(0, 1)) = 1
     }
 
     SubShader
@@ -21,6 +32,10 @@ Shader "VAROGO/TriplanarLit"
             half4 _Tint;
             float _Tile;
             half _Smoothness;
+            float4 _TopMap_ST;
+            half4 _TopTint;
+            float _TopTile, _TopAmount, _TopSharpness, _SideAmount, _SidePatch;
+            float _UseInnerMask, _InnerMoss, _InnerDarken;
         CBUFFER_END
         ENDHLSL
 
@@ -42,14 +57,25 @@ Shader "VAROGO/TriplanarLit"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);
+            TEXTURE2D(_TopMap);
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            // 월드 좌표 기반 값 노이즈 (0~1) — 옆면 이끼 얼룩 모양
+            float Hash3(float3 p) { p = frac(p * 0.3183099 + 0.1); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+            float Noise3(float3 x)
+            {
+                float3 i = floor(x); float3 f = frac(x); f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(lerp(Hash3(i), Hash3(i + float3(1,0,0)), f.x), lerp(Hash3(i + float3(0,1,0)), Hash3(i + float3(1,1,0)), f.x), f.y),
+                            lerp(lerp(Hash3(i + float3(0,0,1)), Hash3(i + float3(1,0,1)), f.x), lerp(Hash3(i + float3(0,1,1)), Hash3(i + float3(1,1,1)), f.x), f.y), f.z);
+            }
+
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 half fogFactor : TEXCOORD2;
+                half outer : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -62,6 +88,7 @@ Shader "VAROGO/TriplanarLit"
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
+                o.outer = _UseInnerMask > 0.5 ? v.color.r : 1;
                 return o;
             }
 
@@ -86,6 +113,26 @@ Shader "VAROGO/TriplanarLit"
                 float3 ny = float3(ty.x, 0, ty.y) * sign(N.y);
                 float3 nz = float3(tz.x, tz.y, 0) * sign(N.z);
                 float3 normalWS = normalize(N + nx * w.x + ny * w.y + nz * w.z);
+
+                // 윗면(위를 향한 면)에 이끼를 덮는다. _TopAmount 0이면 꺼짐
+                half topMask = saturate((normalWS.y - (1.0 - _TopAmount)) * _TopSharpness);
+                // 옆면에는 얼룩진 이끼 (아래를 향한 면 제외). _SideAmount 0이면 꺼짐
+                if (_SideAmount > 0)
+                {
+                    float n = Noise3(i.positionWS / _SidePatch) * 0.65 + Noise3(i.positionWS / (_SidePatch * 0.35)) * 0.35;
+                    half sideMask = saturate((n - (1.0 - _SideAmount)) * 6.0) * saturate(normalWS.y * 3.0 + 1.0);
+                    topMask = max(topMask, sideMask);
+                }
+                if (_TopAmount > 0 || _SideAmount > 0)
+                {
+                    half3 top = (SAMPLE_TEXTURE2D(_TopMap, sampler_BaseMap, i.positionWS.xz / _TopTile).rgb * w.y
+                                + SAMPLE_TEXTURE2D(_TopMap, sampler_BaseMap, p.zy * _Tile / _TopTile).rgb * w.x
+                                + SAMPLE_TEXTURE2D(_TopMap, sampler_BaseMap, p.xy * _Tile / _TopTile).rgb * w.z) * _TopTint.rgb;
+                    // 안쪽 면(정점색 빨강 0)은 이끼를 줄인다
+                    topMask *= lerp(_InnerMoss, 1, saturate(i.outer));
+                    albedo = lerp(albedo, top, topMask);
+                }
+                albedo *= lerp(_InnerDarken, 1, saturate(i.outer));
 
                 InputData input = (InputData)0;
                 input.positionWS = i.positionWS;

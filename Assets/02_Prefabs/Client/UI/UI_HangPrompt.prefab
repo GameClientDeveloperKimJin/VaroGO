@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &921984988355844683
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 53862573531356119}
+  - component: {fileID: 8826732965490865371}
+  m_Layer: 0
+  m_Name: UI_HangPrompt
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &53862573531356119
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 921984988355844683}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8826732965490865371
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 921984988355844683}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2432b42a72afe6747aef70b83b434b44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.HangReleasePromptUI
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  pillSprite: {fileID: 21300000, guid: d24dd6ab7d604c6ea78e2161dee3c79b, type: 3}
+  keySprite: {fileID: 21300000, guid: 7590784f7e734c60a1daac779a2a0b20, type: 3}
+  label: "\uB193\uACE0 \uB5A8\uC5B4\uC9C0\uAE30"
+  height: 56
+  bottomOffset: 300
+  keyWidth: 84
+  padLeft: 12
+  padRight: 34
+  spacing: 11
+  sortingOrder: 55
+  pillColor: {r: 0.078431375, g: 0.05490196, b: 0.03137255, a: 0.5882353}
+  keyTextColor: {r: 0.37254903, g: 0.21568628, b: 0.09803922, a: 1}
+  textColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}

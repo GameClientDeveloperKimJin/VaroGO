@@ -12,6 +12,29 @@ namespace VaroGO.Client
     {
         [Tooltip("숨어 있을 때 투명도. 0 = 완전히 안 보임, 0.1 = 아주 희미하게 힌트")]
         [SerializeField, Range(0f, 1f)] float hiddenAlpha = 0f;
+        [Header("힌트 (한 사람에게만 희미하게, 협동)")]
+        [Tooltip("숨어 있을 때 이 역할의 화면에만 희미하게 보인다 → 그 사람이 파트너에게 위치를 알려 주고, 파트너가 돌을 던진다. None = 힌트 없음")]
+        [SerializeField] PlayerRole hintRole = PlayerRole.B_Blue;
+        [Tooltip("힌트 투명도 (힌트 역할 화면에서 숨어 있을 때)")]
+        [SerializeField, Range(0f, 1f)] float hintAlpha = 0.18f;
+        [Tooltip("힌트가 천천히 숨 쉬듯 깜빡이는 폭 (0 = 고정)")]
+        [SerializeField, Range(0f, 1f)] float hintPulse = 0.35f;
+
+        /// <summary>숨어 있을 때 힌트를 보는 역할 (UI·연출용)</summary>
+        public PlayerRole HintRole => hintRole;
+        /// <summary>이 PC 화면에서 지금 힌트가 보이는가</summary>
+        public bool HintVisibleToLocal => hintRole != PlayerRole.None && (SwitchStates.LocalRole == hintRole || MagicVisibility.DebugShowAll) && !(State != null && State.IsOn);
+
+        // 숨어 있을 때 이 PC에서 쓸 투명도: 힌트 역할이면 희미하게(천천히 깜빡임), 아니면 hiddenAlpha
+        float HiddenAlphaNow
+        {
+            get
+            {
+                if (hintRole == PlayerRole.None || !(SwitchStates.LocalRole == hintRole || MagicVisibility.DebugShowAll)) return hiddenAlpha;
+                float pulse = 1f - hintPulse * (0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f + transform.position.x));
+                return Mathf.Max(hiddenAlpha, hintAlpha * pulse);
+            }
+        }
         [Tooltip("맞은 순간 투명도 (반투명)")]
         [SerializeField, Range(0f, 1f)] float revealAlpha = 0.35f;
         [Tooltip("반투명 → 불투명까지 걸리는 시간 (초)")]
@@ -108,6 +131,7 @@ namespace VaroGO.Client
         void Update()
         {
             var s = State;
+            float hidden = HiddenAlphaNow;
             float target;
             if (s != null && s.IsOn)
             {
@@ -117,15 +141,15 @@ namespace VaroGO.Client
                 if (duration > 0f && fadeOutTime > 0f)
                 {
                     float remaining = duration - elapsed;
-                    if (remaining < fadeOutTime) target = Mathf.Min(target, Mathf.Lerp(hiddenAlpha, 1f, Mathf.Clamp01(remaining / fadeOutTime)));
+                    if (remaining < fadeOutTime) target = Mathf.Min(target, Mathf.Lerp(hidden, 1f, Mathf.Clamp01(remaining / fadeOutTime)));
                 }
             }
             else
             {
                 // 시간이 다 되기 전에 꺼진 경우(구역 리셋 등)도 부드럽게 사라진다
                 float k = fadeOutTime > 0f ? Mathf.Clamp01((Time.time - offSince) / fadeOutTime) : 1f;
-                target = alpha < 0f ? hiddenAlpha : Mathf.Lerp(offAlpha, hiddenAlpha, k);
-                if (alpha >= 0f && alpha <= hiddenAlpha + 0.001f) target = hiddenAlpha;
+                target = alpha < 0f ? hidden : Mathf.Lerp(offAlpha, hidden, k);
+                if (alpha >= 0f && alpha <= hidden + 0.05f) target = hidden; // 힌트 깜빡임은 바로 따라감
             }
             SetAlpha(target);
             SetSolid(solidWhenHidden || (s != null && s.IsOn));

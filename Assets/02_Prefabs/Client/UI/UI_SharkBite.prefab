@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3384296974913476917
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2728325980825289778}
+  - component: {fileID: 2552649187939327360}
+  - component: {fileID: 2283905063331591608}
+  m_Layer: 0
+  m_Name: UI_SharkBite
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2728325980825289778
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3384296974913476917}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2552649187939327360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3384296974913476917}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e3d9dfdd930bfdc45b3ec967106f6f8b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.SharkBiteUI
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  pillSprite: {fileID: 21300000, guid: d24dd6ab7d604c6ea78e2161dee3c79b, type: 3}
+  toothSprite: {fileID: 21300000, guid: 72b33030d1bf421b80beeeb0aea58e2b, type: 3}
+  keySprite: {fileID: 21300000, guid: 87e3cf3f68983da418fa5bbec82d54ee, type: 3}
+  gaugeTrackSprite: {fileID: 21300000, guid: 07cb73559af44b089819e6a06a507ad2, type: 3}
+  gaugeFillSprite: {fileID: 21300000, guid: 2756365fe14b4cddaad8a8f9a441e13e, type: 3}
+  okSprite: {fileID: 21300000, guid: f9db2b0920a626641aa381ba4f0cbbbb, type: 3}
+  failSprite: {fileID: 21300000, guid: da070710388c69248b9994de6c4dee3d, type: 3}
+  bittenText: "\uBB3C\uB838\uB2E4! \uD30C\uD2B8\uB108\uB97C \uAE30\uB2E4\uB824"
+  partnerText: "\uD30C\uD2B8\uB108\uAC00 \uBB3C\uB838\uB2E4!"
+  helpText: "\uB5BC\uC5B4\uB0B4\uAE30"
+  freedText: "\uB5BC\uC5B4\uB0C8\uB2E4!"
+  draggedText: "\uB04C\uB824\uAC14\uB2E4\u2026"
+  pillCenterFromBottom: 140
+  gaugeBelowPill: 50
+  pillHeight: 56
+  iconSize: 42
+  resultIconSize: 46
+  padLeft: 12
+  padRight: 34
+  gap: 11
+  gaugeSize: {x: 300, y: 26}
+  fontSize: 30
+  bigFontSize: 32
+  resultTime: 1.2
+  sortingOrder: 55
+  pillColor: {r: 0.078431375, g: 0.05490196, b: 0.03137255, a: 0.5882353}
+  bittenColor: {r: 1, g: 0.8039216, b: 0.5882353, a: 1}
+  urgentColor: {r: 1, g: 0.47058824, b: 0.3529412, a: 1}
+  creamColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}
+  okColor: {r: 0.74509805, g: 0.9411765, b: 0.47058824, a: 1}
+  gaugeColor: {r: 1, g: 0.6666667, b: 0.23529412, a: 1}
+  gaugeUrgentColor: {r: 0.92156863, g: 0.23529412, b: 0.1764706, a: 1}
+  keyTextColor: {r: 0.37254903, g: 0.21568628, b: 0.09803922, a: 1}
+--- !u!114 &2283905063331591608
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3384296974913476917}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7cc61371033654741ad98eeab9efade2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.SharkBiteUIFx
+  urgentSeconds: 1
+  blinkHz: 6
+  blinkMinAlpha: 0.25
+  urgentPulse: 0.06
+  popFrom: 0.7
+  popTime: 0.25

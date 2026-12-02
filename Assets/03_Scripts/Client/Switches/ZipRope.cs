@@ -1,0 +1,1545 @@
+using System;
+using System.Collections.Generic;
+using Unity.Cinemachine;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using VaroGO.Shared;
+
+namespace VaroGO.Client
+{
+    // UI용 단계. 값은 뒤에만 추가한다 (UI가 비교에 쓴다)
+    public enum ZipPhase { Idle, Waiting, Sliding, Arrived, Returning, Damaged, Failed }
+
+    // 딱따구리 하나가 지금 보이는 단계 (UI 경고 표시용)
+    // Active = 날아오는 중, Gnawing = 밧줄에 내려앉아 갉아먹는 중 (값은 뒤에만 추가)
+    public enum ZipHazardPhase { None, Warning, Active, Repelled, Hit, Gone, Gnawing }
+
+    // 2인 협동 줄 활강(짚라인). 두 기둥 사이 밧줄에 도르래(Trolley)와 가로 손잡이(Handle)가 매달려 있다.
+    //   1) 손잡이 아래에서 E → 내 자리(빨강 왼쪽 / 파랑 오른쪽)를 잡고 매달림. 먼저 잡은 사람 = 조타수, 나중 = 방어수.
+    //      혼자 기다리는 동안 E로 놓기. 두 번째 사람이 잡으면 바로 출발 (오프라인 혼자면 잡자마자 출발, 두 역할을 혼자 함)
+    //   2) 이동: 진행도 T(0~1)가 속도만큼 늘어난다. 조타수 W(홀드) = 부스트, S(홀드) = 브레이크
+    //   3) 화난 딱따구리: 정해진 지점마다 예고(가지 흔들림·울음) → 돌진. 방어수 E·Space로 쳐내기(입력 유예 0.25초)
+    //      못 쳐내면 피격: 1.5초 경직(감속)·체력 1 감소·2초 무적. 체력 0 = 추락 → 시작점에서 다시
+    //   4) 끝(T=1)에 닿으면 손을 놓고 공중제비로 뛰어내려 착지 → 빈 도르래는 출발점으로 돌아감
+    // 권한 PC(오프라인은 내 PC)가 상태·T·속도·체력·딱따구리 결과를 정하고(IZipRopeState), 다른 PC는 받아서 그린다.
+    // 내 캐릭터는 내 PC가 좌석에 붙이고(위치는 플레이어 동기화로 전달), 상대 캐릭터는 내 화면의 손잡이에 붙여 그린다.
+    // 애니메이션 파라미터(없으면 건너뜀): Bool RopeHang / RopeSlide, Int RopeLean(-1 브레이크, +1 부스트),
+    //   Trigger RopeSwat(쳐내기) / RopeHit(피격) / RopeFail(추락) / RopeDismount / RopeLand
+    public class ZipRope : MonoBehaviour
+    {
+        [Tooltip("이동·방어·딱따구리 설정 (비우면 기본값)")]
+        [SerializeField] ZipRopeConfig config;
+
+        [Header("밧줄 경로")]
+        [Tooltip("밧줄 시작 고정점 (시작 기둥 꼭대기)")]
+        [SerializeField] Transform ropeStart;
+        [Tooltip("밧줄 끝 고정점 (끝 기둥 꼭대기)")]
+        [SerializeField] Transform ropeEnd;
+        [Tooltip("밧줄 가운데가 처지는 깊이 (m)")]
+        [SerializeField, Min(0f)] float sag = 2f;
+        [Tooltip("도르래가 시작 기둥에서 떨어져 기다리는 거리 (m)")]
+        [SerializeField, Min(0f)] float startInset = 1.2f;
+        [Tooltip("도르래가 끝 기둥 앞에서 멈추는 거리 (m)")]
+        [SerializeField, Min(0f)] float endInset = 2.5f;
+
+        [Header("손잡이")]
+        [SerializeField] Transform trolley;
+        [SerializeField] Transform handle;
+        [Tooltip("도르래 아래로 손잡이가 매달린 길이 (m)")]
+        [SerializeField, Min(0.1f)] float hangLength = 1.2f;
+        [Tooltip("손잡이 가운데에서 각 자리까지 옆 거리 (m). 빨강 왼쪽, 파랑 오른쪽")]
+        [SerializeField, Min(0.1f)] float gripOffset = 0.45f;
+        [Tooltip("빨강(C1) 매달림 손 위치: x = 발밑에서 막대까지 높이, y = 막대가 몸 앞으로 떨어진 거리 (m). 애니메이션 값")]
+        [SerializeField] Vector2 redHand = new Vector2(1.177f, 0.385f);
+        [Tooltip("파랑(C2) 매달림 손 위치: x = 높이, y = 앞 거리 (m)")]
+        [SerializeField] Vector2 blueHand = new Vector2(1.157f, 0.346f);
+        [Tooltip("잡을 수 있는 거리 (자리 아래에서 옆으로 m)")]
+        [SerializeField, Min(0.3f)] float grabRange = 1.6f;
+
+        [Header("출발 · 도착")]
+        [Tooltip("모두 잡은 뒤 출발까지 (초)")]
+        [SerializeField, Min(0f)] float launchDelay = 0.8f;
+        [Tooltip("끝에 닿은 뒤 빈 도르래가 머무는 시간 (초)")]
+        [SerializeField, Min(0f)] float arriveHold = 1.5f;
+        [Tooltip("빈 도르래가 출발점으로 돌아가는 시간 (초)")]
+        [SerializeField, Min(0.5f)] float returnSeconds = 5f;
+
+        [Header("흔들림 (손잡이)")]
+        [Tooltip("가속·감속 때 손잡이가 뒤/앞으로 젖혀지는 정도 (0~1)")]
+        [SerializeField, Range(0f, 1.5f)] float swingByAccel = 0.45f;
+        [SerializeField, Min(0.5f)] float swingSpring = 5f;
+        [SerializeField, Min(0f)] float swingDamping = 1.2f;
+        [SerializeField, Range(0f, 60f)] float maxSwing = 22f;
+        [Tooltip("미끄러지는 중 좌우 흔들림 (도)")]
+        [SerializeField, Range(0f, 15f)] float rollAmount = 3f;
+        [Tooltip("딱따구리에 맞았을 때 손잡이가 크게 흔들리는 세기 (도/초)")]
+        [SerializeField, Min(0f)] float hitWobble = 160f;
+
+        [Header("밧줄 모양")]
+        [SerializeField, Min(0.01f)] float ropeWidth = 0.07f;
+        [SerializeField] Material ropeMaterial;
+        [Tooltip("도르래에서 손잡이 양 끝까지 끈을 그린다 (손잡이 모델에 끈이 있으면 끈다)")]
+        [SerializeField] bool drawHandleStrings = true;
+        [Tooltip("끈 윗끝: 도르래 기준 (모델의 놋쇠 고리 아래끝)")]
+        [SerializeField] Vector3 stringTop = new Vector3(0f, -0.776f, 0f);
+        [Tooltip("끈 아랫끝: 손잡이 기준 (가운데 고리 윗끝)")]
+        [SerializeField] Vector3 stringBottom = new Vector3(0f, 0.076f, 0f);
+        [Tooltip("돌아가는 바퀴 (선택). 이동 거리만큼 X축으로 돈다")]
+        [SerializeField] Transform wheel;
+        [SerializeField, Min(0.05f)] float wheelRadius = 0.25f;
+
+        [Header("카메라 연출 (매달린 내 화면만)")]
+        [SerializeField] CinemachineCamera rideCam;
+        [Tooltip("따라가는 장면: 도르래 기준 카메라 위치 (오른쪽, 위, 뒤). 뒤 위에서 내려다봐 도르래 위 딱따구리와 매달린 두 사람이 함께 보이게")]
+        [SerializeField] Vector3 chaseOffset = new Vector3(0f, 2.8f, -3.6f);
+        [Tooltip("따라갈 때 바라보는 곳: 도르래 기준 (오른쪽, 위, 앞). 앞 아래를 보면 다가오는 새와 두 사람이 같이 들어온다")]
+        [SerializeField] Vector3 chaseLookAt = new Vector3(0f, -1.6f, 1.5f);
+        [Tooltip("손잡이가 끝에 도착한 순간부터 카메라가 가는 자리: 도르래가 멈추는 곳 기준 (오른쪽, 위, 앞). 같은 방향을 본 채 위로 올라 착지할 땅과 뛰어내리는 두 사람을 내려다본다")]
+        [SerializeField] Vector3 overlookOffset = new Vector3(0f, 4.5f, -4.5f);
+        [Tooltip("내려다볼 곳: 착지점 기준 (오른쪽, 위, 앞)")]
+        [SerializeField] Vector3 overlookLook = new Vector3(0f, 0f, 1.5f);
+        [Tooltip("도착 장면으로 옮겨 가는 빠르기 (따라붙는 부드러움 배율)")]
+        [SerializeField, Min(1f)] float overtakeBoost = 1.8f;
+        [Tooltip("착지한 뒤 착지 장면을 보여 주는 시간 (초)")]
+        [SerializeField, Min(0f)] float arriveHoldShot = 1.6f;
+        [Tooltip("카메라가 따라붙는 부드러움 (클수록 바로 붙음)")]
+        [SerializeField, Min(0.5f)] float camFollow = 3.5f;
+        [Tooltip("가장 빠를 때 넓어지는 화각 (도)")]
+        [SerializeField, Range(0f, 30f)] float fovBoost = 12f;
+        [Tooltip("딱따구리에 맞았을 때만 짧게 흔들림 (m). 0 = 없음. 평소에는 흔들리지 않는다")]
+        [SerializeField, Range(0f, 0.5f)] float hitShake = 0.12f;
+
+        [Header("내리기 · 착지 (액션)")]
+        [Tooltip("끝에 닿으면 손을 놓고 앞으로 뛰어내리는 거리 (m)")]
+        [SerializeField, Min(0f)] float dismountForward = 2.2f;
+        [Tooltip("뛰어내리는 시간 (초)")]
+        [SerializeField, Min(0.1f)] float dismountTime = 0.5f;
+        [Tooltip("뛰어내릴 때 위로 솟는 높이 (m)")]
+        [SerializeField, Min(0f)] float dismountArc = 0.8f;
+        [Tooltip("착지한 뒤 조작이 잠기는 시간 (초). 착지 애니가 끝까지 보이게")]
+        [SerializeField, Min(0f)] float landLock = 0.7f;
+
+        [Header("화난 딱따구리")]
+        [Tooltip("딱따구리가 숨어 있다 튀어나오는 자리 (나뭇가지). 순서 = 설정의 충돌 지점 순서. 비우면 예상 충돌 지점 옆 위")]
+        [SerializeField] Transform[] hazardPoints;
+        [Tooltip("딱따구리 모델 (선택). 자식 WingL·WingR(퍼덕임), EyesNormal·EyesDizzy(격퇴 때 바뀜), WingTipL·WingTipR(바람 궤적). 비우면 임시 도형")]
+        [SerializeField] GameObject woodpeckerPrefab;
+        [Tooltip("날개 끝 바람 궤적 재질 (선택)")]
+        [SerializeField] Material trailMaterial;
+        [Tooltip("격퇴 깃털 이펙트 (선택, 비우면 임시 반짝임)")]
+        [SerializeField] GameObject featherVfx;
+        [Tooltip("피격 나무 파편 이펙트 (선택)")]
+        [SerializeField] GameObject woodVfx;
+        [Tooltip("갉아먹는 동안 0.3초마다 나는 작은 나무 부스러기 이펙트 (선택)")]
+        [SerializeField] GameObject nibbleVfx;
+        [Tooltip("예고 나뭇잎 이펙트 (선택)")]
+        [SerializeField] GameObject leafVfx;
+        [Tooltip("울음소리 / 쳐내기 타격음 / 피격음 (선택, 비우면 임시음)")]
+        [SerializeField] AudioClip cryClip, repelClip, hitClip;
+
+        [Header("상호작용 표시 (링+E)")]
+        [Tooltip("표시 지점. 비우면 내 자리 손잡이 위치")]
+        [SerializeField] Transform promptPoint;
+        [SerializeField] string promptLabel = "손잡이 잡기";
+
+        // =====================================================================
+        // UI용
+        // =====================================================================
+        static readonly List<ZipRope> all = new List<ZipRope>();
+        public static IReadOnlyList<ZipRope> All => all;
+        // 상호작용 UI(ZipRopeUI)가 켜지면 true → 아래 OnGUI 임시 글자를 끈다
+        public static bool HasUi { get; set; }
+
+        public ZipPhase Phase
+        {
+            get
+            {
+                var s = S;
+                if (s == null) return ZipPhase.Idle;
+                switch (s.State)
+                {
+                    case ZipRideState.Moving: return ZipPhase.Sliding;
+                    case ZipRideState.Damaged: return ZipPhase.Damaged;
+                    case ZipRideState.Failed: return ZipPhase.Failed;
+                    case ZipRideState.Arrived: return ZipPhase.Arrived;
+                    case ZipRideState.Returning: return ZipPhase.Returning;
+                    default: return HeldCount > 0 ? ZipPhase.Waiting : ZipPhase.Idle;
+                }
+            }
+        }
+        public bool IsHeld(PlayerRole role) => S != null && S.IsHeld(role);
+        public Vector3 GripPoint(PlayerRole role) => handle != null ? handle.TransformPoint(GripLocal(role)) : transform.position;
+        public bool LocalHanging { get { foreach (var p in PlayerController.All) if (p != null && p.IsLocal && OnMySeat(p)) return true; return false; } }
+        public int HeldCount => (IsHeld(PlayerRole.A_Red) ? 1 : 0) + (IsHeld(PlayerRole.B_Blue) ? 1 : 0);
+        public int NeededCount => GameServices.IsOnline ? 2 : 1;
+        public float Progress { get; private set; }
+
+        /// <summary>조타수 (먼저 잡은 사람). 방어수 = 나머지 한 명. 오프라인 혼자면 둘 다 나</summary>
+        public PlayerRole DriverRole => S != null ? S.Driver : PlayerRole.None;
+        public bool IsDriver(PlayerRole role) => role != PlayerRole.None && (DriverRole == role || NeededCount == 1);
+        public bool IsDefender(PlayerRole role) => role != PlayerRole.None && (DriverRole != role || NeededCount == 1);
+        /// <summary>내 캐릭터가 이번에 타고 있는지 (출발 뒤 ~ 내릴 때까지)</summary>
+        public bool LocalRiding => S != null && riddenCount == S.RideCount && S.State != ZipRideState.Idle;
+        public PlayerRole LocalRole { get { foreach (var p in PlayerController.All) if (p != null && p.IsLocal) return RoleOf(p); return PlayerRole.None; } }
+        public int Health => S != null ? S.Health : Cfg.maxHealth;
+        public int MaxHealth => Cfg.maxHealth;
+        public float Speed => S != null ? S.Speed : 0f;
+        public float Speed01 => Mathf.Clamp01(Speed / Mathf.Max(0.1f, Cfg.boostSpeed));
+        public int Throttle => S != null ? S.Throttle : 0;
+        /// <summary>쳐내기 쿨타임 남은 비율 (1 = 방금 씀, 0 = 다시 쓸 수 있음). 내 PC 기준</summary>
+        public float RepelCooldown01 => Cfg.repelCooldown <= 0f ? 0f : Mathf.Clamp01(1f - (Time.time - localRepelAt) / Cfg.repelCooldown);
+        public int HazardCount => Mathf.Min(ZipHazard.Max, Cfg.hazardImpactT != null ? Cfg.hazardImpactT.Length : 0);
+        /// <summary>딱따구리 i가 밧줄을 갉아먹은 정도 (0~1). 1이 되면 끊어진다. 갉아먹는 중이 아니면 0</summary>
+        public float GetGnaw01(int i) => i >= 0 && i < birds.Length && birds[i] != null && birds[i].phase == ZipHazardPhase.Gnawing ? birds[i].gnaw01 : 0f;
+        /// <summary>딱따구리 i의 지금 상태. position = 위치(예고 중엔 숨은 자리). timeToImpact = Warning·Active: 내려앉기까지 남은 초, Gnawing: 밧줄이 끊어지기까지 남은 초</summary>
+        public ZipHazardPhase GetHazard(int i, out Vector3 position, out float timeToImpact)
+        {
+            position = Vector3.zero;
+            timeToImpact = 0f;
+            if (i < 0 || i >= HazardCount || i >= birds.Length || birds[i] == null) return ZipHazardPhase.None;
+            var b = birds[i];
+            position = b.pos;
+            timeToImpact = b.timeToImpact;
+            return b.phase;
+        }
+        /// <summary>격퇴(딱따구리 번호) / 피격(딱따구리 번호) / 추락 — 모든 PC에서 상태가 바뀐 걸 본 순간</summary>
+        public event Action<int> Repelled, Hit;
+        public event Action Failed;
+        /// <summary>줄 활강 단계가 바뀔 때마다 (모든 PC, 연출용)</summary>
+        public event Action<ZipRideState> RideStateChanged;
+        /// <summary>내 캐릭터가 도착해 뛰어내린 뒤 땅에 닿은 순간 (이 PC의 내 캐릭터만, 연출용). 상대 캐릭터 착지는 Arrived + DismountTime으로 맞춘다</summary>
+        public event Action<PlayerRole> Dismounted;
+        /// <summary>밧줄 시작·끝 고정점 (월드)</summary>
+        public Vector3 StartPoint => A;
+        public Vector3 EndPoint => B;
+        /// <summary>지금 손잡이 위치 (월드)</summary>
+        public Vector3 HandlePosition => handle != null ? handle.position : transform.position;
+        /// <summary>도착 후 뛰어내려 착지까지 걸리는 시간 (초)</summary>
+        public float DismountTime => dismountTime;
+        /// <summary>딱따구리 i의 지금 위치 (보이면 현재, 아니면 날아간 출발점) — 연출용</summary>
+        public Vector3 HazardPosition(int i) => i >= 0 && i < birds.Length && birds[i] != null ? (birds[i].root != null && birds[i].root.gameObject.activeSelf ? birds[i].root.position : birds[i].flyFrom) : HandlePosition;
+        /// <summary>딱따구리가 내려앉아 갉는 자리 (도르래 위) — 연출용</summary>
+        public Vector3 PerchPosition => PerchPoint();
+        /// <summary>지금 단계</summary>
+        public ZipRideState CurrentRideState => S != null ? S.State : ZipRideState.Idle;
+
+        // =====================================================================
+        // 상태
+        // =====================================================================
+        static ZipRopeConfig defaultConfig;
+        ZipRopeConfig Cfg
+        {
+            get
+            {
+                if (config != null) return config;
+                if (defaultConfig == null) defaultConfig = ScriptableObject.CreateInstance<ZipRopeConfig>();
+                return defaultConfig;
+            }
+        }
+
+        IZipRopeState net;
+        bool netResolved;
+        readonly LocalZipRopeState local = new LocalZipRopeState();
+        IZipRopeState S
+        {
+            get
+            {
+                if (!GameServices.IsOnline) return local;
+                if (!netResolved) { netResolved = true; net = GetComponent<IZipRopeState>(); }
+                return net != null && net.Ready ? net : null;
+            }
+        }
+
+        Transform seatRed, seatBlue;
+        LineRenderer rope, strings;
+        const int RopePoints = 48, Table = 96;
+        readonly float[] arc = new float[Table + 1];
+        Vector3 arcA, arcB;
+        float arcSag = -1f, totalLength;
+        float lastDistance;
+        float pitch, pitchVel, roll;
+        float baseFov = 60f;
+        bool camActive, overlookLatched;
+        int riddenCount = -1;
+        float dispT, dispSpeed, prevDispSpeed, accelSmoothed;
+        float invulnerableUntil = float.NegativeInfinity;
+        float localRepelAt = float.NegativeInfinity;
+        float hitStopUntil = float.NegativeInfinity;
+        float shakeUntil = float.NegativeInfinity;
+        int lastThrottleSent;
+        int seenSwat = -1, seenHealth = -1, seenRideForFx = -1;
+        ZipRideState seenState = ZipRideState.Idle;
+
+        readonly Dictionary<PlayerController, Action> handlers = new Dictionary<PlayerController, Action>();
+        readonly List<PlayerController> stale = new List<PlayerController>();
+        readonly Dictionary<PlayerController, float> grabbedAt = new Dictionary<PlayerController, float>();
+        readonly Dictionary<PlayerController, Animator> animators = new Dictionary<PlayerController, Animator>();
+        readonly Dictionary<PlayerController, int> animState = new Dictionary<PlayerController, int>();
+        readonly Dictionary<PlayerController, int> leanState = new Dictionary<PlayerController, int>();
+        readonly Dictionary<PlayerController, float> failRespawnAt = new Dictionary<PlayerController, float>();
+        readonly float[] missingSince = { -1f, -1f };
+        GUIStyle style;
+
+        static readonly int RopeHangHash = Animator.StringToHash("RopeHang");
+        static readonly int RopeSlideHash = Animator.StringToHash("RopeSlide");
+        static readonly int RopeLeanHash = Animator.StringToHash("RopeLean");
+        static readonly int RopeSwatHash = Animator.StringToHash("RopeSwat");
+        static readonly int RopeHitHash = Animator.StringToHash("RopeHit");
+        static readonly int RopeFailHash = Animator.StringToHash("RopeFail");
+        static readonly int RopeDismountHash = Animator.StringToHash("RopeDismount");
+        static readonly int RopeLandHash = Animator.StringToHash("RopeLand");
+
+        // 뛰어내리는 중인 내 캐릭터 (좌석 대신 이 운반체에 붙여 포물선으로 옮긴다)
+        sealed class Dismount { public Transform carrier; public Vector3 from, to; public Quaternion rot; public float startAt; public PlayerRole role; }
+        readonly Dictionary<PlayerController, Dismount> dismounts = new Dictionary<PlayerController, Dismount>();
+        readonly Dictionary<PlayerController, float> landLockUntil = new Dictionary<PlayerController, float>();
+        readonly Dictionary<PlayerController, int> dismountFired = new Dictionary<PlayerController, int>();
+        readonly Dictionary<PlayerController, int> landFired = new Dictionary<PlayerController, int>();
+        readonly Dictionary<PlayerController, int> failFired = new Dictionary<PlayerController, int>();
+        readonly bool[] rodeRole = new bool[3]; // 이번 출발에 탄 역할 (상대 화면 애니용)
+        int rodeCount = -1;
+
+        // 딱따구리 (각 PC가 상태를 보고 그린다)
+        sealed class Bird
+        {
+            public Transform root, wingL, wingR, eyesNormal, eyesDizzy;
+            public TrailRenderer trailL, trailR;
+            public byte seenStatus;
+            public int seenRide = -1;
+            public float flyAwayAt = -1f;
+            public Vector3 flyFrom, flyDir;
+            public Vector3 pos;
+            public float timeToImpact, gnaw01, nextChipAt;
+            public Transform head;
+            public ZipHazardPhase phase;
+            public bool warnedFx, emergedFx;
+        }
+        readonly Bird[] birds = new Bird[ZipHazard.Max];
+        readonly Quaternion[] pointRest = new Quaternion[ZipHazard.Max];
+        readonly bool[] pointRestSaved = new bool[ZipHazard.Max];
+
+        static double Now => SwitchStates.Now;
+
+        // =====================================================================
+        // 초기화
+        // =====================================================================
+        void Awake()
+        {
+            if (trolley == null) trolley = transform.Find("Trolley");
+            if (handle == null && trolley != null) handle = trolley.Find("Handle");
+            if (wheel == null && trolley != null) wheel = trolley.Find("Wheel");
+            if (handle != null)
+            {
+                seatRed = MakeSeat("SeatRed", PlayerRole.A_Red);
+                seatBlue = MakeSeat("SeatBlue", PlayerRole.B_Blue);
+            }
+            rope = MakeLine("RopeLine", RopePoints);
+            if (drawHandleStrings) strings = MakeLine("HandleStrings", 2);
+            if (rideCam != null)
+            {
+                baseFov = rideCam.Lens.FieldOfView;
+                rideCam.Priority = 50;
+                rideCam.enabled = false;
+            }
+            local.ResetRide(Cfg.maxHealth);
+        }
+
+        Transform MakeSeat(string name, PlayerRole role)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(handle, false);
+            var hand = role == PlayerRole.B_Blue ? blueHand : redHand;
+            t.localPosition = GripLocal(role) + new Vector3(0f, -hand.x, -hand.y);
+            return t;
+        }
+
+        LineRenderer MakeLine(string name, int count)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = count;
+            lr.widthMultiplier = ropeWidth;
+            lr.numCapVertices = 2;
+            lr.numCornerVertices = 2;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            if (ropeMaterial != null) lr.sharedMaterial = ropeMaterial;
+            return lr;
+        }
+
+        float handHeight => (redHand.x + blueHand.x) * 0.5f;
+
+        Vector3 GripLocal(PlayerRole role) => new Vector3(role == PlayerRole.B_Blue ? gripOffset : -gripOffset, 0f, 0f);
+
+        void OnEnable()
+        {
+            all.Add(this);
+            UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += OnBeginRendering;
+        }
+
+        void OnDisable()
+        {
+            all.Remove(this);
+            UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= OnBeginRendering;
+            foreach (var kv in handlers) if (kv.Key != null) kv.Key.Interacted -= kv.Value;
+            handlers.Clear();
+            foreach (var p in PlayerController.All) if (p != null && OnMySeat(p)) p.SetSeat(null);
+            foreach (var kv in dismounts)
+            {
+                if (kv.Key != null && kv.Key.Seat == kv.Value.carrier) { kv.Key.SetSeat(null); kv.Key.Teleport(kv.Value.to, kv.Value.rot); }
+                if (kv.Value.carrier != null) Destroy(kv.Value.carrier.gameObject);
+            }
+            dismounts.Clear();
+            foreach (var kv in landLockUntil) if (kv.Key != null) kv.Key.InputLocked = false;
+            landLockUntil.Clear();
+            if (rideCam != null) rideCam.enabled = false;
+            camActive = false;
+        }
+
+        // =====================================================================
+        // 경로
+        // =====================================================================
+        Vector3 A => ropeStart != null ? ropeStart.position : transform.position;
+        Vector3 B => ropeEnd != null ? ropeEnd.position : transform.position + transform.forward * 20f;
+
+        Vector3 RopePoint(float u) => Vector3.Lerp(A, B, u) + Vector3.down * (sag * 4f * u * (1f - u));
+
+        Vector3 FlatForward
+        {
+            get
+            {
+                var d = B - A;
+                d.y = 0f;
+                return d.sqrMagnitude > 1e-4f ? d.normalized : transform.forward;
+            }
+        }
+
+        void BuildArc()
+        {
+            var a = A; var b = B;
+            if (a == arcA && b == arcB && Mathf.Approximately(arcSag, sag)) return;
+            arcA = a; arcB = b; arcSag = sag;
+            arc[0] = 0f;
+            var prev = RopePoint(0f);
+            for (int i = 1; i <= Table; i++)
+            {
+                var p = RopePoint(i / (float)Table);
+                arc[i] = arc[i - 1] + Vector3.Distance(prev, p);
+                prev = p;
+            }
+            totalLength = arc[Table];
+        }
+
+        float UAtDistance(float d)
+        {
+            if (d <= 0f) return 0f;
+            if (d >= totalLength) return 1f;
+            int lo = 0, hi = Table;
+            while (hi - lo > 1)
+            {
+                int mid = (lo + hi) / 2;
+                if (arc[mid] < d) lo = mid; else hi = mid;
+            }
+            float seg = arc[hi] - arc[lo];
+            float f = seg > 1e-5f ? (d - arc[lo]) / seg : 0f;
+            return (lo + f) / Table;
+        }
+
+        float DStart => Mathf.Min(startInset, totalLength * 0.4f);
+        float DEnd => Mathf.Max(DStart, totalLength - endInset);
+        float Span => Mathf.Max(0.5f, DEnd - DStart);
+
+        /// <summary>진행도 t(0~1)에서 도르래 위치</summary>
+        Vector3 TrolleyAt(float t) => RopePoint(UAtDistance(Mathf.Lerp(DStart, DEnd, Mathf.Clamp01(t))));
+
+        // =====================================================================
+        // 매 프레임
+        // =====================================================================
+        void Update()
+        {
+            if (trolley == null || handle == null) return;
+            BuildArc();
+            var s = S;
+            double now = Now;
+            if (s != null && s.HasAuthority) UpdateAuthority(s, now, Time.deltaTime);
+            UpdateDisplayT(s, now);
+
+            PoseTrolley(s);
+            DrawRope();
+
+            if (s == null) return;
+            ObserveEvents(s);
+            SubscribeLocals();
+            UpdateLocalPlayers(s, now);
+            UpdateDismounts();
+            UpdatePrompt();
+            UpdateAnimators(s, now);
+            UpdateBirds(s, now);
+        }
+
+        // 화면에 그릴 진행도: 권한 PC는 그대로, 다른 PC는 받은 속도로 앞으로 가며 받은 T 쪽으로 당겨 맞춘다
+        void UpdateDisplayT(IZipRopeState s, double now)
+        {
+            float dt = Time.deltaTime;
+            prevDispSpeed = dispSpeed;
+            if (s == null) { dispT = 0f; dispSpeed = 0f; Progress = 0f; return; }
+            switch (s.State)
+            {
+                case ZipRideState.Idle:
+                    dispT = 0f; dispSpeed = 0f;
+                    break;
+                case ZipRideState.Returning:
+                {
+                    float r = Mathf.Clamp01((float)(now - s.StateStart) / returnSeconds);
+                    dispT = s.T * (1f - r * r * (3f - 2f * r));
+                    dispSpeed = 0f;
+                    break;
+                }
+                default:
+                    if (s.HasAuthority) { dispT = s.T; dispSpeed = s.Speed; }
+                    else
+                    {
+                        dispSpeed = s.Speed;
+                        dispT += dispSpeed / Span * dt;
+                        float err = s.T - dispT;
+                        if (Mathf.Abs(err) > 0.05f) dispT = s.T;
+                        else dispT += err * (1f - Mathf.Exp(-6f * dt));
+                        dispT = Mathf.Clamp01(dispT);
+                    }
+                    break;
+            }
+            Progress = dispT;
+        }
+
+        void PoseTrolley(IZipRopeState s)
+        {
+            float dist = Mathf.Lerp(DStart, DEnd, Progress);
+            float u = UAtDistance(dist);
+            var pos = RopePoint(u);
+            var tangent = RopePoint(Mathf.Min(1f, u + 0.01f)) - RopePoint(Mathf.Max(0f, u - 0.01f));
+            var fwd = FlatForward;
+            trolley.SetPositionAndRotation(pos, Quaternion.LookRotation(tangent.sqrMagnitude > 1e-6f ? tangent : fwd, Vector3.up));
+            if (wheel != null) wheel.Rotate(Vector3.right, (dist - lastDistance) / wheelRadius * Mathf.Rad2Deg, Space.Self);
+            lastDistance = dist;
+
+            // 진자 흔들림: 가속하면 뒤로, 감속하면 앞으로 젖혀진다 (각 PC 화면만 따로 계산)
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            float rawAccel = (dispSpeed - prevDispSpeed) / dt;
+            accelSmoothed = Mathf.Lerp(accelSmoothed, rawAccel, 1f - Mathf.Exp(-8f * dt));
+            float target = Mathf.Clamp(Mathf.Atan2(accelSmoothed, 9.81f) * Mathf.Rad2Deg * swingByAccel, -maxSwing, maxSwing);
+            var state = s != null ? s.State : ZipRideState.Idle;
+            if (state == ZipRideState.Failed) target = Mathf.Sin(Time.time * 9f) * maxSwing; // 추락: 크게 요동
+            pitchVel += ((target - pitch) * swingSpring * swingSpring - pitchVel * 2f * swingDamping) * dt;
+            pitch += pitchVel * dt;
+            pitch = Mathf.Clamp(pitch, -maxSwing * 1.6f, maxSwing * 1.6f);
+
+            float speed01 = Speed01;
+            bool idle = state == ZipRideState.Idle;
+            bool damaged = state == ZipRideState.Damaged || state == ZipRideState.Failed;
+            float targetRoll = Mathf.Sin(Time.time * 2.3f) * rollAmount * speed01 + (idle ? Mathf.Sin(Time.time * 1.1f) * 1.2f : 0f)
+                + (damaged ? Mathf.Sin(Time.time * 17f) * 8f : 0f);
+            roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-10f * dt));
+            float idlePitch = idle ? Mathf.Sin(Time.time * 0.9f) * 1.5f : 0f;
+
+            var rot = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(pitch + idlePitch, 0f, roll);
+            var handlePos = pos + rot * (Vector3.down * hangLength);
+            // 밧줄(손잡이를 매단 부분)이 끊어짐: 손잡이가 두 사람과 함께 떨어진다. 돌아올 때(Returning) 다시 붙는다
+            bool snapped = state == ZipRideState.Failed;
+            if (snapped)
+            {
+                float ft = Mathf.Min(3f, (float)(Now - s.StateStart));
+                handlePos += Vector3.down * (0.5f * 9.81f * ft * ft);
+            }
+            if (strings != null) strings.enabled = !snapped;
+            handle.SetPositionAndRotation(handlePos, rot);
+        }
+
+        void DrawRope()
+        {
+            if (rope != null)
+            {
+                rope.widthMultiplier = ropeWidth;
+                // 도르래가 있는 곳은 무게로 조금 더 처진다
+                float ut = UAtDistance(Mathf.Lerp(DStart, DEnd, Progress));
+                for (int i = 0; i < RopePoints; i++)
+                {
+                    float u = i / (float)(RopePoints - 1);
+                    float k = 1f - Mathf.Clamp01(Mathf.Abs(u - ut) * 6f);
+                    rope.SetPosition(i, RopePoint(u) + Vector3.down * (0.08f * k * k));
+                }
+            }
+            if (strings != null)
+            {
+                strings.widthMultiplier = ropeWidth * 0.6f;
+                strings.SetPosition(0, trolley.TransformPoint(stringTop));   // 도르래 아래 놋쇠 고리
+                strings.SetPosition(1, handle.TransformPoint(stringBottom)); // 손잡이 가운데 고리
+            }
+        }
+
+        // =====================================================================
+        // 권한 PC: 출발·이동·딱따구리 판정·피격·추락·도착·초기화
+        // =====================================================================
+        void UpdateAuthority(IZipRopeState s, double now, float dt)
+        {
+            var c = Cfg;
+            switch (s.State)
+            {
+                case ZipRideState.Idle:
+                    if (HeldCount >= NeededCount) s.StartRide(now + launchDelay, c.maxHealth);
+                    CheckMissingHolders(s);
+                    break;
+
+                case ZipRideState.Moving:
+                case ZipRideState.Damaged:
+                {
+                    if (now < s.StateStart) { s.SetMotion(0f, 0f); break; } // 출발 카운트다운
+                    if (s.State == ZipRideState.Damaged && now >= s.StateStart + c.damagedTime) s.SetRide(ZipRideState.Moving, now);
+
+                    float target = s.State == ZipRideState.Damaged ? c.damagedSpeed
+                        : s.Throttle < 0 ? c.brakeSpeed : s.Throttle > 0 ? c.boostSpeed : c.baseSpeed;
+                    float remaining = (1f - s.T) * Span;
+                    target = Mathf.Min(target, Mathf.Sqrt(2f * c.arriveDecel * remaining) + 0.6f); // 끝에서 부드럽게 멈춤
+                    float speed = Mathf.MoveTowards(s.Speed, target, c.accelRate * dt);
+                    float t = s.T + speed / Span * dt;
+                    // 도착이 먼저: 같은 프레임에 끝에 닿았으면 딱따구리 판정보다 도착을 우선한다 (도착했는데 추락 X)
+                    if (t >= 1f)
+                    {
+                        s.SetMotion(1f, 0f);
+                        s.SetRide(ZipRideState.Arrived, now);
+                        for (int i = 0; i < HazardCount; i++)
+                            if (s.HazardStatus(i) == ZipHazard.Started || s.HazardStatus(i) == ZipHazard.None) s.SetHazard(i, ZipHazard.Missed, now);
+                        break;
+                    }
+                    UpdateHazardsAuthority(s, now, t, speed);
+                    if (s.State == ZipRideState.Failed) break; // 방금 추락
+                    s.SetMotion(t, speed);
+                    break;
+                }
+
+                case ZipRideState.Failed:
+                    s.SetMotion(s.T, 0f);
+                    if (now >= s.StateStart + c.failRespawnDelay + 0.5f) s.SetRide(ZipRideState.Returning, now);
+                    break;
+
+                case ZipRideState.Arrived:
+                    if (now >= s.StateStart + dismountTime + arriveHold) s.SetRide(ZipRideState.Returning, now);
+                    break;
+
+                case ZipRideState.Returning:
+                    if (now >= s.StateStart + returnSeconds) s.ResetRide(c.maxHealth);
+                    break;
+            }
+        }
+
+        void UpdateHazardsAuthority(IZipRopeState s, double now, float t, float speed)
+        {
+            var c = Cfg;
+            float radius = c.repelRadius * (GameServices.IsOnline ? 1f + c.onlineRepelMargin : 1f);
+            bool repelBuffered = Time.time - s.LastRepelAt <= c.inputBufferTime;
+            for (int i = 0; i < HazardCount; i++)
+            {
+                byte st = s.HazardStatus(i);
+                float lead = c.warnTime + DashFor(i);
+                if (st == ZipHazard.None)
+                {
+                    // 지금 속도로 충돌 지점까지 남은 시간이 예고+돌진 시간 이하이면 등장 시작
+                    float impactT = c.hazardImpactT[i];
+                    if (impactT <= t) { s.SetHazard(i, ZipHazard.Missed, now); continue; }
+                    float eta = (impactT - t) * Span / Mathf.Max(speed, c.baseSpeed * 0.5f);
+                    if (eta <= lead) s.SetHazard(i, ZipHazard.Started, now);
+                    continue;
+                }
+                if (st != ZipHazard.Started) continue;
+                float pt = (float)(now - s.HazardStart(i));
+                if (pt < c.warnTime) continue;
+                // 날아오는 중·갉아먹는 중: 쳐내기(쫓아내기) 입력이 유예 시간 안에 있고 반경 안이면 격퇴
+                var birdPos = BirdFlightPos(i, pt);
+                if (repelBuffered && Vector3.Distance(birdPos, handle.position) <= radius)
+                {
+                    s.SetHazard(i, ZipHazard.Repelled, now);
+                    s.ConsumeRepel();
+                    repelBuffered = false;
+                    continue;
+                }
+                if (pt < lead + c.gnawTime) continue; // 아직 갉아먹는 중
+                // 끝까지 갉아먹음 → 밧줄 끊어짐 (Max Health가 남아 있으면 경직만)
+                // 예외: 이미 도착 지형 위(끝까지 Safe Arrive Distance 안)면 끊어지지 않고 새가 날아간다
+                if ((1f - t) * Span <= c.safeArriveDistance) { s.SetHazard(i, ZipHazard.Missed, now); continue; }
+                if (Time.time < invulnerableUntil) { s.SetHazard(i, ZipHazard.Missed, now); continue; }
+                s.SetHazard(i, ZipHazard.Hit, now);
+                invulnerableUntil = Time.time + c.invulnerableTime;
+                int hp = s.Health - 1;
+                s.SetHealth(hp);
+                if (hp <= 0)
+                {
+                    s.SetRide(ZipRideState.Failed, now);
+                    for (int j = 0; j < HazardCount; j++)
+                        if (s.HazardStatus(j) == ZipHazard.Started || s.HazardStatus(j) == ZipHazard.None) s.SetHazard(j, ZipHazard.Missed, now);
+                    return;
+                }
+                s.SetRide(ZipRideState.Damaged, now);
+            }
+        }
+
+        void CheckMissingHolders(IZipRopeState s)
+        {
+            // 잡은 채 나간 사람: 3초 넘게 그 역할 캐릭터가 없으면 자리 비움
+            if (!GameServices.IsOnline) { missingSince[0] = missingSince[1] = -1f; return; }
+            CheckMissing(s, PlayerRole.A_Red, 0);
+            CheckMissing(s, PlayerRole.B_Blue, 1);
+        }
+
+        void CheckMissing(IZipRopeState s, PlayerRole role, int i)
+        {
+            if (!s.IsHeld(role)) { missingSince[i] = -1f; return; }
+            foreach (var p in PlayerController.All) if (p != null && p.Role == role) { missingSince[i] = -1f; return; }
+            if (missingSince[i] < 0f) missingSince[i] = Time.time;
+            else if (Time.time - missingSince[i] > 3f) { s.RequestHold(role, false); missingSince[i] = -1f; }
+        }
+
+        // =====================================================================
+        // 모든 PC: 상태 변화 연출 (격퇴·피격·추락)
+        // =====================================================================
+        void ObserveEvents(IZipRopeState s)
+        {
+            if (seenRideForFx != s.RideCount) { seenRideForFx = s.RideCount; seenHealth = s.Health; seenSwat = s.SwatCount; }
+            // 체력이 줄었다 = 피격
+            if (seenHealth >= 0 && s.Health < seenHealth && s.State != ZipRideState.Idle)
+            {
+                if (LocalRiding && hitShake > 0f) shakeUntil = Time.time + 0.25f;
+                pitchVel += hitWobble;
+                FireRiders(RopeHitHash);
+            }
+            seenHealth = s.Health;
+            // 쳐내기 (방어수 애니)
+            if (seenSwat >= 0 && s.SwatCount > seenSwat)
+            {
+                foreach (var p in PlayerController.All)
+                    if (p != null && HangingVisual(p, s) && IsDefender(RoleOfAny(p))) FireTrigger(p, RopeSwatHash);
+            }
+            seenSwat = s.SwatCount;
+            // 추락
+            if (s.State != seenState)
+            {
+                RideStateChanged?.Invoke(s.State);
+                if (s.State == ZipRideState.Failed)
+                {
+                    Failed?.Invoke();
+                    AudioSource.PlayClipAtPoint(TempSfx.Scream, handle.position, 0.6f);
+                }
+                seenState = s.State;
+            }
+        }
+
+        void FireRiders(int hash)
+        {
+            var s = S;
+            foreach (var p in PlayerController.All)
+                if (p != null && s != null && HangingVisual(p, s)) FireTrigger(p, hash);
+        }
+
+        // =====================================================================
+        // 플레이어
+        // =====================================================================
+        Transform SeatFor(PlayerRole role) => role == PlayerRole.B_Blue ? seatBlue : seatRed;
+
+        static PlayerRole RoleOf(PlayerController p)
+        {
+            var r = p.Role;
+            if (r == PlayerRole.None && !GameServices.IsOnline) r = PlayerRole.A_Red;
+            return r;
+        }
+
+        static PlayerRole RoleOfAny(PlayerController p) => p.IsLocal ? RoleOf(p) : p.Role;
+
+        bool OnMySeat(PlayerController p) => p != null && p.Seat != null && (p.Seat == seatRed || p.Seat == seatBlue);
+
+        void SubscribeLocals()
+        {
+            stale.Clear();
+            foreach (var kv in handlers)
+                if (kv.Key == null || !kv.Key.IsLocal || !kv.Key.isActiveAndEnabled) stale.Add(kv.Key);
+            foreach (var p in stale)
+            {
+                if (p != null) p.Interacted -= handlers[p];
+                handlers.Remove(p);
+            }
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null || !p.IsLocal || handlers.ContainsKey(p)) continue;
+                var who = p;
+                Action h = () => OnInteract(who);
+                handlers[p] = h;
+                p.Interacted += h;
+            }
+        }
+
+        bool CanGrab(PlayerController p)
+        {
+            var s = S;
+            if (s == null || s.State != ZipRideState.Idle) return false;
+            if (p == null || p.IsSeated || p.IsDead || p.IsBound) return false;
+            var role = RoleOf(p);
+            if (role == PlayerRole.None || IsHeld(role)) return false;
+            var seat = SeatFor(role);
+            if (seat == null) return false;
+            var d = p.transform.position - seat.position;
+            if (d.y < -1.2f || d.y > 1.6f) return false;
+            d.y = 0f;
+            return d.magnitude <= grabRange;
+        }
+
+        void OnInteract(PlayerController p)
+        {
+            var s = S;
+            if (s == null || p == null) return;
+            var role = RoleOf(p);
+            if (OnMySeat(p))
+            {
+                if (s.State == ZipRideState.Idle)
+                {
+                    // 파트너를 기다리는 동안만 놓을 수 있다
+                    if (grabbedAt.TryGetValue(p, out float at) && Time.time - at < 0.3f) return;
+                    Release(p, role);
+                    return;
+                }
+                // 이동 중 E: 방어수는 쳐내기, 조타수는 아무 일 없음 (중도 하차 잠금)
+                if (s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged) TryRepel(p, role);
+                return;
+            }
+            if (!CanGrab(p)) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Debug.Log($"[ZipRope] {p.name} 손잡이 잡음 ({role}, {(DriverRole == PlayerRole.None ? "조타수" : "방어수")})");
+#endif
+            s.RequestHold(role, true);
+            grabbedAt[p] = Time.time;
+            p.SetSeat(SeatFor(role), false);
+            AudioSource.PlayClipAtPoint(TempSfx.Beep, p.transform.position, 0.5f);
+        }
+
+        void TryRepel(PlayerController p, PlayerRole role)
+        {
+            var s = S;
+            if (s == null || !IsDefender(role)) return;
+            if (Time.time - localRepelAt < Cfg.repelCooldown) return;
+            localRepelAt = Time.time;
+            s.RequestRepel(role);
+        }
+
+        void Release(PlayerController p, PlayerRole role)
+        {
+            p.SetSeat(null);
+            Upright(p);
+            grabbedAt.Remove(p);
+            S?.RequestHold(role, false);
+        }
+
+        void Upright(PlayerController p)
+        {
+            // 손잡이와 같이 기울어 있던 몸을 바로 세운다 (방향만 유지)
+            var f = p.transform.forward;
+            f.y = 0f;
+            p.Teleport(p.transform.position, Quaternion.LookRotation(f.sqrMagnitude > 1e-4f ? f.normalized : FlatForward, Vector3.up));
+        }
+
+        void UpdateLocalPlayers(IZipRopeState s, double now)
+        {
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null || !p.IsLocal) continue;
+                var role = RoleOf(p);
+
+                // 추락 뒤 시작점에서 다시
+                if (failRespawnAt.TryGetValue(p, out float respawnAt))
+                {
+                    if (Time.time >= respawnAt - 0.35f && Time.time < respawnAt && ScreenFade.Alpha < 0.01f) ScreenFade.FadeOut(0.3f, false);
+                    if (Time.time >= respawnAt)
+                    {
+                        failRespawnAt.Remove(p);
+                        var right = Vector3.Cross(Vector3.up, FlatForward);
+                        var at = transform.position + right * (role == PlayerRole.B_Blue ? gripOffset : -gripOffset);
+                        p.Respawn(at, Quaternion.LookRotation(FlatForward, Vector3.up));
+                        ScreenFade.FadeIn(0.5f);
+                    }
+                    continue;
+                }
+
+                if (!OnMySeat(p)) continue;
+                bool held = s.IsHeld(role);
+                grabbedAt.TryGetValue(p, out float at0);
+                switch (s.State)
+                {
+                    case ZipRideState.Arrived:
+                        StartDismount(p, role); // 끝: 손 놓고 앞으로 뛰어내린다
+                        continue;
+                    case ZipRideState.Failed:
+                        // 추락: 손을 놓치고 떨어진다 → 잠시 뒤 시작점에서 다시
+                        p.SetSeat(null);
+                        Upright(p);
+                        grabbedAt.Remove(p);
+                        FireTrigger(p, RopeFailHash);
+                        failFired[p] = s.RideCount;
+                        failRespawnAt[p] = Time.time + Cfg.failRespawnDelay;
+                        continue;
+                    case ZipRideState.Returning:
+                        Release(p, role);
+                        continue;
+                }
+                if (p.IsDead) { Release(p, role); continue; }
+                // 서버가 받아주지 않았거나(이미 출발 등) 초기화됨 → 내린다
+                if (!held && Time.time - at0 > 1f) { Release(p, role); continue; }
+
+                bool moving = s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged;
+                if (moving) riddenCount = s.RideCount;
+                else lastThrottleSent = 0; // 출발 때 공유 상태도 0으로 시작한다
+                if (!moving || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) continue;
+
+                // 조타수: W 부스트 / S 브레이크 (홀드)
+                if (IsDriver(role))
+                {
+                    var reader = p.GetComponent<PlayerInputReader>();
+                    float y = reader != null ? reader.Move.y : 0f;
+                    int throttle = y > 0.5f ? 1 : y < -0.5f ? -1 : 0;
+                    if (throttle != lastThrottleSent)
+                    {
+                        lastThrottleSent = throttle;
+                        s.RequestThrottle(role, throttle);
+                    }
+                }
+                // 방어수: Space (E는 OnInteract에서)
+                if (IsDefender(role))
+                {
+                    bool space = (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+                        || (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame);
+                    if (space) TryRepel(p, role);
+                }
+            }
+        }
+
+        // =====================================================================
+        // 내리기 · 착지
+        // =====================================================================
+        void StartDismount(PlayerController p, PlayerRole role)
+        {
+            var fwd = FlatForward;
+            var from = p.transform.position;
+            var to = GroundBelow(from + fwd * dismountForward, from.y);
+            var d = new Dismount { from = from, to = to, rot = Quaternion.LookRotation(fwd, Vector3.up), startAt = Time.time, role = role };
+            d.carrier = new GameObject("ZipRopeDismount_" + role).transform;
+            d.carrier.SetParent(transform, true);
+            d.carrier.SetPositionAndRotation(from, d.rot);
+            dismounts[p] = d;
+            grabbedAt.Remove(p);
+            p.SetSeat(d.carrier, false);
+            S?.RequestHold(role, false);
+        }
+
+        // 착지할 바닥 높이 (플레이어 자신의 콜라이더는 건너뜀). 못 찾으면 출발 높이에서 1.2m 아래
+        static Vector3 GroundBelow(Vector3 at, float fromY)
+        {
+            var origin = new Vector3(at.x, fromY + 1f, at.z);
+            float best = float.NegativeInfinity;
+            foreach (var h in Physics.RaycastAll(origin, Vector3.down, 12f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (h.collider.GetComponentInParent<PlayerController>() != null) continue;
+                if (h.point.y > best) best = h.point.y;
+            }
+            return new Vector3(at.x, best > float.NegativeInfinity ? best + 0.02f : fromY - 1.2f, at.z);
+        }
+
+        static readonly List<PlayerController> doneList = new List<PlayerController>();
+
+        void UpdateDismounts()
+        {
+            doneList.Clear();
+            foreach (var kv in dismounts)
+            {
+                var p = kv.Key; var d = kv.Value;
+                if (p == null || p.Seat != d.carrier) { doneList.Add(p); continue; }
+                float u = Mathf.Clamp01((Time.time - d.startAt) / dismountTime);
+                d.carrier.SetPositionAndRotation(Vector3.Lerp(d.from, d.to, u) + Vector3.up * (dismountArc * 4f * u * (1f - u)), d.rot);
+                if (u < 1f) continue;
+                // 착지: 내려 놓고 착지 애니 + 잠깐 조작 잠금
+                p.SetSeat(null);
+                p.Teleport(d.to, d.rot);
+                p.InputLocked = true;
+                landLockUntil[p] = Time.time + landLock;
+                FireTrigger(p, RopeLandHash);
+                landFired[p] = rodeCount;
+                AudioSource.PlayClipAtPoint(TempSfx.Thud, d.to, 0.5f);
+                Dismounted?.Invoke(d.role);
+                doneList.Add(p);
+            }
+            foreach (var p in doneList)
+            {
+                if (p != null && dismounts.TryGetValue(p, out var d) && d.carrier != null) Destroy(d.carrier.gameObject);
+                dismounts.Remove(p);
+            }
+            doneList.Clear();
+            foreach (var kv in landLockUntil) if (kv.Key != null && Time.time >= kv.Value) doneList.Add(kv.Key);
+            foreach (var p in doneList) { p.InputLocked = false; landLockUntil.Remove(p); }
+        }
+
+        void UpdatePrompt()
+        {
+            var s = S;
+            if (s == null || s.State != ZipRideState.Idle) return;
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null || !p.IsLocal || p.IsSeated) continue;
+                var role = RoleOf(p);
+                if (role == PlayerRole.None || IsHeld(role)) continue;
+                var point = promptPoint != null ? promptPoint.position : GripPoint(role);
+                if (CanGrab(p)) InteractPrompt.Show(p, point, promptLabel);
+                else InteractPrompt.Hint(point);
+                return;
+            }
+        }
+
+        // =====================================================================
+        // 애니메이션
+        // =====================================================================
+        // 화면에 보이는 '손잡이에 매달림' — 내 캐릭터는 좌석, 상대는 공유 상태 기준
+        bool HangingVisual(PlayerController p, IZipRopeState s)
+        {
+            if (p.IsLocal || (!GameServices.IsOnline && p.Simulated)) return OnMySeat(p);
+            if (!GameServices.IsOnline) return false;
+            var st = s.State;
+            return (st == ZipRideState.Idle || st == ZipRideState.Moving || st == ZipRideState.Damaged) && s.IsHeld(p.Role);
+        }
+
+        void UpdateAnimators(IZipRopeState s, double now)
+        {
+            bool moving = (s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged) && now >= s.StateStart;
+            // 이번 출발에 탄 역할을 기억 (끝에서는 잡은 상태가 풀리므로 달리는 동안 적어 둔다)
+            if (moving)
+            {
+                if (rodeCount != s.RideCount) { rodeCount = s.RideCount; rodeRole[1] = rodeRole[2] = false; }
+                if (s.IsHeld(PlayerRole.A_Red)) rodeRole[1] = true;
+                if (s.IsHeld(PlayerRole.B_Blue)) rodeRole[2] = true;
+            }
+            bool ended = rodeCount == s.RideCount && (s.State == ZipRideState.Arrived || s.State == ZipRideState.Returning);
+            bool failed = rodeCount == s.RideCount && s.State == ZipRideState.Failed;
+            float sinceState = (float)(now - s.StateStart);
+
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null) continue;
+                bool mine = p.IsLocal || (!GameServices.IsOnline && p.Simulated);
+                int r = (int)p.Role;
+                bool rodeRemote = !mine && r > 0 && r < 3 && rodeRole[r];
+                // 상대: 끝에 닿는 순간 뛰어내리기, 뛰어내리는 시간 뒤 착지 / 추락 — 출발마다 한 번 (내 캐릭터는 직접 부름)
+                if (ended)
+                {
+                    bool rode = mine ? dismounts.ContainsKey(p) || landFired.TryGetValue(p, out int lf0) && lf0 == rodeCount : rodeRemote;
+                    if (rode && (!dismountFired.TryGetValue(p, out int df) || df != rodeCount)) { dismountFired[p] = rodeCount; FireTrigger(p, RopeDismountHash); }
+                    if (rodeRemote && sinceState >= dismountTime && (!landFired.TryGetValue(p, out int lf) || lf != rodeCount)) { landFired[p] = rodeCount; FireTrigger(p, RopeLandHash); }
+                }
+                if (failed && rodeRemote && (!failFired.TryGetValue(p, out int ff) || ff != rodeCount)) { failFired[p] = rodeCount; FireTrigger(p, RopeFailHash); }
+
+                bool hang = HangingVisual(p, s);
+                int v = !hang ? 0 : moving ? 2 : 1;
+                int lean = hang && moving && IsDriver(RoleOfAny(p)) ? s.Throttle : 0;
+                animState.TryGetValue(p, out int prev);
+                leanState.TryGetValue(p, out int prevLean);
+                if (v == prev && lean == prevLean) continue;
+                animState[p] = v;
+                leanState[p] = lean;
+                var anim = AnimatorOf(p);
+                if (anim == null) continue;
+                if (HasParam(anim, RopeHangHash, AnimatorControllerParameterType.Bool)) anim.SetBool(RopeHangHash, v > 0);
+                if (HasParam(anim, RopeSlideHash, AnimatorControllerParameterType.Bool)) anim.SetBool(RopeSlideHash, v == 2);
+                if (HasParam(anim, RopeLeanHash, AnimatorControllerParameterType.Int)) anim.SetInteger(RopeLeanHash, lean);
+            }
+        }
+
+        void FireTrigger(PlayerController p, int hash)
+        {
+            var anim = AnimatorOf(p);
+            if (anim != null && HasParam(anim, hash, AnimatorControllerParameterType.Trigger)) anim.SetTrigger(hash);
+        }
+
+        Animator AnimatorOf(PlayerController p)
+        {
+            // 캐릭터 모델(C1/C2)이 바뀌면 켜진 쪽 Animator를 다시 찾는다
+            if (!animators.TryGetValue(p, out var anim) || anim == null || !anim.isActiveAndEnabled) animators[p] = anim = p.GetComponentInChildren<Animator>();
+            return anim != null && anim.runtimeAnimatorController != null ? anim : null;
+        }
+
+        static bool HasParam(Animator anim, int hash, AnimatorControllerParameterType type)
+        {
+            foreach (var p in anim.parameters) if (p.nameHash == hash && p.type == type) return true;
+            return false;
+        }
+
+        // =====================================================================
+        // 화난 딱따구리 (그리기)
+        // =====================================================================
+        // 숨은 자리: 지정한 나뭇가지, 없으면 예상 충돌 지점 옆 위
+        Vector3 HazardHome(int i)
+        {
+            if (hazardPoints != null && i < hazardPoints.Length && hazardPoints[i] != null) return hazardPoints[i].position;
+            var c = Cfg;
+            var impact = TrolleyAt(c.hazardImpactT[i]) + Vector3.down * hangLength;
+            return impact + Quaternion.LookRotation(FlatForward, Vector3.up) * c.hazardSpawnOffset;
+        }
+
+        // 날아오는 시간: 숨은 자리 ~ 충돌 지점 거리 / 비행 속도 (최소 Dash Time). 자리가 멀수록 길다. 모든 PC가 같은 값
+        float DashFor(int i)
+        {
+            var c = Cfg;
+            var impact = TrolleyAt(c.hazardImpactT[i]);
+            float dist = Vector3.Distance(HazardHome(i), impact);
+            return Mathf.Max(Mathf.Max(0.05f, c.dashTime), dist / Mathf.Max(1f, c.dashSpeed));
+        }
+
+        // 내려앉는 자리: 도르래 위 (내 화면의 도르래 기준)
+        Vector3 PerchPoint() => trolley.position + Quaternion.LookRotation(FlatForward, Vector3.up) * Cfg.perchOffset;
+
+        // 나온 뒤 pt초 위치. 날아오기 = 숨은 자리 → 밧줄(도르래가 속도를 바꿔도 따라간다), 그 뒤 = 밧줄 위에 앉아 있음
+        Vector3 BirdFlightPos(int i, float pt)
+        {
+            var c = Cfg;
+            var target = PerchPoint();
+            float dash = DashFor(i);
+            if (pt >= c.warnTime + dash) return target;
+            var home = HazardHome(i);
+            float u = Mathf.Clamp01((pt - c.warnTime) / dash);
+            var ctrl = Vector3.Lerp(home, target, 0.5f) + Vector3.up * 1.5f;
+            float e = u * u * (3f - 2f * u);
+            float a = 1f - e;
+            return a * a * home + 2f * a * e * ctrl + e * e * target;
+        }
+
+        void UpdateBirds(IZipRopeState s, double now)
+        {
+            var c = Cfg;
+            bool frozen = Time.time < hitStopUntil;
+            for (int i = 0; i < HazardCount; i++)
+            {
+                byte st = s.HazardStatus(i);
+                var b = birds[i];
+                if (st == ZipHazard.None || s.State == ZipRideState.Idle)
+                {
+                    if (b != null) { b.root.gameObject.SetActive(false); b.phase = ZipHazardPhase.None; b.seenStatus = 0; b.warnedFx = b.emergedFx = false; }
+                    RestPoint(i);
+                    continue;
+                }
+                if (b == null) b = birds[i] = MakeBird(i);
+                if (b.seenRide != s.RideCount) { b.seenRide = s.RideCount; b.seenStatus = 0; b.warnedFx = b.emergedFx = false; b.flyAwayAt = -1f; }
+                float pt = (float)(now - s.HazardStart(i));
+
+                // 결과가 바뀐 순간 (모든 PC 각자)
+                if (st != b.seenStatus)
+                {
+                    if (st == ZipHazard.Repelled || st == ZipHazard.Hit || st == ZipHazard.Missed)
+                    {
+                        b.flyFrom = b.root.gameObject.activeSelf && b.emergedFx ? b.root.position : HazardHome(i);
+                        b.flyAwayAt = Time.time;
+                        var fwd = FlatForward;
+                        var side = Vector3.Cross(Vector3.up, fwd) * (Vector3.Dot(b.flyFrom - handle.position, Vector3.Cross(Vector3.up, fwd)) >= 0f ? 1f : -1f);
+                        b.flyDir = st == ZipHazard.Repelled ? (side * 9f + Vector3.up * 6f - fwd * 4f)
+                                 : st == ZipHazard.Hit ? (-fwd * 7f + Vector3.up * 5f + side * 2f)
+                                 : (fwd * 6f + Vector3.up * 5f);
+                        if (st == ZipHazard.Repelled)
+                        {
+                            Spawn(featherVfx, b.flyFrom, new Color(1f, 0.25f, 0.2f));
+                            AudioSource.PlayClipAtPoint(repelClip != null ? repelClip : TempSfx.Click, b.flyFrom, 0.9f);
+                            hitStopUntil = Time.time + c.repelHitStop;
+                            Repelled?.Invoke(i);
+                        }
+                        else if (st == ZipHazard.Hit)
+                        {
+                            // 밧줄이 끊어짐
+                            Spawn(woodVfx, PerchPoint(), new Color(0.6f, 0.4f, 0.2f));
+                            Spawn(featherVfx, PerchPoint(), new Color(1f, 0.25f, 0.2f));
+                            AudioSource.PlayClipAtPoint(hitClip != null ? hitClip : TempSfx.Thud, PerchPoint(), 0.9f);
+                            Hit?.Invoke(i);
+                        }
+                    }
+                    b.seenStatus = st;
+                }
+
+                if (frozen && b.root.gameObject.activeSelf) continue; // 히트스톱: 딱따구리만 잠깐 멈춤
+
+                if (st == ZipHazard.Started)
+                {
+                    float lead = c.warnTime + DashFor(i);
+                    b.timeToImpact = Mathf.Max(0f, lead - pt);
+                    b.gnaw01 = 0f;
+                    if (pt >= lead)
+                    {
+                        // 갉아먹기: 밧줄 위에 앉아 부리로 쪼는 중. 나무 부스러기·쪼는 소리
+                        b.phase = ZipHazardPhase.Gnawing;
+                        b.gnaw01 = Mathf.Clamp01((pt - lead) / Mathf.Max(0.1f, c.gnawTime));
+                        b.timeToImpact = Mathf.Max(0f, lead + c.gnawTime - pt);
+                        var perch = PerchPoint();
+                        var peckFace = Quaternion.LookRotation(FlatForward * -1f, Vector3.up) * Quaternion.Euler(8f, 0f, 0f); // 도르래 위에 앉아 뒤(손잡이 끈) 쪽을 봄, 쪼기는 머리만
+                        PoseBird(b, perch + Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.03f), peckFace, 2.5f, false, 0f);
+                        if (b.head != null) b.head.localRotation = Quaternion.Euler(Mathf.Max(0f, Mathf.Sin(Time.time * 16f)) * 40f, 0f, 0f);
+                        if (Time.time >= b.nextChipAt)
+                        {
+                            b.nextChipAt = Time.time + 0.3f;
+                            if (nibbleVfx != null) Spawn(nibbleVfx, perch, Color.clear); else FlightFx.Burst(perch, new Color(0.55f, 0.38f, 0.2f), 0.7f, 0.35f);
+                            AudioSource.PlayClipAtPoint(TempSfx.Click, perch, 0.35f + 0.4f * b.gnaw01);
+                        }
+                        continue;
+                    }
+                    if (b.head != null) b.head.localRotation = Quaternion.identity;
+                    if (pt < c.warnTime)
+                    {
+                        // 예고: 가지가 흔들리고 나뭇잎·울음소리
+                        b.phase = ZipHazardPhase.Warning;
+                        b.pos = HazardHome(i);
+                        b.root.gameObject.SetActive(false);
+                        ShakePoint(i, pt);
+                        if (!b.warnedFx)
+                        {
+                            b.warnedFx = true;
+                            Spawn(leafVfx, b.pos, new Color(0.35f, 0.7f, 0.25f));
+                            AudioSource.PlayClipAtPoint(cryClip != null ? cryClip : TempSfx.Scream, b.pos, 0.5f);
+                        }
+                    }
+                    else
+                    {
+                        // 날아옴: 퍼덕이며 밧줄(도르래 앞)로
+                        b.phase = ZipHazardPhase.Active;
+                        RestPoint(i);
+                        if (!b.emergedFx) { b.emergedFx = true; Spawn(leafVfx, HazardHome(i), new Color(0.35f, 0.7f, 0.25f)); }
+                        var pos = BirdFlightPos(i, pt);
+                        var ahead = BirdFlightPos(i, pt + 0.05f) - pos;
+                        PoseBird(b, pos, ahead.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(ahead, Vector3.up) : b.root.rotation, 26f, false, 0f);
+                    }
+                    continue;
+                }
+
+                // 격퇴·피격·빗나감: 날아가 사라짐
+                RestPoint(i);
+                b.timeToImpact = 0f;
+                b.phase = st == ZipHazard.Repelled ? ZipHazardPhase.Repelled : st == ZipHazard.Hit ? ZipHazardPhase.Hit : ZipHazardPhase.Gone;
+                float ft = b.flyAwayAt < 0f ? 99f : Time.time - b.flyAwayAt;
+                float life = st == ZipHazard.Repelled ? 1.3f : 0.8f;
+                if (ft > life || !b.emergedFx) { b.root.gameObject.SetActive(false); continue; }
+                var p2 = b.flyFrom + b.flyDir * ft + Vector3.down * (4f * ft * ft);
+                float spin = st == ZipHazard.Repelled ? 900f * ft : 0f;
+                var face = b.flyDir.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(b.flyDir, Vector3.up) : b.root.rotation;
+                PoseBird(b, p2, face, st == ZipHazard.Repelled ? 8f : 30f, st == ZipHazard.Repelled, spin);
+            }
+        }
+
+        void PoseBird(Bird b, Vector3 pos, Quaternion rot, float flapHz, bool dizzy, float spinDeg)
+        {
+            if (!b.root.gameObject.activeSelf)
+            {
+                b.root.gameObject.SetActive(true);
+                if (b.trailL != null) b.trailL.Clear();
+                if (b.trailR != null) b.trailR.Clear();
+            }
+            b.pos = pos;
+            b.root.SetPositionAndRotation(pos, rot * Quaternion.Euler(0f, 0f, spinDeg));
+            float flap = Mathf.Sin(Time.time * flapHz * Mathf.PI * 2f) * 55f;
+            if (b.wingL != null) b.wingL.localRotation = Quaternion.Euler(0f, 0f, flap);
+            if (b.wingR != null) b.wingR.localRotation = Quaternion.Euler(0f, 0f, -flap);
+            if (b.eyesNormal != null) b.eyesNormal.gameObject.SetActive(!dizzy);
+            if (b.eyesDizzy != null) b.eyesDizzy.gameObject.SetActive(dizzy);
+        }
+
+        void ShakePoint(int i, float pt)
+        {
+            if (hazardPoints == null || i >= hazardPoints.Length || hazardPoints[i] == null) return;
+            var t = hazardPoints[i];
+            if (!pointRestSaved[i]) { pointRest[i] = t.localRotation; pointRestSaved[i] = true; }
+            float k = Mathf.Clamp01(pt / Cfg.warnTime);
+            t.localRotation = pointRest[i] * Quaternion.Euler(Mathf.Sin(Time.time * 31f) * 6f * k, 0f, Mathf.Sin(Time.time * 27f) * 8f * k);
+        }
+
+        void RestPoint(int i)
+        {
+            if (!pointRestSaved[i] || hazardPoints == null || i >= hazardPoints.Length || hazardPoints[i] == null) return;
+            hazardPoints[i].localRotation = pointRest[i];
+        }
+
+        void Spawn(GameObject prefab, Vector3 at, Color fallback)
+        {
+            if (prefab != null)
+            {
+                var go = Instantiate(prefab, at, Quaternion.identity);
+                Destroy(go, 4f);
+            }
+            else FlightFx.Burst(at, fallback, 2.5f, 0.6f);
+        }
+
+        Bird MakeBird(int i)
+        {
+            var b = new Bird();
+            GameObject go;
+            if (woodpeckerPrefab != null) go = Instantiate(woodpeckerPrefab, transform);
+            else go = MakePlaceholderBird();
+            go.name = "Woodpecker_" + i;
+            b.root = go.transform;
+            b.wingL = FindDeep(b.root, "WingL");
+            b.wingR = FindDeep(b.root, "WingR");
+            b.head = FindDeep(b.root, "Head");
+            b.eyesNormal = FindDeep(b.root, "EyesNormal");
+            b.eyesDizzy = FindDeep(b.root, "EyesDizzy");
+            b.trailL = MakeTrail(FindDeep(b.root, "WingTipL"));
+            b.trailR = MakeTrail(FindDeep(b.root, "WingTipR"));
+            foreach (var col in go.GetComponentsInChildren<Collider>()) col.enabled = false;
+            go.SetActive(false);
+            return b;
+        }
+
+        TrailRenderer MakeTrail(Transform tip)
+        {
+            if (tip == null) return null;
+            var tr = tip.gameObject.AddComponent<TrailRenderer>();
+            tr.time = 0.25f;
+            tr.widthMultiplier = 0.08f;
+            tr.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+            tr.minVertexDistance = 0.05f;
+            tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.35f, 0.15f), 0f), new GradientColorKey(new Color(1f, 0.7f, 0.2f), 1f) },
+                      new[] { new GradientAlphaKey(0.7f, 0f), new GradientAlphaKey(0f, 1f) });
+            tr.colorGradient = g;
+            if (trailMaterial != null) tr.sharedMaterial = trailMaterial;
+            else
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+                if (sh != null) tr.material = new Material(sh);
+            }
+            return tr;
+        }
+
+        static Transform FindDeep(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+            return null;
+        }
+
+        // 모델이 오기 전 임시 딱따구리: 검은 몸통, 빨간 머리·벼슬, 흰 배, 노란 부리, 날개 둘
+        GameObject MakePlaceholderBird()
+        {
+            var root = new GameObject("Woodpecker");
+            root.transform.SetParent(transform, false);
+            Prim(PrimitiveType.Sphere, root.transform, "Body", new Vector3(0f, 0f, 0f), new Vector3(0.32f, 0.3f, 0.5f), new Color(0.08f, 0.08f, 0.1f));
+            Prim(PrimitiveType.Sphere, root.transform, "Belly", new Vector3(0f, -0.06f, 0.04f), new Vector3(0.24f, 0.2f, 0.38f), Color.white);
+            var head = Prim(PrimitiveType.Sphere, root.transform, "Head", new Vector3(0f, 0.12f, 0.28f), new Vector3(0.26f, 0.26f, 0.26f), new Color(0.9f, 0.1f, 0.1f));
+            Prim(PrimitiveType.Cube, head, "Crest", new Vector3(0f, 0.55f, -0.2f), new Vector3(0.25f, 0.5f, 0.7f), new Color(1f, 0.15f, 0.1f));
+            Prim(PrimitiveType.Cylinder, head, "Beak", new Vector3(0f, -0.05f, 0.85f), new Vector3(0.18f, 0.5f, 0.18f), new Color(1f, 0.8f, 0.2f)).localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var eyes = new GameObject("EyesNormal").transform; eyes.SetParent(head, false);
+            Prim(PrimitiveType.Cube, eyes, "BrowL", new Vector3(-0.25f, 0.25f, 0.42f), new Vector3(0.35f, 0.08f, 0.1f), Color.black).localRotation = Quaternion.Euler(0f, 0f, -25f);
+            Prim(PrimitiveType.Cube, eyes, "BrowR", new Vector3(0.25f, 0.25f, 0.42f), new Vector3(0.35f, 0.08f, 0.1f), Color.black).localRotation = Quaternion.Euler(0f, 0f, 25f);
+            var dizzy = new GameObject("EyesDizzy").transform; dizzy.SetParent(head, false);
+            Prim(PrimitiveType.Sphere, dizzy, "SwirlL", new Vector3(-0.22f, 0.12f, 0.45f), new Vector3(0.2f, 0.2f, 0.05f), Color.white);
+            Prim(PrimitiveType.Sphere, dizzy, "SwirlR", new Vector3(0.22f, 0.12f, 0.45f), new Vector3(0.2f, 0.2f, 0.05f), Color.white);
+            dizzy.gameObject.SetActive(false);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var wing = new GameObject(side < 0 ? "WingL" : "WingR").transform;
+                wing.SetParent(root.transform, false);
+                wing.localPosition = new Vector3(0.14f * side, 0.05f, 0f);
+                Prim(PrimitiveType.Cube, wing, "Feathers", new Vector3(0.22f * side, 0f, -0.04f), new Vector3(0.44f, 0.04f, 0.26f), new Color(0.1f, 0.1f, 0.12f));
+                var tip = new GameObject(side < 0 ? "WingTipL" : "WingTipR").transform;
+                tip.SetParent(wing, false);
+                tip.localPosition = new Vector3(0.44f * side, 0f, -0.05f);
+            }
+            return root;
+        }
+
+        static Material placeholderMat;
+
+        static Transform Prim(PrimitiveType type, Transform parent, string name, Vector3 pos, Vector3 scale, Color color)
+        {
+            var g = GameObject.CreatePrimitive(type);
+            g.name = name;
+            var col = g.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = pos;
+            g.transform.localScale = scale;
+            var r = g.GetComponent<Renderer>();
+            if (placeholderMat == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Lit");
+                if (sh != null) placeholderMat = new Material(sh);
+            }
+            if (placeholderMat != null)
+            {
+                r.sharedMaterial = placeholderMat;
+                var mpb = new MaterialPropertyBlock();
+                mpb.SetColor("_BaseColor", color);
+                r.SetPropertyBlock(mpb);
+            }
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return g.transform;
+        }
+
+        // =====================================================================
+        // 상대 캐릭터는 내 화면의 손잡이 자리에 붙인다 (보간이 LateUpdate 뒤에 옮겨도 붙어 보이게 그리기 직전 한 번 더)
+        // =====================================================================
+        void LateUpdate()
+        {
+            StickPlayers();
+            UpdateCamera();
+        }
+
+        void OnBeginRendering(UnityEngine.Rendering.ScriptableRenderContext ctx, List<Camera> cams) => StickPlayers();
+
+        void StickPlayers()
+        {
+            var s = S;
+            if (s == null || handle == null) return;
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null) continue;
+                if (!HangingVisual(p, s)) continue;
+                var seat = p.IsLocal ? p.Seat : SeatFor(p.Role);
+                if (seat != null) p.transform.SetPositionAndRotation(seat.position, seat.rotation);
+            }
+        }
+
+        // =====================================================================
+        // 카메라: 시작부터 끝까지 밧줄 방향(앞)만 본다. 돌지 않는다. 평소 흔들림 없음 (피격 때만 짧게)
+        // =====================================================================
+        void UpdateCamera()
+        {
+            if (rideCam == null || trolley == null) return;
+            var s = S;
+            double now = Now;
+            bool rodeThis = s != null && riddenCount == s.RideCount;
+            bool want = false;
+            if (rodeThis)
+            {
+                float since = (float)(now - s.StateStart);
+                switch (s.State)
+                {
+                    case ZipRideState.Moving:
+                    case ZipRideState.Damaged: want = true; break;
+                    case ZipRideState.Arrived: want = since < dismountTime + arriveHoldShot; break;
+                    case ZipRideState.Failed: want = since < Cfg.failRespawnDelay; break;
+                }
+            }
+            var rot = Quaternion.LookRotation(FlatForward, Vector3.up);
+            var tp = trolley.position;
+
+            // 손잡이가 끝(지형)에 정확히 도착한 순간부터: 같은 방향 그대로 위로 올라 착지할 땅과 뛰어내리는 두 사람을 내려다봄
+            bool overlook = s != null && s.State == ZipRideState.Arrived;
+
+            Vector3 pos, look;
+            float follow = camFollow;
+            if (overlook)
+            {
+                var stop = RopePoint(UAtDistance(DEnd));
+                var land = stop + Vector3.down * (hangLength + handHeight) + rot * new Vector3(0f, 0f, dismountForward);
+                pos = stop + rot * overlookOffset;
+                look = land + rot * overlookLook;
+                follow = camFollow * overtakeBoost;
+            }
+            else
+            {
+                pos = tp + rot * chaseOffset;
+                look = tp + rot * chaseLookAt;
+            }
+
+            if (want != camActive)
+            {
+                camActive = want;
+                rideCam.enabled = want;
+                if (want)
+                {
+                    rideCam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(look - pos));
+                    rideCam.PreviousStateIsValid = false;
+                    camBase = pos;
+                }
+            }
+            if (!camActive) return;
+            if (Time.time < hitStopUntil) return; // 격퇴 히트스톱
+
+            float k = 1f - Mathf.Exp(-follow * Time.deltaTime);
+            var cur = rideCam.transform;
+            // 따라붙기는 흔들림 없는 기준 위치(camBase)로 계산하고, 피격 흔들림은 그 위에만 얹는다
+            var p = Vector3.Lerp(camBase, pos, k);
+            camBase = p;
+            var r = Quaternion.Slerp(cur.rotation, Quaternion.LookRotation(look - p), k * 1.5f);
+            var final = p;
+            if (hitShake > 0f && Time.time < shakeUntil)
+            {
+                float a = hitShake * (shakeUntil - Time.time) / 0.25f;
+                final += r * new Vector3(UnityEngine.Random.Range(-a, a), UnityEngine.Random.Range(-a, a), 0f);
+            }
+            cur.SetPositionAndRotation(final, r);
+
+            var lens = rideCam.Lens;
+            lens.FieldOfView = Mathf.Lerp(lens.FieldOfView, baseFov + fovBoost * Speed01, k);
+            rideCam.Lens = lens;
+        }
+
+        Vector3 camBase;
+
+        // =====================================================================
+        // 임시 글자 (상호작용 UI가 없을 때)
+        // =====================================================================
+        void OnGUI()
+        {
+            if (HasUi) return;
+            var s = S;
+            if (s == null) return;
+            string text = null;
+            if (LocalHanging && s.State == ZipRideState.Idle)
+                text = HeldCount < NeededCount ? $"파트너를 기다리는 중… ({HeldCount}/{NeededCount})   E: 놓기" : "E: 놓기";
+            else if (LocalRiding && (s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged))
+            {
+                var role = LocalRole;
+                string job = NeededCount == 1 ? "조타수+방어수  W 부스트 · S 브레이크 · E/Space 쳐내기"
+                    : IsDriver(role) ? "조타수  W 부스트 · S 브레이크" : "방어수  E/Space 쳐내기";
+                text = Cfg.maxHealth > 1 ? $"{job}    밧줄 {s.Health}/{Cfg.maxHealth}" : job;
+                for (int i = 0; i < HazardCount; i++)
+                {
+                    if (birds[i] == null) continue;
+                    if (birds[i].phase == ZipHazardPhase.Gnawing) { text += $"   ⚠ 밧줄을 갉아먹는 중! {Mathf.RoundToInt(birds[i].gnaw01 * 100f)}% — 쫓아내!"; break; }
+                    if (birds[i].phase == ZipHazardPhase.Warning || birds[i].phase == ZipHazardPhase.Active) { text += "   ⚠ 딱따구리!"; break; }
+                }
+            }
+            else if (LocalRiding && s.State == ZipRideState.Failed) text = "추락! 시작점에서 다시";
+            if (text == null) return;
+            style ??= new GUIStyle(GUI.skin.box) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
+            var size = style.CalcSize(new GUIContent(text));
+            GUI.Box(new Rect(Screen.width - size.x - 48f, Screen.height - size.y - 48f, size.x + 24f, size.y + 12f), text, style);
+        }
+
+        void OnDrawGizmos()
+        {
+            Gizmos.color = new Color(1f, 0.75f, 0.3f, 0.9f);
+            var prev = RopePoint(0f);
+            for (int i = 1; i <= 32; i++)
+            {
+                var p = RopePoint(i / 32f);
+                Gizmos.DrawLine(prev, p);
+                prev = p;
+            }
+            if (Application.isPlaying || trolley == null) return;
+            BuildArc();
+            var fwd = FlatForward;
+            var right = Vector3.Cross(Vector3.up, fwd);
+            foreach (var d in new[] { DStart, DEnd })
+            {
+                var foot = RopePoint(UAtDistance(d)) + Vector3.down * (hangLength + handHeight);
+                Gizmos.color = Color.red; Gizmos.DrawWireSphere(foot - right * gripOffset, 0.25f);
+                Gizmos.color = new Color(0.3f, 0.5f, 1f); Gizmos.DrawWireSphere(foot + right * gripOffset, 0.25f);
+            }
+            // 딱따구리: 숨은 자리(빨강 큐브) → 충돌 지점
+            var c = Cfg;
+            for (int i = 0; i < HazardCount; i++)
+            {
+                var home = HazardHome(i);
+                var impact = TrolleyAt(c.hazardImpactT[i]) + Vector3.down * hangLength;
+                Gizmos.color = new Color(1f, 0.2f, 0.1f);
+                Gizmos.DrawWireCube(home, Vector3.one * 0.5f);
+                Gizmos.DrawLine(home, impact);
+                Gizmos.DrawWireSphere(impact, 0.3f);
+            }
+        }
+    }
+}

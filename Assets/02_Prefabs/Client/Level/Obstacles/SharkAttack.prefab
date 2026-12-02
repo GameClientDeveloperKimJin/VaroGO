@@ -1,0 +1,174 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2970505190127844405
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3904229420180173271}
+  - component: {fileID: 4357377776774017070}
+  - component: {fileID: 4610467254439815134}
+  - component: {fileID: 4872735728263753868}
+  m_Layer: 0
+  m_Name: SharkAttack
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3904229420180173271
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2970505190127844405}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4357377776774017070
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2970505190127844405}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d81a71f2d1b50646941aa911447ca11, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.SharkAttackZone
+  fromIsland: {fileID: 0}
+  toIsland: {fileID: 0}
+  platformGroups: []
+  laneHalfWidth: 20
+  safeMargin: 0.5
+  safeRadius: 7
+  platformMargin: 2.6
+  waterY: -13
+  firstDelay: 1.5
+  restRange: {x: 0.6, y: 1.8}
+  telegraphTime: 1.1
+  leapTime: 1.6
+  pickNearest: 3
+  cooldown: 3
+  hitRadius: 0.9
+  biteHoldTime: 4
+  dragTime: 1.4
+  fallTime: 1.2
+  helpRadius: 2.6
+  helpLabel: "\uCCAD\uC0C1\uC544\uB9AC \uB5BC\uC5B4\uB0B4\uAE30 (E)"
+  sharkPrefab: {fileID: 5568933053587845510, guid: e36bd3140b8094446a28ce9250376934, type: 3}
+  sharkScale: 1.2
+  leapDistance: 8
+  leapApex: 1
+  biteVfx: {fileID: 0}
+  splashVfx: {fileID: 0}
+  biteClip: {fileID: 0}
+  splashClip: {fileID: 0}
+  playDefaultFx: 1
+  circlingCount: 7
+  circleRadius: {x: 4, y: 11}
+  circleSpeed: {x: 3.5, y: 7}
+  circleDepth: 0.5
+  circleShowDistance: 60
+  announceText: "\uCCAD\uC0C1\uC544\uB9AC\uC758 \uACF5\uACA9\uC131\uC774 \uB192\uC544\uC84C\uB2E4"
+  announceTime: 3
+  announceUi: {fileID: 7090751482830913209, guid: 19e4bacc23602bc438380a42399a5171, type: 3}
+  bittenText: "\uBB3C\uB838\uB2E4! \uD30C\uD2B8\uB108\uB97C \uAE30\uB2E4\uB824"
+  partnerBittenText: "\uD30C\uD2B8\uB108\uAC00 \uBB3C\uB838\uB2E4!"
+  helpReadyText: "E  \uB5BC\uC5B4\uB0B4\uAE30"
+  biteUi: {fileID: 2552649187939327360, guid: 2ee21e1f5e254f849b5c3df12317ae0a, type: 3}
+--- !u!114 &4610467254439815134
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2970505190127844405}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9112259442d52504d8826e07184240c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.SharkAttackFx
+  ringMaterial: {fileID: 2100000, guid: ed9b5d9c13003fb4e82d8f290ac16a63, type: 2}
+  splashMaterial: {fileID: 2100000, guid: 8c99403892d346fdba001b591917cd19, type: 2}
+  ringColor: {r: 0.85, g: 0.95, b: 1, a: 0.9}
+  ringInterval: {x: 0.6, y: 0.25}
+  ringSize: 4.5
+  ringLife: 1.1
+  warnClip: {fileID: 0}
+  warnVolume: 0.45
+  warnEvery: 2
+  splashColor: {r: 0.85, g: 0.95, b: 1, a: 1}
+  splashCount: 60
+  splashUp: 7
+  splashSide: 3
+  releaseClip: {fileID: 0}
+  releaseVolume: 0.9
+  releaseColor: {r: 1, g: 0.95, b: 0.8, a: 1}
+  impulse: {fileID: 4872735728263753868}
+  leapImpulse: 0.25
+  releaseImpulse: 0.5
+  impulseRange: 25
+--- !u!114 &4872735728263753868
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2970505190127844405}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 180ecf9b41d478f468eb3e9083753217, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineImpulseSource
+  ImpulseDefinition:
+    ImpulseChannel: 1
+    ImpulseShape: 2
+    CustomImpulseShape:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    ImpulseDuration: 0.2
+    ImpulseType: 0
+    DissipationRate: 0.25
+    RawSignal: {fileID: 0}
+    AmplitudeGain: 1
+    FrequencyGain: 1
+    RepeatMode: 0
+    Randomize: 1
+    TimeEnvelope:
+      AttackShape:
+        serializedVersion: 2
+        m_Curve: []
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+      DecayShape:
+        serializedVersion: 2
+        m_Curve: []
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+      AttackTime: 0
+      SustainTime: 0.2
+      DecayTime: 0.7
+      ScaleWithImpact: 1
+      HoldForever: 0
+    ImpactRadius: 100
+    DirectionMode: 0
+    DissipationMode: 2
+    DissipationDistance: 100
+    PropagationSpeed: 343
+  DefaultVelocity: {x: 0, y: -1, z: 0}

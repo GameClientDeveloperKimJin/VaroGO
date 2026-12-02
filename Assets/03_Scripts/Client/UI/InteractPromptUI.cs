@@ -100,6 +100,14 @@ namespace VaroGO.Client
 
         public void Bind(PlayerController p) => owner = p;
 
+        // 연출 세션용 읽기 전용 공개 값. 0 = 숨김, 1 = 멀리(링만), 2 = 가까이(E 키/알약)
+        public int Stage { get; private set; }
+        public RectTransform MarkerRoot => root;   // 가까이 표시 전체. 위치는 매 프레임 여기서 덮어씀 → 크기·알파만 건드릴 것
+        public RectTransform KeyRoot => keyRt;     // A안 E 키 (활성일 때만 보임)
+        public RectTransform PillRoot => pillRt;   // B안 알약 (활성일 때만 보임)
+        public RectTransform FarRoot => farRoot;   // 먼 링 부모. 링은 풀링(FarRing)이라 개수가 바뀜
+        public int ActiveFarCount { get; private set; }
+
         void OnEnable() => LiveCount++;
         void OnDisable() => LiveCount--;
 
@@ -123,6 +131,7 @@ namespace VaroGO.Client
             }
             if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
             UpdateFar(on);
+            Stage = on ? 2 : (ActiveFarCount > 0 ? 1 : 0);
         }
 
         bool OwnerFree =>
@@ -163,6 +172,7 @@ namespace VaroGO.Client
                     if (!ring.gameObject.activeSelf) ring.gameObject.SetActive(true);
                 }
             }
+            ActiveFarCount = used;
             for (int i = used; i < farRings.Count; i++)
                 if (farRings[i].gameObject.activeSelf) farRings[i].gameObject.SetActive(false);
         }

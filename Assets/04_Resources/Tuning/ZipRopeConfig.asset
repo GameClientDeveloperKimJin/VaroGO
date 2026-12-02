@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1041ecfe8ab27644cbf086619f25b2e0, type: 3}
+  m_Name: ZipRopeConfig
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.ZipRopeConfig
+  baseSpeed: 12
+  brakeSpeed: 4
+  boostSpeed: 18
+  accelRate: 15
+  arriveDecel: 9
+  maxHealth: 1
+  repelRadius: 3.5
+  onlineRepelMargin: 0.12
+  repelCooldown: 0.6
+  inputBufferTime: 0.25
+  damagedTime: 1.5
+  damagedSpeed: 3
+  invulnerableTime: 2
+  safeArriveDistance: 5
+  failRespawnDelay: 1.2
+  hazardImpactT:
+  - 0.25
+  - 0.55
+  - 0.8
+  warnTime: 1.5
+  dashTime: 0.9
+  dashSpeed: 8
+  gnawTime: 3
+  perchOffset: {x: 0, y: 0.5, z: 0}
+  hazardSpawnOffset: {x: 4, y: 3, z: 2}
+  repelHitStop: 0.05

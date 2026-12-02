@@ -139,6 +139,7 @@ GameObject:
   - component: {fileID: 2087962155015144397}
   - component: {fileID: 3353359294552255995}
   - component: {fileID: 1408995035479771162}
+  - component: {fileID: 4169514902432002417}
   m_Layer: 6
   m_Name: CameraRig
   m_TagString: Untagged
@@ -349,6 +350,30 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.PlayerCameraController
   input: {fileID: 7394766715177644223}
   tuning: {fileID: 11400000, guid: 069737c61f7451149a8a00ae79390aee, type: 2}
+--- !u!114 &4169514902432002417
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2903986344777463983}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00b2d199b96b516448144ab30fb26aed, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineImpulseListener
+  ApplyAfter: 2
+  ChannelMask: 1
+  Gain: 1
+  Use2DDistance: 0
+  UseCameraSpace: 1
+  SignalCombinationMode: 0
+  ReactionSettings:
+    m_SecondaryNoise: {fileID: 0}
+    AmplitudeGain: 1
+    FrequencyGain: 1
+    Duration: 1
+    m_NoiseOffsets: {x: 0, y: 0, z: 0}
 --- !u!1 &4535006021783908877
 GameObject:
   m_ObjectHideFlags: 0
@@ -15278,6 +15303,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.KnockbackSpin
   player: {fileID: 640077186226540661}
   spinPivot: {fileID: 5972484202731790735}
+  tumble: 0
   tumbleSpeed: 900
   twirlSpeed: 540
   maxSpinTime: 3
@@ -15342,6 +15368,7 @@ MonoBehaviour:
   powderRed: {fileID: 8340265279022836801, guid: 14a6975be58e4d1da7c4a710ae5592aa, type: 3}
   powderBlue: {fileID: 1766235404661871751, guid: d266aced8d1941dbb5b0a99d7892dd3d, type: 3}
   powderScale: 1
+  powderOnRespawn: 1
   dustCount: 220
   dustSize: {x: 0.04, y: 0.11}
   dustLifetime: {x: 1, y: 1.8}
