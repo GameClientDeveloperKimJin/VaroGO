@@ -36,11 +36,219 @@ namespace VaroGO.Client
             return list;
         }
 
-        public static string RunFull(string folder, bool shots = true)
+        // 온라인 시험용 (2026-12-03): 블루가 Z1 첫 줄 가짜 칸을 밟아 떨어진다 → 재배치 + 둘 다 처음으로. "표시 z1fell"에서 끝.
+        // 그다음 RunFull을 다시 부르면 새 배치로 경로를 짠다.
+        public static string RunZ1Fail()
+        {
+            if (DuoPlaytest.Instance == null) { var r = DuoPlaytest.Begin(false, null); if (r != "OK") return r; }
+            var g = Object.FindAnyObjectByType<GlassBridge>();
+            int fake = -1;
+            for (int c = 0; c < 5; c++) if (g.KindOf(c) == 0) { fake = c; break; }
+            if (fake < 0) return "Z1 첫 줄에 가짜 칸 없음";
+            string x = (-7.2f + 3.6f * fake).ToString("F1", Ci);
+            DuoPlaytest.Run("blue", $"wait 0.5; goto 1.6 8 0.4; goto {x} 21 0.4; jumpto {x} 23.8 0.6; wait 6; mark z1fell");
+            DuoPlaytest.Run("red", "waitfor partnerLog z1fell");
+            return "OK 가짜 칸 열=" + fake;
+        }
+
+        // 6단계 온라인 시험 순서 (2026-12-03, 오프라인에서도 같음): Z1 일부러 추락 → Z0~Z3 → Z5 함정 → 새 배치로 Z5~Z8(+Z7 추가 시험).
+        // 표시(mark)를 기다리며 다음 경로를 보낸다. 로그 "[Seq]". 온라인에서는 메인 에디터에서 부른다 (클론 몫은 파일로 감).
+        public static string RunOnlineSequence(string folder, bool shots = true)
         {
             DuoPlaytest.ShotFolder = folder;
-            var r = DuoPlaytest.Begin(false, null);
-            if (r != "OK") return r;
+            if (DuoPlaytest.Instance == null) { var r = DuoPlaytest.Begin(false, null); if (r != "OK") return r; }
+            DuoPlaytest.Instance.StartCoroutine(Sequence(folder, shots));
+            return "OK 순서 시작";
+        }
+
+        static System.Collections.IEnumerator Sequence(string folder, bool shots)
+        {
+            var duo = DuoPlaytest.Instance;
+            void L(string m) { Debug.Log("[Seq] " + m); duo.Log("순서: " + m); }
+            bool ok = true;
+            System.Collections.IEnumerator WaitMark(string m, float timeout)
+            {
+                float t0 = Time.time;
+                while (!duo.HasMark(m) && Time.time - t0 < timeout) yield return null;
+                if (!duo.HasMark(m)) { L("중단 — 시간 초과: " + m + " / " + duo.Summary()); ok = false; }
+            }
+            L("1 Z1 일부러 추락 " + RunZ1Fail());
+            yield return WaitMark("z1fell", 60f); if (!ok) yield break;
+            yield return new WaitForSeconds(2f);
+            L("2 Z0~Z3 " + RunFull(folder, shots));
+            // Z2에서 누가 죽으면(수직 발판 추락 등) Z2 입구로 모아 다시 (최대 3번)
+            string suf = ""; int attempt = 0;
+            while (true)
+            {
+                // 실패 신호: 누가 죽음 또는 Z2 리셋 (온라인에서 방장 봇이 상대·자기 사망을 놓칠 때가 있어 리셋도 본다)
+                float t0 = Time.time; int d0 = duo.TotalDeaths, z0 = duo.Z2Resets;
+                while (!duo.HasMark("phaseE" + suf) && duo.TotalDeaths == d0 && duo.Z2Resets == z0 && Time.time - t0 < 420f) yield return null;
+                if (duo.HasMark("phaseE" + suf)) break;
+                if ((duo.TotalDeaths != d0 || duo.Z2Resets != z0) && attempt < 3)
+                {
+                    attempt++; suf = "#" + attempt;
+                    L("Z2~Z3 다시 (" + attempt + "번째, 사망·리셋) " + duo.Summary());
+                    yield return new WaitForSeconds(6f);
+                    L(RunFull(folder, shots, true, suf));
+                    continue;
+                }
+                L("중단 — Z0~Z3 끝나지 않음 / " + duo.Summary()); yield break;
+            }
+            yield return new WaitForSeconds(2f);
+            // Z5: 둘을 Z3 착지 발판으로 옮긴 뒤 시작 (블루가 Z3 위층에 남는 경우도 정리)
+            L("3 Z5 함정 " + RunLate(folder, shots, false, false, true, false, false));
+            yield return WaitMark("trapped", 240f); if (!ok) yield break;
+            var dm = Object.FindAnyObjectByType<DoorMaze>();
+            float t1 = Time.time;
+            while ((dm.State == null || dm.State.Round < 2) && Time.time - t1 < 30f) yield return null;
+            if (dm.State == null || dm.State.Round < 2) { L("중단 — 함정 리셋 안 됨 " + dm.DebugDescribe()); yield break; }
+            yield return new WaitForSeconds(3f);
+            L("4 새 배치 " + dm.DebugDescribe());
+            L("5 Z5~Z8 " + RunLate(folder, shots, false, false, false, true, true));
+            yield return WaitMark("phaseZ8", 1500f); if (!ok) yield break;
+            L("끝 " + duo.Summary());
+        }
+
+        // ===== 구역별 온라인 시험 (2026-12-03, 사용자 결정) =====
+        // 구역마다 입구(체크포인트 자리)로 옮겨 따로 시작. 시간 제한을 넘기면 '봇 실패'로 적고 다음 구역으로 넘어간다.
+        // 한 구역의 봇 실수가 전체를 멈추지 않게 — 판정은 두 에디터의 [Probe]·[Net] 비교(동기화)로 한다. 로그 "[Zone]".
+        // only: 돌릴 구역만 (예 "Z2,Z3,Z6,Z7"). 비우면 전부
+        static string onlyZones = "";
+        public static string RunZones(string folder, bool shots = true, string only = "")
+        {
+            onlyZones = only;
+            DuoPlaytest.ShotFolder = folder;
+            if (DuoPlaytest.Instance == null) { var r = DuoPlaytest.Begin(false, null); if (r != "OK") return r; }
+            DuoPlaytest.Instance.StopAllCoroutines();
+            DuoPlaytest.Instance.StartCoroutine(Zones(folder, shots));
+            return "OK 구역별 시작";
+        }
+
+        static System.Collections.IEnumerator Zones(string folder, bool shots)
+        {
+            var duo = DuoPlaytest.Instance;
+            var result = new List<string>();
+            void L(string m) { Debug.Log("[Zone] " + m); duo.Log("구역: " + m); }
+            float zoneStart = 0f;
+            System.Collections.IEnumerator Wait(string zone, float timeout, params string[] marks)
+            {
+                float t0 = Time.time;
+                bool Done() { foreach (var m in marks) if (!duo.HasMark(m)) return false; return true; }
+                while (!Done() && Time.time - t0 < timeout) yield return null;
+                string r = Done() ? $"{zone} 통과 {Time.time - zoneStart:F0}s" : $"{zone} 봇 실패(시간 초과 {timeout:F0}s)";
+                result.Add(r); L(r + " / " + duo.Summary());
+            }
+            void Begin(string zone, string info) { zoneStart = Time.time; L(zone + " 시작 " + info); }
+            void Tp(string who, float x, float y, float z) => DuoPlaytest.Run(who, string.Format(Ci, "@clear; marksuffix ; tp {0:F1} {1:F1} {2:F1}; wait 1.5; grounded", x, y, z));
+
+            bool On(string z) => onlyZones.Length == 0 || ("," + onlyZones + ",").Contains("," + z + ",");
+            // Z1: 일부러 추락(재배치) → 새 배치로 Z0~Z1
+            if (On("Z1")) {
+            Begin("Z1", "일부러 추락 " + RunZ1Fail());
+            yield return Wait("Z1 추락", 60f, "z1fell");
+            yield return new WaitForSeconds(2f);
+            Begin("Z1", "건너기 " + RunFull(folder, shots, false, "", "Z01"));
+            yield return Wait("Z1", 240f, "redZ1done", "blueZ1done");
+            }
+
+            // Z2: 입구로 옮겨 시작. 누가 죽거나 Z2가 처음으로 돌아가면 2번까지 다시
+            if (On("Z2")) {
+            string suf = ""; int attempt = 0;
+            Begin("Z2", RunFull(folder, shots, false, suf, "Z2"));
+            while (true)
+            {
+                float t0 = Time.time; int d0 = duo.TotalDeaths, z0 = duo.Z2Resets;
+                while (!duo.HasMark("phaseD" + suf) && duo.TotalDeaths == d0 && duo.Z2Resets == z0 && Time.time - t0 < 200f) yield return null;
+                if (duo.HasMark("phaseD" + suf)) { result.Add($"Z2 통과 {Time.time - zoneStart:F0}s (다시 {attempt}번)"); L(result[result.Count - 1]); break; }
+                if ((duo.TotalDeaths != d0 || duo.Z2Resets != z0) && attempt < 2)
+                {
+                    attempt++; suf = "#" + attempt;
+                    L("Z2 다시 (" + attempt + "번째) " + duo.Summary());
+                    yield return new WaitForSeconds(6f);
+                    L(RunFull(folder, shots, false, suf, "Z2"));
+                    continue;
+                }
+                result.Add("Z2 봇 실패 (다시 " + attempt + "번)"); L(result[result.Count - 1] + " / " + duo.Summary()); break;
+            }
+            }
+
+            // Z3: 입구로 옮겨 상자 계단·밧줄 구조
+            if (On("Z3")) {
+            yield return new WaitForSeconds(2f);
+            Begin("Z3", RunFull(folder, shots, false, "", "Z3"));
+            yield return Wait("Z3", 240f, "phaseE", "blueDone");
+            }
+
+            // Z5: 함정(붕괴·리셋) → 새 배치로 출구까지
+            if (On("Z5")) {
+            yield return new WaitForSeconds(2f);
+            Begin("Z5", "함정 " + RunLate(folder, shots, false, false, true));
+            yield return Wait("Z5 함정", 150f, "trapped");
+            var dm = Object.FindAnyObjectByType<DoorMaze>();
+            float t1 = Time.time;
+            while ((dm.State == null || dm.State.Round < 2) && Time.time - t1 < 30f) yield return null;
+            if (dm.State != null && dm.State.Round >= 2)
+            {
+                yield return new WaitForSeconds(3f);
+                L("Z5 새 배치 " + dm.DebugDescribe());
+                L("Z5 미로 " + RunLate(folder, shots, false, false, false, true, false, true));
+                yield return Wait("Z5 미로", 300f, "z5done", "blueZ5done");
+            }
+            else { result.Add("Z5 리셋 안 됨"); L("Z5 리셋 안 됨 " + dm.DebugDescribe()); }
+            }
+
+            // Z6: 입구에서 차례로 건너기 (레드 먼저)
+            if (On("Z6")) {
+            Tp("red", -1.5f, 7.8f, 248f); Tp("blue", 1.5f, 7.8f, 248f);
+            yield return new WaitForSeconds(3f);
+            Begin("Z6", "");
+            DuoPlaytest.Run("red", "z6cross; mark redZ6");
+            DuoPlaytest.Run("blue", "waitfor partnerLog redZ6; z6cross; mark blueZ6");
+            yield return Wait("Z6", 300f, "redZ6", "blueZ6");
+            }
+
+            // Z7: 오르기 → 아래로 돌아가 블루 엎드림·레드 서 있기 24초 → 다시 오르기
+            if (On("Z7")) {
+            Tp("red", -1f, 10.8f, 296f); Tp("blue", 1f, 10.8f, 296f);
+            yield return new WaitForSeconds(3f);
+            Begin("Z7", "");
+            DuoPlaytest.Run("red", "z7climb; mark redZ7; waitfor partnerLog blueZ7; tp -1.5 9.3 296; wait 1.5; grounded; goto -1.5 318 0.6; mark z7xr; waitfor partnerLog z7xb; log 서있기시작; wait 24; log 서있기끝; " + (shots ? "shot Z7_extra; " : "") + "z7climb; mark redZ7x");
+            DuoPlaytest.Run("blue", "z7climb; mark blueZ7; waitfor partnerLog redZ7; tp 1.5 9.3 296; wait 1.5; grounded; goto 1.5 318 0.6; prone on; mark z7xb; waitfor partnerLog z7xr; log 엎드림시작; wait 24; prone off; log 엎드림끝; z7climb; mark blueZ7x");
+            yield return Wait("Z7", 420f, "redZ7x", "blueZ7x");
+            }
+
+            // Z8: 원형 홀 → 둘 다 도착 → CLEAR
+            // Z7L: 같은 줄 시험 — 블루가 가운데 줄에서 엎드리고 레드가 그 뒤(아래)에 서서 45초.
+            // 물건이 블루를 넘어가는지(방장 넘김 판정)와, 레드가 맞을 때 상대 색 물건이 잠깐 보이는지([Vis])를 한 번에 본다
+            if (On("Z7L")) {
+            Tp("red", -1f, 10.8f, 296f); Tp("blue", 1f, 10.8f, 296f);
+            yield return new WaitForSeconds(3f);
+            Begin("Z7L", "같은 줄 시험");
+            DuoPlaytest.Run("red", "goto 0 311 0.4; mark laneR; waitfor partnerLog laneB; log 줄시험시작; wait 45; log 줄시험끝; mark laneDoneR");
+            DuoPlaytest.Run("blue", "goto 0 318 0.4; prone on; mark laneB; waitfor partnerLog laneR; log 줄엎드림시작; wait 45; prone off; log 줄엎드림끝; mark laneDoneB");
+            yield return Wait("Z7L", 120f, "laneDoneR", "laneDoneB");
+            }
+
+            if (On("Z8")) {
+            Tp("red", -1f, 22.8f, 371f); Tp("blue", 1f, 22.8f, 371f);
+            yield return new WaitForSeconds(3f);
+            Begin("Z8", "");
+            DuoPlaytest.Run("red", "goto -2 381 0.6; wait 5; " + (shots ? "look 0 386 10; shot Z8_clear; " : "") + "mark phaseZ8");
+            DuoPlaytest.Run("blue", "goto 2 381 0.6; wait 5; mark blueZ8");
+            yield return Wait("Z8", 90f, "phaseZ8", "blueZ8");
+            }
+
+            L("끝 — " + string.Join(" | ", result) + " / " + duo.Summary());
+        }
+
+        public static string RunFull(string folder, bool shots = true, bool fromZ2 = false, string suffix = "", string part = "all")
+        {
+            DuoPlaytest.ShotFolder = folder;
+            if (DuoPlaytest.Instance == null)
+            {
+                var r = DuoPlaytest.Begin(false, null);
+                if (r != "OK") return r;
+            }
             var path = GlassPath();
             if (path.Count == 0) return "Z1 경로 없음";
             string S(string s) => shots ? s : "";
@@ -48,26 +256,233 @@ namespace VaroGO.Client
             for (int i = 0; i < path.Count; i++) { sb.Append(string.Format(Ci, "goto {0:F1} {1:F1} 0.5; ", path[i].x, path[i].y)); if (i == 2) sb.Append("SHOT"); }
             sb.Append(string.Format(Ci, "goto {0:F1} 46.5 0.6", path[path.Count - 1].x));
             string glass = sb.ToString(), sx = path[0].x.ToString("F1", Ci);
-            string z1Red = $"goto {sx} 21 0.4; look {sx} 40 20; " + glass.Replace("SHOT", S("shot Z1_bridge; ")) + "; goto -4 47.5 0.6; mark redCrossed; ";
-            string z1Blue = $"waitfor partnerLog redCrossed; goto {sx} 21 0.4; " + glass.Replace("SHOT", "") + "; goto 2 47 0.6; mark blueCrossed; ";
+            // 관측대(x 0~1, z 17.5) 앞을 지나지 않게: 시작 칸이 가운데 근처면 관측대 왼쪽(x -2.6)으로 돌아 다리 앞까지
+            string Approach(float x) => Mathf.Abs(x) < 2.5f
+                ? "goto -2.6 16 0.5; goto -2.6 21 0.4; "
+                : string.Format(Ci, "goto {0:F1} 16 0.5; goto {0:F1} 21 0.4; ", x);
+            string z1Red = Approach(path[0].x) + $"look {sx} 40 20; " + glass.Replace("SHOT", S("shot Z1_bridge; ")) + "; goto -4 47.5 0.6; mark redCrossed; ";
+            string z1Blue = "waitfor partnerLog redCrossed; " + Approach(path[0].x) + glass.Replace("SHOT", "") + "; goto 2 47 0.6; mark blueCrossed; ";
 
-            DuoPlaytest.Run("blue", "wait 0.5; goto 1.6 8 0.4; waitfor partnerLog redAtConsole; goto 1.0 16.4 0.35; mark blueConsole; waitfor partnerLog topReq; e; wait 2.5; mark topOn; waitfor partnerLog topShot; wait 0.5; e; wait 2; mark topOff; " + z1Blue +
-                "goto 1 50.5 0.5; goto 1 55 0.5; goto 1 61 0.6; goto 14 63 0.4; waitfor partnerLog redOnR0; goto 14 65.3 0.3; waitfor platLow Neutral_Entry_Lift 2.25; goto 14 68 0.5; waitfor y 6.2; jumpto 12.4 70.4 0.5; mark blueWS1; " +
-                "waitfor partnerLog redWS1; waitfor plat B2_Horizontal 12 73 0.8; jumpto 12 73 0.6; waitfor plat B2_Horizontal 3 73 0.5; jumpto 2.1 75.4 0.5; mark blueWS2; waitfor partnerLog redWS2; jumpto 6 78 0.8; jumpto 9.3 80.4 0.5; mark blueWS3; " +
+            // 경로는 Z0~Z1 § Z2~Z3 두 부분. fromZ2면 Z2 입구로 옮겨 뒤쪽만 보낸다. 앞에 @clear(예전 명령 버림) + 표시 꼬리
+            // part: all(전부) | Z01(Z0~Z1만) | Z2(Z2 입구로 옮겨 Z2만) | Z3(Z3 입구로 옮겨 Z3만) — 구역별 온라인 시험 (2026-12-03)
+            void Send2(string who, string full)
+            {
+                int k = full.IndexOf('§'), k2 = full.IndexOf('¤');
+                string z01 = full.Substring(0, k), z2 = full.Substring(k + 1, k2 - k - 1), z3 = full.Substring(k2 + 1);
+                string head = "@clear; marksuffix " + suffix + "; ";
+                bool red = who == "red";
+                if (part == "Z01") DuoPlaytest.Run(who, head + z01 + (red ? "mark redZ1done" : "mark blueZ1done"));
+                else if (part == "Z2" || (part == "all" && fromZ2)) DuoPlaytest.Run(who, head + (red ? "tp -1 3 61" : "tp 1 3 61") + "; wait 1.5; grounded; " + z2 + (part == "Z2" ? "" : z3));
+                else if (part == "Z3") DuoPlaytest.Run(who, head + (red ? "tp -6 12 98" : "tp 6 12 98") + "; wait 1.5; grounded; " + z3);
+                else DuoPlaytest.Run(who, head + z01 + z2 + z3);
+            }
+            Send2("blue", "wait 0.5; goto 1.6 8 0.4; waitfor partnerLog redAtConsole; goto 1.0 16.4 0.35; mark blueConsole; waitfor partnerLog topReq; e; wait 2.5; mark topOn; waitfor partnerLog topShot; wait 0.5; e; wait 2; mark topOff; " + z1Blue +
+                "goto 1 50.5 0.5; goto 1 55 0.5; §goto 1 61 0.6; goto 14 63 0.4; waitfor partnerLog redOnR0; goto 14 65.3 0.3; waitfor platLow Neutral_Entry_Lift 2.25; goto 14 68 0.5; waitfor y 6.25; jumpto 12.4 70.4 0.5; mark blueWS1; " +
+                "waitfor partnerLog redWS1; waitfor plat B2_Horizontal 12 73 0.8; jumpto 12 73 0.6; waitfor plat B2_Horizontal 3 73 0.5; jumpto 2.1 75.4 0.5; mark blueWS2; waitfor partnerLog redWS2; jumpto 6 78 0.8; jumpto 9.3 80.4 0.5; goto 9.0 79.6 0.3; mark blueWS3; " +
                 "waitfor partnerLog redWS3; waitfor platLow B4_Vertical 7.1; jumpto 10 83 0.6; waitfor y 10.8; jumpto 13.4 85.4 0.5; mark blueWS4; waitfor partnerLog redWS4; waitfor plat B5_Horizontal 12 88 0.8; jumpto 12 88 0.6; waitfor plat B5_Horizontal 3 88 0.5; jumpto 2.1 90.4 0.5; mark blueWS5; " +
-                "waitfor partnerLog redWS5; jumpto 6 93 0.8; mark blueB6; goto 6 98 0.6; mark blueDeck; waitfor partnerLog phaseD; goto -20 99.5 0.6; goto -36 99 0.4; goto -54.2 84.5 0.4; goto -54.2 85.6 0.25; face -54.2 90; mark blueAt2; waitfor partnerLog redAt2; e; wait 0.3; run 0 1 9; e; goto -52 97 0.5; waitfor partnerLog redReady; " +
+                "waitfor partnerLog redWS5; jumpto 6 93 0.8; mark blueB6; goto 6 98 0.6; mark blueDeck; waitfor partnerLog phaseD; ¤goto -20 99.5 0.6; goto -36 99 0.4; goto -54.2 84.5 0.4; goto -54.2 85.6 0.25; face -54.2 90; mark blueAt2; waitfor partnerLog redAt2; e; wait 0.3; run 0 1 9; e; goto -52 97 0.5; waitfor partnerLog redReady; " +
                 "goto -55.3 96.6 0.3; jumpto -55.3 99.3 0.5; jumpto -55.2 102 0.5; jumpto -55 104.6 0.5; jumpto -55 107.5 0.5; wait 0.3; jumpto -55 109 0.45; wait 0.8; prone on; wait 0.5; goto -55 112.8 0.3; prone off; jump; wait 1; mark blueUp; " +
                 "goto -64 126.5 0.8; goto -76 126.5 1.2; e; goto -64 126.5 0.8; goto -59 126.5 0.8; goto -40 114 1; goto -36 114.2 0.8; e; waitfor partnerLog redWaiting; e; waitfor rope 3; goto -30 119.5 0.6; mark blueDone");
-            DuoPlaytest.Run("red", "wait 1; cam red; look 0 14; " + S("shot Z0_start; perf Z0_hall 4; ") + "goto -0.6 8 0.4; goto -1.2 16.2 0.35; mark redAtConsole; waitfor partnerLog blueConsole; look 0 30; " + S("shot Z1_console; ") + "cam blue; mark topReq; waitfor partnerLog topOn; " + S("shot Z1_topview; ") + "mark topShot; waitfor partnerLog topOff; cam red; " + z1Red +
-                "waitfor partnerLog blueCrossed; " + S("look 0 30 15; perf Z1_arrival 4; ") + "goto -1 50.5 0.5; goto -1 55 0.5; goto -1 61 0.6; goto -8 63 0.4; look -8 82 15; " + S("shot Z2_entry; ") + "goto -8 65.3 0.3; waitfor platLow R1_Vertical 2.35; goto -8 68 0.5; mark redOnR0; waitfor y 6.1; jumpto -12.4 70.4 0.5; mark redWS1; " +
-                "waitfor partnerLog blueWS2; waitfor plat R2_Horizontal -12 73 0.8; jumpto -12 73 0.6; waitfor plat R2_Horizontal -3 73 0.5; jumpto -2.1 75.4 0.5; mark redWS2; waitfor partnerLog blueWS3; jumpto -6 78 0.8; jumpto -9.3 80.4 0.5; mark redWS3; " +
+            Send2("red", "wait 1; cam red; look 0 14; " + S("shot Z0_start; perf Z0_hall 4; ") + "goto -0.6 8 0.4; goto -1.2 16.2 0.35; mark redAtConsole; waitfor partnerLog blueConsole; look 0 30; " + S("shot Z1_console; ") + "cam blue; mark topReq; waitfor partnerLog topOn; " + S("shot Z1_topview; ") + "mark topShot; waitfor partnerLog topOff; cam red; " + z1Red +
+                "waitfor partnerLog blueCrossed; " + S("look 0 30 15; perf Z1_arrival 4; ") + "goto -1 50.5 0.5; goto -1 55 0.5; §goto -1 61 0.6; goto -8 63 0.4; look -8 82 15; " + S("shot Z2_entry; ") + "goto -8 65.3 0.3; waitfor platLow R1_Vertical 2.35; goto -8 68 0.5; mark redOnR0; waitfor y 6.25; jumpto -12.4 70.4 0.5; mark redWS1; " +
+                "waitfor partnerLog blueWS2; waitfor plat R2_Horizontal -12 73 0.8; jumpto -12 73 0.6; waitfor plat R2_Horizontal -3 73 0.5; jumpto -2.1 75.4 0.5; mark redWS2; waitfor partnerLog blueWS3; jumpto -6 78 0.8; jumpto -9.3 80.4 0.5; goto -9.0 79.6 0.3; mark redWS3; " +
                 "waitfor partnerLog blueWS4; waitfor platLow R4_Vertical 7.1; jumpto -10 83 0.6; waitfor y 10.8; jumpto -13.4 85.4 0.5; mark redWS4; waitfor partnerLog blueWS5; waitfor plat R5_Horizontal -12 88 0.8; jumpto -12 88 0.6; waitfor plat R5_Horizontal -3 88 0.5; jumpto -2.1 90.4 0.5; mark redWS5; " +
-                "waitfor partnerLog blueB6; jumpto -6 93 0.8; goto -6 98 0.6; mark redDeck; waitfor partnerLog blueDeck; look 0 75 25; " + S("shot Z2_deck; perf Z2_deck 4; ") + "mark phaseD; " +
+                "waitfor partnerLog blueB6; jumpto -6 93 0.8; goto -6 98 0.6; mark redDeck; waitfor partnerLog blueDeck; look 0 75 25; " + S("shot Z2_deck; perf Z2_deck 4; ") + "mark phaseD; ¤" +
                 "goto -20 98.5 0.6; goto -36 97 0.4; look -58 96 12; " + S("shot Z3_entry; perf Z3_lower 4; ") + "goto -55.8 84.5 0.4; goto -55.8 85.6 0.25; face -55.8 90; mark redAt2; waitfor partnerLog blueAt2; e; wait 0.3; run 0 1 9; e; " +
                 "goto -50 84 0.5; goto -41 84 0.5; goto -41 86 0.3; goto -41.9 86 0.2; face -50 86; e; wait 0.3; run -1 0 6.9; e; goto -52 83.4 0.4; goto -55 83.4 0.3; goto -55 84.2 0.2; face -55 90; e; wait 0.3; run 0 1 9.5; e; look -55 104 25; " + S("shot Z3_stairs; ") +
                 "goto -55.3 96.6 0.3; jumpto -55.3 99.3 0.5; jumpto -55.2 102 0.5; jumpto -55 105 0.5; goto -55 107.5 0.3; face -55 112; mark redReady; waitfor partnerLog blueUp; goto -55 104.5 0.4; goto -49 104.5 0.5; goto -40 105 0.5; goto -36 107.6 0.4; mark redWaiting; waitfor rope 3; " +
                 "look -20 118 15; " + S("shot Z3_rescued; ") + "goto -33 118.8 0.8; goto -12 118 0.5; look 0 118 30; " + S("shot Z3_bridge; perf Z3_upper 4; ") + "goto -8 118 0.4; jumpto -4 118 0.8; wait 1.5; grounded; look -5 112 35; " + S("shot Z3_landing; ") + "mark phaseE");
             return "OK Z1경로=" + glass.Replace("SHOT", "");
+        }
+
+        // ================= Z5~Z8 (2026-12-02) =================
+        // Z3 착지 발판(phaseE 뒤)에서 이어서 Z8 CLEAR까지. waitPhaseE면 Z0~Z3 경로가 끝나길 기다린다.
+        // 끝나면 로그에 "표시 phaseZ8". Z6·Z7은 봇 복합 명령(z6cross·z7climb)이 실패해도 다시 시도한다.
+        // 온라인 시험용 선택 (2026-12-03):
+        //  trapFirst  — 둘 다 시작 방에 들어간 뒤 레드가 열린 길로 가장 가까운 함정방에 들어간다(붕괴·리셋). "표시 trapped"에서 끝.
+        //  fromRooms  — 둘이 이미 각자 시작 방에 있을 때(함정 리셋 직후) 지금 배치로 미로부터 푼다.
+        //  z7Extra    — 둘 다 Z7 꼭대기에 오른 뒤 아래로 돌아가 블루 엎드림·레드 서 있기 24초 → 다시 올라 Z8.
+        public static string RunLate(string folder, bool shots = true, bool waitPhaseE = false, bool eval = false, bool trapFirst = false, bool fromRooms = false, bool z7Extra = false, bool stopAfterZ5 = false)
+        {
+            DuoPlaytest.ShotFolder = folder;
+            string E(string s) => eval ? s : ""; // 5단계 평가용 추가 측정 지점
+            if (DuoPlaytest.Instance == null)
+            {
+                var r = DuoPlaytest.Begin(false, null);
+                if (r != "OK") return r;
+            }
+            var dm = Object.FindAnyObjectByType<DoorMaze>();
+            if (dm == null || dm.State == null || !dm.State.Ready) return "Z5 미로 준비 안 됨";
+            string S(string s) => shots ? s : "";
+            string F2(float v) => v.ToString("F1", Ci);
+            string G(Vector3 v, string tol) => $"goto {F2(v.x)} {F2(v.z)} {tol}; ";
+
+            // 앞에 @clear(예전 명령 버림)와 표시 꼬리 초기화 (Z2 재시도에서 꼬리가 붙었을 수 있음)
+            var red = new StringBuilder("@clear; marksuffix ; " + (fromRooms ? "wait 1; " : waitPhaseE ? "waitfor partnerLog phaseE; " : "tp -2 6.3 118; wait 0.4; grounded; "));
+            // waitPhaseE: Z0~Z3 경로 끝에 블루는 Z3 위층(-30,119.5)에 남는다 → 레드처럼 다리를 건너 착지 발판으로 내려온다
+            var blue = new StringBuilder("@clear; marksuffix ; " + (fromRooms ? "wait 1; " : waitPhaseE ? "waitfor partnerLog phaseE; goto -12 118.4 0.5; goto -8 118.4 0.4; jumpto -4 118.4 0.8; wait 1.5; grounded; " : "tp 2 6.3 118; wait 0.4; grounded; "));
+            if (!fromRooms)
+            {
+                // Z3 착지 → 앞마당 → 각자 시작 방
+                red.Append("goto -9 127 0.6; goto -9 134 0.6; " + S("look 20 134 15; shot Z5_forecourt; ") + "goto -18 134 0.6; goto -18 145 0.8; mark redIn5; waitfor partnerLog blueIn5; " + S("look -18 157 10; shot Z5_startroom; perf Z5_room 4; "));
+                blue.Append("goto 9 127 0.6; goto 9 134 0.6; goto 54 134 0.6; goto 54 145 0.8; mark blueIn5; ");
+            }
+            if (trapFirst)
+            {
+                // 레드: 방 0에서 열린 문으로 함정방 옆방까지 → 함정방으로
+                var tm = new DoorMazeModel(dm.State.Seed);
+                tm.Restore(dm.State.OpenMask, dm.State.Credit, dm.State.MovedMask, 0, 3);
+                int[] best = null; int trapRoom = -1;
+                for (int t = 0; t < DoorMazeModel.Rooms && best == null; t++)
+                {
+                    if (!tm.Trap[t]) continue;
+                    for (int e = 0; e < DoorMazeModel.Edges && best == null; e++)
+                    {
+                        if (!tm.Open[e]) continue;
+                        int a = tm.From[e] == t ? tm.To[e] : tm.To[e] == t ? tm.From[e] : -1;
+                        if (a < 0 || tm.Trap[a]) continue;
+                        var pth = a == 0 ? new[] { 0 } : tm.Path(0, a, true);
+                        if (pth != null) { best = pth; trapRoom = t; }
+                    }
+                }
+                if (best == null) return "Z5 함정 경로 없음 (열린 문으로 닿는 함정방 없음)";
+                var full = new List<int>(best) { trapRoom };
+                int c = 0;
+                for (int i = 1; i < full.Count; i++)
+                {
+                    int nx = full[i], e = tm.Edge(c, nx); var d = dm.DebugDoorPosition(e);
+                    var dir = (dm.Center(nx) - dm.Center(c)).normalized;
+                    red.Append(G(d - dir * 3f, "0.7") + G(d + dir * 4f, "0.7"));
+                    c = nx;
+                }
+                red.Append("wait 7; mark trapped");
+                blue.Append("waitfor partnerLog trapped");
+                DuoPlaytest.Run("red", red.ToString());
+                DuoPlaytest.Run("blue", blue.ToString());
+                return $"OK 함정 경로={string.Join(",", full)} 시드={dm.State.Seed}";
+            }
+
+            // 미로: 블루가 열린 빨강 문으로 레드에게 합류 → 둘이 출구까지 (닫힌 문은 그 색 담당이 연다)
+            if (fromRooms)
+            {
+                // 리셋 직후엔 방 구석·소품 옆일 수 있다 → 각자 방 가운데부터
+                var r0 = dm.Center(0); var r3 = dm.Center(3);
+                red.Append(G(r0, "1.0")); blue.Append(G(r3, "1.0"));
+            }
+            var v = new DoorMazeModel(dm.State.Seed);
+            v.Restore(dm.State.OpenMask, dm.State.Credit, dm.State.MovedMask, 0, 3);
+            var meet = v.Path(3, 0, true);
+            int cur = 3;
+            for (int i = 1; i < meet.Length; i++)
+            {
+                int nx = meet[i], e = v.Edge(cur, nx); var d = dm.DebugDoorPosition(e);
+                var dir = (dm.Center(nx) - dm.Center(cur)).normalized;
+                blue.Append(G(d - dir * 3f, "0.7") + G(d + dir * 4f, "0.7"));
+                v.TryMove(1, nx); cur = nx;
+            }
+            var c0 = dm.Center(0);
+            blue.Append($"goto {F2(c0.x + 3f)} {F2(c0.z)} 1.0; mark met5; ");
+            red.Append("waitfor partnerLog met5; " + E($"look {F2(c0.x)} {F2(c0.z + 12f)} 10; shot Z5_meetroom; perf Z5_meetroom 4; "));
+            bool centralDone = false;
+            var path = v.Path(0, v.Exit, false);
+            cur = 0;
+            for (int i = 1; i < path.Length; i++)
+            {
+                int nx = path[i], e = v.Edge(cur, nx); var d = dm.DebugDoorPosition(e);
+                var dir = (dm.Center(nx) - dm.Center(cur)).normalized; var lat = new Vector3(-dir.z, 0f, dir.x);
+                if (!v.Open[e])
+                {
+                    int opener = v.Color[e];
+                    var o = opener == 0 ? red : blue; var w = opener == 0 ? blue : red;
+                    o.Append(G(d - dir * 1.6f, "0.4") + (i == 1 ? S("look " + F2(d.x) + " " + F2(d.z) + " 10; shot Z5_door; ") : "") + $"e; wait 1.0; mark z5open{i}; ");
+                    w.Append($"waitfor partnerLog z5open{i}; ");
+                    if (!v.TryOpen(opener, e)) return "Z5 경로 계산 실패 (문 " + e + ")";
+                }
+                // 문 폭 2m: 차례로 지나가므로 옆 간격은 작게 (0.8~1.2m면 문틀에 걸림 — 2026-12-03 동쪽 줄 문)
+                red.Append(G(d - dir * 3f + lat * 0.3f, "0.7") + G(d + dir * 5f + lat * 0.6f, "0.8") + $"mark z5r{i}; waitfor partnerLog z5b{i}; ");
+                blue.Append($"waitfor partnerLog z5r{i}; " + G(d - dir * 3f - lat * 0.3f, "0.7") + G(d + dir * 5f - lat * 0.6f, "0.8") + $"mark z5b{i}; ");
+                if (eval && !centralDone && (nx == 5 || nx == 6 || nx == 9 || nx == 10) && nx != v.Exit)
+                {
+                    var cn = dm.Center(nx); centralDone = true;
+                    red.Append($"look {F2(cn.x + dir.x * 8f)} {F2(cn.z + dir.z * 8f)} 10; shot Z5_central; perf Z5_central 4; ");
+                }
+                v.TryMove(0, nx); v.TryMove(1, nx); cur = nx;
+            }
+            if (stopAfterZ5)
+            {
+                red.Append("waitfor maze cleared; waitfor cp 5; mark z5done");
+                blue.Append("waitfor maze cleared; waitfor cp 5; mark blueZ5done");
+                DuoPlaytest.Run("red", red.ToString());
+                DuoPlaytest.Run("blue", blue.ToString());
+                return $"OK Z5 합류={string.Join(",", meet)} 경로={string.Join(",", path)} 출구={v.Exit}";
+            }
+            // 통과 → 화면 암전 후 Z6 입구로 옮겨짐
+            red.Append("waitfor maze cleared; waitfor cp 5; wait 1; " + S("look 0 270 10; shot Z6_entry; perf Z6_entry 4; ") + "z6cross; " + E("look 0 255 10; shot Z6_back; perf Z6_back 4; ") + "mark redZ6; ");
+            blue.Append("waitfor maze cleared; waitfor cp 5; waitfor partnerLog redZ6; z6cross; mark blueZ6; ");
+            // Z7: 레드 왼쪽, 블루 오른쪽 대피 홈을 따라
+            red.Append("waitfor partnerLog blueZ6; goto -1 296 0.6; " + S("look 0 340 15; shot Z7_bottom; perf Z7_bottom 4; ") + "z7climb; " + E("look 0 320 20; shot Z7_top; perf Z7_top 4; ") + "mark redZ7; ");
+            blue.Append("goto 1 296 0.6; z7climb; mark blueZ7; ");
+            if (z7Extra)
+            {
+                // 아래로 돌아가 블루는 통로에서 엎드려(방장 PC 넘김 판정), 레드는 서서(상대 색 물건 맞기·잠깐 보이기) 24초 → 다시 오르기
+                red.Append("waitfor partnerLog blueZ7; tp -1.5 9.3 296; wait 1.5; grounded; goto -1.5 318 0.6; mark z7xr; waitfor partnerLog z7xb; log 서있기시작; wait 24; log 서있기끝; " + S("shot Z7_extra; ") + "z7climb; mark redZ7x; ");
+                blue.Append("waitfor partnerLog redZ7; tp 1.5 9.3 296; wait 1.5; grounded; goto 1.5 318 0.6; prone on; mark z7xb; waitfor partnerLog z7xr; log 엎드림시작; wait 24; prone off; log 엎드림끝; z7climb; mark blueZ7x; ");
+            }
+            // Z8: 원형 홀 → 둘 다 도착 → 마법의 돌 → CLEAR
+            red.Append((z7Extra ? "waitfor partnerLog blueZ7x; " : "waitfor partnerLog blueZ7; ") + "goto -1 370 0.6; " + S("look 0 386 10; shot Z8_hall; perf Z8_hall 4; ") + "goto -2 381 0.6; wait 5; " + S("shot Z8_clear; ") + "mark phaseZ8");
+            blue.Append((z7Extra ? "waitfor partnerLog redZ7x; " : "waitfor partnerLog redZ7; ") + "goto 1 370 0.6; goto 2 381 0.6; wait 5; mark blueZ8");
+            DuoPlaytest.Run("red", red.ToString());
+            DuoPlaytest.Run("blue", blue.ToString());
+            return $"OK Z5 합류={string.Join(",", meet)} 경로={string.Join(",", path)} 출구={v.Exit}";
+        }
+
+        // 5단계 평가 정지 캡처 (Z5~Z8). 지점마다 레드·블루 시점(역할별 마법 오브젝트 보임 포함) + 레드 4방향.
+        // 파일: <이름>_red.png, <이름>_blue.png(블루 시점), <이름>_N/E/S/W_red.png. 끝나면 "표시 viewsDone"
+        public static string RunViews(string folder)
+        {
+            DuoPlaytest.ShotFolder = folder;
+            if (DuoPlaytest.Instance == null)
+            {
+                var r = DuoPlaytest.Begin(false, null);
+                if (r != "OK") return r;
+            }
+            // 이름, 서 있을 곳(x,y,z), 바라볼 곳(x,z), 세로각
+            var pts = new (string n, Vector3 p, Vector2 look, float pitch)[]
+            {
+                ("V_Z3Z5_link", new Vector3(0f, 6.3f, 120f), new Vector2(0f, 140f), 12f),
+                ("V_Z5_forecourt", new Vector3(-9f, 6.3f, 131f), new Vector2(-18f, 150f), 10f),
+                ("V_Z5_room0", new Vector3(-18f, 6.3f, 141f), new Vector2(-18f, 158f), 10f),
+                ("V_Z5_room5", new Vector3(6f, 6.3f, 165f), new Vector2(6f, 180f), 10f),
+                ("V_Z6_entry", new Vector3(0f, 9.3f, 244f), new Vector2(0f, 270f), 10f),
+                ("V_Z6_exit", new Vector3(0f, 9.3f, 284f), new Vector2(0f, 300f), 12f),
+                ("V_Z7_bottom", new Vector3(0f, 9.3f, 297f), new Vector2(0f, 340f), 15f),
+                ("V_Z7_top", new Vector3(0f, 21.3f, 362f), new Vector2(0f, 386f), 10f),
+                ("V_Z8_hall", new Vector3(0f, 21.3f, 372f), new Vector2(0f, 386f), 10f),
+            };
+            string F1(float v) => v.ToString("F1", Ci);
+            var red = new StringBuilder("wait 1; ");
+            var blue = new StringBuilder("wait 1; ");
+            for (int i = 0; i < pts.Length; i++)
+            {
+                var (n, p, look, pitch) = pts[i];
+                string lk = $"look {F1(look.x)} {F1(look.y)} {F1(pitch)}; ";
+                red.Append($"tp {F1(p.x - 0.8f)} {F1(p.y)} {F1(p.z)}; wait 1; grounded; cam red; role red; {lk}shot {n}; mark v{i}r; waitfor partnerLog v{i}b; cam red; role red; ");
+                foreach (var (d, dx, dz) in new[] { ("N", 0f, 20f), ("E", 20f, 0f), ("S", 0f, -20f), ("W", -20f, 0f) })
+                    red.Append($"look {F1(p.x + dx)} {F1(p.z + dz)} 8; shot {n}_{d}; ");
+                blue.Append($"waitfor partnerLog v{i}r; tp {F1(p.x + 0.8f)} {F1(p.y)} {F1(p.z)}; wait 1; grounded; cam blue; role blue; {lk}shot {n}; mark v{i}b; ");
+            }
+            red.Append("role red; mark viewsDone");
+            DuoPlaytest.Run("red", red.ToString());
+            DuoPlaytest.Run("blue", blue.ToString());
+            return "OK 지점 " + pts.Length;
+        }
+
+        // Z0 → Z8 한 번에
+        public static string RunAll(string folder, bool shots = true)
+        {
+            var r = RunFull(folder, shots);
+            if (!r.StartsWith("OK")) return r;
+            return r + " / " + RunLate(folder, shots, true);
         }
     }
 }

@@ -85,9 +85,27 @@ namespace VaroGO.Client
 
         void OnRoleChanged(PlayerRole role) => Refresh();
 
+        // 안 보이는 물체에 맞았을 때 맞은 사람에게 잠깐 보여 준다 (Stage2 평가 2회차: 맞은 원인이 화면에 보이게)
+        float flashUntil;
+        public void Flash(float seconds)
+        {
+            if (IsVisibleToLocal) return;
+            flashUntil = Mathf.Max(flashUntil, Time.time + seconds);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Debug.Log($"[Vis] {(transform.parent ? transform.parent.name : name)} 잠깐 보임 {seconds:F1}s (내 역할 {SwitchStates.LocalRole})");
+#endif
+            Refresh();
+        }
+
+        void Update()
+        {
+            if (flashUntil > 0f && Time.time >= flashUntil) { flashUntil = 0f; Refresh(); }
+        }
+
         void Refresh()
         {
-            bool visible = debugShowAll || IsVisibleToLocal;
+            if (renderers == null) return;
+            bool visible = debugShowAll || IsVisibleToLocal || Time.time < flashUntil;
             foreach (var r in renderers) r.enabled = visible;
             foreach (var l in lights) l.enabled = visible;
         }

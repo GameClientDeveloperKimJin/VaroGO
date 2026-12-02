@@ -40,7 +40,13 @@ VaroGO.Client.DuoPlaytest.Run("blue", "명령; 명령; ...");
 | `look x z [세로각]` | 지금 켜진 카메라가 그 지점을 바라보게 돌리기 (봇은 카메라를 안 돌림) |
 | `shot 이름` | 게임 카메라 화면 저장 → 프로젝트 루트 `Logs/DuoPlaytest/<ShotFolder>/이름_red|blue.png` |
 | `perf 이름 초` | 그동안 FPS·배치·삼각형·SetPass 평균을 `[Duo] PERF`로 기록 |
+| `waitfor maze round n` / `maze room red\|blue n` / `maze credit` / `maze cleared` / `maze entered 비트` | Z5 미로 라운드 / 그 역할의 방 / 문 열기 기회 남음 / 통과 / 입장(1 = 레드, 2 = 블루, 3 = 둘 다) |
+| `waitfor debrisClear` | Z7: 내 위쪽 20m 안에 굴러오는 물건이 없을 때 |
+| `z6cross` | Z6 그네 6개를 건너 출구 발판까지. 다음 그네가 다가오면 뛰고, 죽으면 입구부터 다시 (제한 240초) |
+| `z7climb` | Z7 오르막을 대피 홈을 따라 꼭대기까지 (레드 왼쪽·블루 오른쪽). 홈에서는 위쪽이 비면 나선다. 밀리면 가까운 홈부터 다시 (제한 240초) |
 
+- Z5~Z8 이어서: `DuoPlaytestStage2Route.RunLate("Stage2_Z5Z8/r1", shots, waitPhaseE)`. Z5 경로는 지금 미로 배치로 자동 계산한다(블루가 열린 빨강 문으로 레드에게 합류 → 둘이 출구까지, 닫힌 문은 그 색 담당이 연다). 끝나는 신호는 `표시 phaseZ8`.
+- Z0~Z8 한 번에: `DuoPlaytestStage2Route.RunAll("Stage2_eval/z0z8_r1")`.
 - 한 번에 끝까지: `DuoPlaytestStage2Route.RunFull("Stage2_eval/r4")`. Z1 경로는 이웃한 안전 칸만 따라가도록 자동으로 계산한다. 끝나는 신호는 `표시 phaseE`.
 - `Begin`이 `Application.runInBackground`를 켠다. 끄면 에디터 창이 포커스를 잃었을 때 봇이 거의 멈춘다.
 - 큰 프레임 끊김(0.15초 이상)은 `프레임 끊김 dt=`로 기록된다.
@@ -93,3 +99,12 @@ blue: tp -36 6.2 99; goto -54.2 84.5 0.4; goto -54.2 85.6 0.25; face -54.2 90; m
 - `e`를 연달아 넣지 않는다. 이미 놓은 박스를 다시 잡는다.
 - 밧줄은 미로 안에 있다. `Search_Partition_A`(x -62, z 110~124)는 북쪽 끝으로 돌아간다.
 - 매달린 동료를 구할 때는 도착하고 한 박자 쉰 뒤 `e`를 누른다. 도착한 순간 누르면 실패한 적이 있다.
+
+### Z5 거꾸로 문 미로 (2026-12-02)
+- 문 열기는 문 가운데에서 **1.6m 앞**에 서서 `e`. 3m 이상 떨어지면 범위(3.4m, 가슴 높이 기준) 밖이다.
+- 문을 지날 때는 둘이 같은 문으로 동시에 들지 않게 레드가 먼저, 블루가 `waitfor partnerLog`로 뒤따른다.
+- 배치 확인: `FindAnyObjectByType<DoorMaze>().DebugDescribe()` (라운드·시드·출구·함정·기회·방).
+
+### Z6 철 그네 · Z7 오르막
+- 봇은 사람보다 점프 거리 맞추기가 서툴러 그네 2·3 사이에서 자주 떨어진다 (사람 손맛은 따로 확인).
+- Z7은 가운데 ±3.9m 띠로만 물건이 굴러온다. 아래쪽은 가장자리 난간 옆이 안전하고, 위쪽(좁은 곳)은 대피 홈을 쓴다.

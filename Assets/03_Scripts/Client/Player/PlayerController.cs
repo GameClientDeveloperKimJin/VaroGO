@@ -25,6 +25,8 @@ namespace VaroGO.Client
         CharacterController cc;
         Vector3 horizontalVelocity;
         float verticalVelocity;
+        // 이번 프레임 시작 때 세로 속도 (중력 더하기 전). 이동은 시작·끝 속도의 평균으로 해서 fps와 상관없이 점프 높이가 같게 (2026-12-03: 28fps에서 0.16m 낮아지던 문제)
+        float verticalStartVelocity;
         float simTime;
         float lastGroundedTime = float.NegativeInfinity;
         float lastJumpPressedTime = float.NegativeInfinity;
@@ -234,7 +236,7 @@ namespace VaroGO.Client
             UpdateHorizontal(deltaTime);
             UpdateVertical(deltaTime);
 
-            Vector3 motion = (horizontalVelocity + pushVelocity + Vector3.up * verticalVelocity) * deltaTime;
+            Vector3 motion = (horizontalVelocity + pushVelocity + Vector3.up * (0.5f * (verticalStartVelocity + verticalVelocity))) * deltaTime;
             ClockDrivenObstacle riding = grounded ? groundObstacle : null;
             if (riding != null) motion += riding.GetVelocityAt(transform.position) * deltaTime;
             groundObstacle = null; // cc.Move 안의 OnControllerColliderHit가 다시 채운다
@@ -299,6 +301,7 @@ namespace VaroGO.Client
             if (DevFlying)
             {
                 verticalVelocity = DevFlyVertical();
+                verticalStartVelocity = verticalVelocity;
                 jumping = false;
                 lastJumpPressedTime = float.NegativeInfinity;
                 return;
@@ -315,6 +318,7 @@ namespace VaroGO.Client
                 Raise(PlayerEvent.Jumped);
                 ArmLedgeAssist(); // P18: 손 표시가 떠 있었으면 그 끝을 붙잡을 대상으로 기억
             }
+            verticalStartVelocity = verticalVelocity;
             verticalVelocity += tuning.gravity * dt;
         }
 

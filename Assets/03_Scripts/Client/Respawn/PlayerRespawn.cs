@@ -88,6 +88,21 @@ namespace VaroGO.Client
             RecordDeathCause();
         }
 
+        // 다음 부활 한 번만 체크포인트 대신 이 위치에서 한다 (예: Stage2 Z5 미로 붕괴 → 각자 자기 시작 방).
+        // 공용 체크포인트 저장은 바꾸지 않는다. 가루 연출·페이드·대기 시간은 일반 사망과 같다
+        bool respawnOverride;
+        Vector3 overridePosition;
+        Quaternion overrideRotation;
+
+        public void KillAndRespawnAt(Vector3 position, Quaternion rotation)
+        {
+            if (!player.IsLocal || player.IsDead) return;
+            respawnOverride = true;
+            overridePosition = position;
+            overrideRotation = rotation;
+            Kill();
+        }
+
         // C2-07: 밀린 PC가 기록한 LastPushedBy/LastPushedAt으로 판정한다 (온라인·오프라인 같음)
         void RecordDeathCause()
         {
@@ -162,6 +177,12 @@ namespace VaroGO.Client
         void RespawnAtCurrent()
         {
             if (deathMessage != null) deathMessageUntil = Time.time + deathMessageDuration;
+            if (respawnOverride)
+            {
+                respawnOverride = false;
+                player.Respawn(overridePosition, overrideRotation);
+                return;
+            }
             var current = Current;
             if (current != null)
             {
