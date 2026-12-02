@@ -42,7 +42,7 @@ namespace VaroGO.Client.EditorTools
         {
             new Zone { name = "Z0", roots = new[] { "Z0_Entrance" }, area = MinMax(new Vector3(-11, -3, -5), new Vector3(11, 12, 14.6f)) },
             new Zone { name = "Z1", roots = new[] { "Z1_GlassMemory_5x6" }, area = MinMax(new Vector3(-14, -10, 14.6f), new Vector3(14, 15, 60)) },
-            new Zone { name = "Z3", roots = new[] { "Z3_Warehouse_Puzzle", "Z3_RequiredRoute", "Z3_Optional_StackAndRescue", "TEMP_Z3_Exit_LandingPad" }, area = MinMax(new Vector3(-86, 0, 70), new Vector3(-30.9f, 30, 135)), extra = new[] { MinMax(new Vector3(-31, 3, 108), new Vector3(10, 25, 127)) } },
+            new Zone { name = "Z3", roots = new[] { "Z3_Warehouse_Puzzle", "Z3_RequiredRoute", "Z3_Optional_StackAndRescue", "Z3_Z5_Link/Rest_Connector" }, area = MinMax(new Vector3(-86, 0, 70), new Vector3(-30.9f, 30, 135)), extra = new[] { MinMax(new Vector3(-31, 3, 108), new Vector3(10, 25, 127)) } },
             new Zone { name = "Z2", roots = new[] { "Z2_PartnerControlledPlatforms", "Z2_CooperativeCrossing/A_Red_Lane", "Z2_CooperativeCrossing/B_Blue_Lane" }, area = MinMax(new Vector3(-32, -10, 60.01f), new Vector3(19, 22, 102.6f)) },
         };
 

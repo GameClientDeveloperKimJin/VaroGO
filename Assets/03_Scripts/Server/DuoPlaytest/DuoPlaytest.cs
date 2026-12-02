@@ -162,7 +162,34 @@ namespace VaroGO.Client
                 int s = RopeStage(rope);
                 if (s != lastRope) { lastRope = s; Log($"Z3 밧줄 단계={s}"); }
             }
+            // Z5~Z8 (2026-12-02)
+            if (maze == null) maze = FindAnyObjectByType<DoorMaze>();
+            var ms = maze != null ? maze.State : null;
+            if (ms != null && ms.Ready)
+            {
+                string key = $"{ms.Round}/{ms.Credit}/{ms.MovedMask}/{ms.RoomRed}/{ms.RoomBlue}/{ms.EnteredMask}/{ms.Cleared}/{ms.OpenMask}";
+                if (key != lastMaze)
+                {
+                    if (lastMazeRound > 0 && ms.Round != lastMazeRound) MazeFails++;
+                    lastMaze = key; lastMazeRound = ms.Round;
+                    Log($"Z5 라운드={ms.Round} 기회={(ms.Credit ? 1 : 0)} 이동={ms.MovedMask} 방=레드{ms.RoomRed}/블루{ms.RoomBlue} 입장={ms.EnteredMask} 열림={ms.OpenMask:X} 통과={ms.Cleared}");
+                }
+            }
+            if (finale == null) finale = FindAnyObjectByType<MagicStoneFinale>();
+            if (finale != null && !z8Cleared)
+            {
+                var goal = SwitchStates.ResolveGoal(finale.GoalObjectForDebug, null, finale);
+                if (goal != null && goal.IsCleared) { z8Cleared = true; Log("Z8 두 사람 도착 → CLEAR"); }
+            }
         }
+
+        DoorMaze maze;
+        MagicStoneFinale finale;
+        string lastMaze;
+        int lastMazeRound;
+        bool z8Cleared;
+        public int MazeFails { get; private set; }
+        public DoorMaze Maze => maze != null ? maze : (maze = FindAnyObjectByType<DoorMaze>());
 
         public static int GlassRound(GlassBridge g) => (int)typeof(GlassBridge).GetField("localRound", Any).GetValue(g);
         public static long GlassLayout(GlassBridge g) => (long)typeof(GlassBridge).GetField("localLayout", Any).GetValue(g);
@@ -172,7 +199,7 @@ namespace VaroGO.Client
         public string Summary()
         {
             var sb = new StringBuilder();
-            sb.Append($"경과={Elapsed:F1}s 체크포인트={lastCp} Z1실패={GlassFails} Z2리셋={Z2Resets} 밧줄={lastRope} ");
+            sb.Append($"경과={Elapsed:F1}s 체크포인트={lastCp} Z1실패={GlassFails} Z2리셋={Z2Resets} 밧줄={lastRope} Z5실패={MazeFails} Z8={(z8Cleared ? "CLEAR" : "-")} ");
             sb.Append($"레드 죽음={Red.Deaths} 블루 죽음={Blue.Deaths} 레드={Fmt(Red.player.transform.position)} 블루={Fmt(Blue.player.transform.position)}");
             return sb.ToString();
         }
@@ -378,10 +405,131 @@ namespace VaroGO.Client
                         owner.PerfEnd(cmd[1]);
                         return true;
                     }
+                    case "z6cross": // Z6 그네 6개를 건너 출구 발판까지 (죽으면 입구부터 다시)
+                        cmdTimeout = 240f;
+                        return Z6Cross();
+                    case "z7climb": // Z7 오르막을 대피 홈을 따라 꼭대기까지 (밀리면 가까운 홈부터 다시)
+                        cmdTimeout = 240f;
+                        return Z7Climb();
                     default:
                         owner.Log($"{name} 모르는 명령 {cmd[0]}");
                         return true;
                 }
+            }
+
+            // ---- Z6 그네 건너기 ----
+            IronSwing[] swings;
+            int z6Next = -1;
+            bool z6Air;
+            float z6AirAt;
+
+            IronSwing[] Swings()
+            {
+                if (swings == null)
+                {
+                    swings = FindObjectsByType<IronSwing>(FindObjectsSortMode.None);
+                    Array.Sort(swings, (a, b) => a.transform.position.z.CompareTo(b.transform.position.z));
+                }
+                return swings;
+            }
+
+            bool OnDeck(IronSwing s)
+            {
+                var p = player.transform.position; var q = s.transform.position;
+                return player.IsGrounded && Mathf.Abs(p.x - q.x) < 1.5f && Mathf.Abs(p.z - q.z) < 1.4f && p.y > q.y;
+            }
+
+            bool Z6Cross()
+            {
+                var p = player.transform.position;
+                var sw = Swings();
+                if (player.IsDead) { z6Next = -1; z6Air = false; Send(Vector2.zero); return false; }
+                // 지금 어디에 있나 → 다음 목표
+                if (z6Next < 0 || (player.IsGrounded && !z6Air))
+                {
+                    int on = -1;
+                    for (int k = 0; k < sw.Length; k++) if (OnDeck(sw[k])) on = k;
+                    if (on >= 0) z6Next = on + 1;
+                    else if (player.IsGrounded && p.z < sw[0].transform.position.z - 2f) z6Next = 0;
+                    else if (player.IsGrounded && p.z > sw[sw.Length - 1].transform.position.z + 3f && p.y > 8.5f) { owner.Log($"{name} ✔ Z6 건넘 {Fmt(p)} {cmdTime:F1}s"); return true; }
+                }
+                if (z6Next < 0) { Send(Vector2.zero); return false; } // 부활 직후 등 아직 어디인지 모름
+                bool last = z6Next >= sw.Length;
+                // 다음 발판의 뒤쪽 절반을 노린다. 마지막은 출구 발판 앞 가장자리 너머 (그네 6 앞 4.5m)
+                Vector3 target = last ? new Vector3(0f, 9f, sw[sw.Length - 1].transform.position.z + 4.5f) : sw[z6Next].transform.position + new Vector3(0f, 0f, -0.5f);
+                if (z6Air)
+                {
+                    Send(InputToward(target - p));
+                    if (player.IsGrounded && cmdTime - z6AirAt > 0.25f) { z6Air = false; owner.Log($"{name} 착지 {Fmt(p)} 목표={(last ? "출구" : "그네" + (z6Next + 1))}"); }
+                    return false;
+                }
+                if (!player.IsGrounded) { Send(Vector2.zero); return false; }
+                // 지금 발판 앞쪽 가장자리로 다가가 기다린다
+                float frontZ = z6Next == 0 ? sw[0].transform.position.z - 3.6f : sw[z6Next - 1].transform.position.z + 0.5f;
+                float standX = z6Next == 0 ? sw[0].transform.position.x : sw[z6Next - 1].transform.position.x;
+                var stand = new Vector3(standX, p.y, frontZ);
+                var flat = new Vector2(target.x - p.x, target.z - p.z);
+                bool reachable = flat.magnitude <= 4.2f && Mathf.Abs(target.x - p.x) < (last ? 3f : 1.2f) && target.y < p.y + 1.2f;
+                if (reachable && (p - stand).sqrMagnitude < 1.5f)
+                {
+                    z6Air = true; z6AirAt = cmdTime;
+                    Send(InputToward(target - p), true);
+                    return false;
+                }
+                Send((new Vector2(stand.x - p.x, stand.z - p.z)).magnitude > 0.25f ? InputToward(stand - p) : Vector2.zero);
+                return false;
+            }
+
+            // ---- Z7 오르막 ----
+            static float TrapHalf(float z) => 12f - (z - 64f - 234f) * (12f - 4.25f) / 60f;
+            int z7Next = -1;
+
+            // 내 앞(위) 가까운 구간에 굴러오는 물건이 없는가 (물건은 계속 나오므로 '전부 없음'은 오지 않는다)
+            bool DebrisClear(float fromZ, float range = 20f)
+            {
+                foreach (var d in FindObjectsByType<RollingDebris>(FindObjectsSortMode.None))
+                    if (d.Active && d.transform.position.z > fromZ && d.transform.position.z < fromZ + range) return false;
+                return true;
+            }
+
+            bool Z7Climb()
+            {
+                var p = player.transform.position;
+                float side = name == "red" ? -1f : 1f;
+                if (player.IsDead) { z7Next = -1; Send(Vector2.zero); return false; }
+                if (p.z > 360f && p.y > 20f && player.IsGrounded) { owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s"); return true; }
+                // 목표: 지금 위치보다 앞의 첫 대피 홈 (k=0..5: z 303..353), 마지막은 꼭대기
+                if (z7Next < 0 || (z7Next < 6 && p.z > 303f + 10f * z7Next + 1.5f) || (z7Next > 0 && p.z < 303f + 10f * (z7Next - 1) - 3f))
+                {
+                    z7Next = 6;
+                    for (int k = 0; k < 6; k++) if (p.z < 303f + 10f * k - 1.5f) { z7Next = k; break; }
+                }
+                Vector3 goal;
+                bool inRefuge = Mathf.Abs(p.x) > TrapHalf(p.z) + 0.2f;
+                // 홈 발판은 서로 떨어져 있다 → 홈에서 나설 때는 먼저 같은 높이의 오르막 가장자리로 들어온다
+                var inward = new Vector3(side * (TrapHalf(p.z) - 0.8f), p.y, p.z);
+                if (z7Next < 6)
+                {
+                    float zk = 303f + 10f * z7Next;
+                    var refuge = new Vector3(side * (TrapHalf(zk) + 1.2f), p.y, zk);
+                    var edge = new Vector3(side * (TrapHalf(zk) - 0.8f), p.y, zk);
+                    // 가장자리를 따라 오른 뒤 홈으로 들어간다. 홈에서는 위가 비어야 나선다
+                    if (inRefuge && Mathf.Abs(p.z - zk) < 1.8f)
+                    {
+                        if (!DebrisClear(p.z - 2f)) { Send(Vector2.zero); return false; }
+                        z7Next++;
+                        return false;
+                    }
+                    if (inRefuge) goal = inward;
+                    else goal = Mathf.Abs(p.z - zk) < 1.2f ? refuge : edge;
+                }
+                else
+                {
+                    if (inRefuge) { if (!DebrisClear(p.z - 2f)) { Send(Vector2.zero); return false; } goal = inward; }
+                    else goal = (p.z < 356f) ? new Vector3(side * 1.5f, p.y, 357f) : new Vector3(side * 1.5f, p.y, 362f);
+                }
+                Send(InputToward(goal - p));
+                return false;
             }
 
             bool Condition(int i)
@@ -404,6 +552,21 @@ namespace VaroGO.Client
                         return other.IsIdle;
                     }
                     case "partnerLog": return owner.HasMark(cmd[i + 1]);
+                    case "maze": // maze round n | maze room red|blue n | maze credit | maze cleared | maze entered n(비트)
+                    {
+                        var m = owner.Maze != null ? owner.Maze.State : null;
+                        if (m == null || !m.Ready) return false;
+                        switch (cmd[i + 1])
+                        {
+                            case "round": return m.Round >= (int)F(cmd[i + 2]);
+                            case "room": return (cmd[i + 2] == "blue" ? m.RoomBlue : m.RoomRed) == (int)F(cmd[i + 3]);
+                            case "credit": return m.Credit;
+                            case "cleared": return m.Cleared;
+                            case "entered": return (m.EnteredMask & (int)F(cmd[i + 2])) == (int)F(cmd[i + 2]);
+                        }
+                        throw new Exception("모르는 maze 조건 " + cmd[i + 1]);
+                    }
+                    case "debrisClear": return DebrisClear(player.transform.position.z - 2f);
                     case "y": return player.transform.position.y >= F(cmd[i + 1]) && player.IsGrounded; // 내 발 높이 이상에 서 있음
                     case "plat": // plat 이름 x z r : 켜진 Z2 발판이 그 지점 근처
                     case "platY": // platY 이름 y : 켜진 Z2 발판 높이 이상

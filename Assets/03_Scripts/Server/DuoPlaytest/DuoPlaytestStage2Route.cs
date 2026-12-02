@@ -69,6 +69,84 @@ namespace VaroGO.Client
                 "look -20 118 15; " + S("shot Z3_rescued; ") + "goto -33 118.8 0.8; goto -12 118 0.5; look 0 118 30; " + S("shot Z3_bridge; perf Z3_upper 4; ") + "goto -8 118 0.4; jumpto -4 118 0.8; wait 1.5; grounded; look -5 112 35; " + S("shot Z3_landing; ") + "mark phaseE");
             return "OK Z1경로=" + glass.Replace("SHOT", "");
         }
+
+        // ================= Z5~Z8 (2026-12-02) =================
+        // Z3 착지 발판(phaseE 뒤)에서 이어서 Z8 CLEAR까지. waitPhaseE면 Z0~Z3 경로가 끝나길 기다린다.
+        // 끝나면 로그에 "표시 phaseZ8". Z6·Z7은 봇 복합 명령(z6cross·z7climb)이 실패해도 다시 시도한다.
+        public static string RunLate(string folder, bool shots = true, bool waitPhaseE = false)
+        {
+            DuoPlaytest.ShotFolder = folder;
+            if (DuoPlaytest.Instance == null)
+            {
+                var r = DuoPlaytest.Begin(false, null);
+                if (r != "OK") return r;
+            }
+            var dm = Object.FindAnyObjectByType<DoorMaze>();
+            if (dm == null || dm.State == null || !dm.State.Ready) return "Z5 미로 준비 안 됨";
+            string S(string s) => shots ? s : "";
+            string F2(float v) => v.ToString("F1", Ci);
+            string G(Vector3 v, string tol) => $"goto {F2(v.x)} {F2(v.z)} {tol}; ";
+
+            var red = new StringBuilder(waitPhaseE ? "waitfor partnerLog phaseE; " : "tp -2 6.3 118; wait 0.4; grounded; ");
+            var blue = new StringBuilder(waitPhaseE ? "waitfor partnerLog phaseE; " : "tp 2 6.3 118; wait 0.4; grounded; ");
+            // Z3 착지 → 앞마당 → 각자 시작 방
+            red.Append("goto -9 127 0.6; goto -9 134 0.6; " + S("look 20 134 15; shot Z5_forecourt; ") + "goto -18 134 0.6; goto -18 145 0.8; mark redIn5; waitfor partnerLog blueIn5; " + S("look -18 157 10; shot Z5_startroom; perf Z5_room 4; "));
+            blue.Append("goto 9 127 0.6; goto 9 134 0.6; goto 54 134 0.6; goto 54 145 0.8; mark blueIn5; ");
+
+            // 미로: 블루가 열린 빨강 문으로 레드에게 합류 → 둘이 출구까지 (닫힌 문은 그 색 담당이 연다)
+            var v = new DoorMazeModel(dm.State.Seed);
+            v.Restore(dm.State.OpenMask, dm.State.Credit, dm.State.MovedMask, 0, 3);
+            var meet = v.Path(3, 0, true);
+            int cur = 3;
+            for (int i = 1; i < meet.Length; i++)
+            {
+                int nx = meet[i], e = v.Edge(cur, nx); var d = dm.DebugDoorPosition(e);
+                var dir = (dm.Center(nx) - dm.Center(cur)).normalized;
+                blue.Append(G(d - dir * 3f, "0.7") + G(d + dir * 4f, "0.7"));
+                v.TryMove(1, nx); cur = nx;
+            }
+            var c0 = dm.Center(0);
+            blue.Append($"goto {F2(c0.x + 3f)} {F2(c0.z)} 1.0; mark met5; ");
+            red.Append("waitfor partnerLog met5; ");
+            var path = v.Path(0, v.Exit, false);
+            cur = 0;
+            for (int i = 1; i < path.Length; i++)
+            {
+                int nx = path[i], e = v.Edge(cur, nx); var d = dm.DebugDoorPosition(e);
+                var dir = (dm.Center(nx) - dm.Center(cur)).normalized; var lat = new Vector3(-dir.z, 0f, dir.x);
+                if (!v.Open[e])
+                {
+                    int opener = v.Color[e];
+                    var o = opener == 0 ? red : blue; var w = opener == 0 ? blue : red;
+                    o.Append(G(d - dir * 1.6f, "0.4") + (i == 1 ? S("look " + F2(d.x) + " " + F2(d.z) + " 10; shot Z5_door; ") : "") + $"e; wait 1.0; mark z5open{i}; ");
+                    w.Append($"waitfor partnerLog z5open{i}; ");
+                    if (!v.TryOpen(opener, e)) return "Z5 경로 계산 실패 (문 " + e + ")";
+                }
+                red.Append(G(d - dir * 3f + lat * 0.8f, "0.7") + G(d + dir * 5f + lat * 1.2f, "0.8") + $"mark z5r{i}; waitfor partnerLog z5b{i}; ");
+                blue.Append($"waitfor partnerLog z5r{i}; " + G(d - dir * 3f - lat * 0.8f, "0.7") + G(d + dir * 5f - lat * 1.2f, "0.8") + $"mark z5b{i}; ");
+                v.TryMove(0, nx); v.TryMove(1, nx); cur = nx;
+            }
+            // 통과 → 화면 암전 후 Z6 입구로 옮겨짐
+            red.Append("waitfor maze cleared; waitfor cp 5; wait 1; " + S("look 0 270 10; shot Z6_entry; perf Z6_entry 4; ") + "z6cross; mark redZ6; ");
+            blue.Append("waitfor maze cleared; waitfor cp 5; waitfor partnerLog redZ6; z6cross; mark blueZ6; ");
+            // Z7: 레드 왼쪽, 블루 오른쪽 대피 홈을 따라
+            red.Append("waitfor partnerLog blueZ6; goto -1 296 0.6; " + S("look 0 340 15; shot Z7_bottom; perf Z7_bottom 4; ") + "z7climb; mark redZ7; ");
+            blue.Append("goto 1 296 0.6; z7climb; mark blueZ7; ");
+            // Z8: 원형 홀 → 둘 다 도착 → 마법의 돌 → CLEAR
+            red.Append("waitfor partnerLog blueZ7; goto -1 370 0.6; " + S("look 0 386 10; shot Z8_hall; perf Z8_hall 4; ") + "goto -2 381 0.6; wait 5; " + S("shot Z8_clear; ") + "mark phaseZ8");
+            blue.Append("waitfor partnerLog redZ7; goto 1 370 0.6; goto 2 381 0.6; wait 5; mark blueZ8");
+            DuoPlaytest.Run("red", red.ToString());
+            DuoPlaytest.Run("blue", blue.ToString());
+            return $"OK Z5 합류={string.Join(",", meet)} 경로={string.Join(",", path)} 출구={v.Exit}";
+        }
+
+        // Z0 → Z8 한 번에
+        public static string RunAll(string folder, bool shots = true)
+        {
+            var r = RunFull(folder, shots);
+            if (!r.StartsWith("OK")) return r;
+            return r + " / " + RunLate(folder, shots, true);
+        }
     }
 }
 #endif

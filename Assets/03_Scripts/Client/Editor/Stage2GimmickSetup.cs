@@ -1,0 +1,632 @@
+#if UNITY_EDITOR
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Fusion;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using VaroGO.Shared;
+
+namespace VaroGO.Client.EditorTools
+{
+    // Stage2 Z5~Z8 기믹을 게임 씬(PlayScene_Stage2)에 연결한다. 다시 실행하면 참조만 다시 채운다.
+    // 사용: Stage2GimmickSetup.SetupZ5() → 확인 → 씬 저장(SaveScene)
+    public static class Stage2GimmickSetup
+    {
+        const string ScenePath = "Assets/01_Scenes/PlayScene_Stage2.unity";
+        const string Root = "Stage02_Rough_20261127";
+        const string UiFont = "Assets/04_Resources/UI/ONE Mobile POP SDF.asset";
+        const string Pill = "Assets/04_Resources/KIMJIN_ArtWork/UI/Rescue/UI_Rescue_PromptPill.png";
+        const string KeyE = "Assets/04_Resources/KIMJIN_ArtWork/UI/Rescue/UI_Rescue_KeyE.png";
+        const string DotRed = "Assets/04_Resources/KIMJIN_ArtWork/UI/Rescue/UI_Rescue_PlayerDot_Red.png";
+        const string DotBlue = "Assets/04_Resources/KIMJIN_ArtWork/UI/Rescue/UI_Rescue_PlayerDot_Blue.png";
+
+        static Transform Find(string path)
+        {
+            var root = GameObject.Find(Root);
+            var t = root != null ? root.transform.Find(path) : null;
+            if (t == null) throw new System.Exception("없음: " + path);
+            return t;
+        }
+
+        static T Load<T>(string path) where T : Object
+        {
+            var a = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (a == null) throw new System.Exception("에셋 없음: " + path);
+            return a;
+        }
+
+        static T Ensure<T>(GameObject go) where T : Component
+        {
+            var c = go.GetComponent<T>();
+            return c != null ? c : Undo.AddComponent<T>(go);
+        }
+
+        // 씬에 놓인 NetworkObject 루트 (Z1·Z3와 같은 설정: 방장 오브젝트, 방장이 나가도 유지)
+        static void EnsureNetworkRoot(GameObject go, StringBuilder log)
+        {
+            var no = Ensure<NetworkObject>(go);
+            Undo.RecordObject(no, "Stage2 setup");
+            no.Flags |= NetworkObjectFlags.MasterClientObject;
+            no.Flags &= ~(NetworkObjectFlags.DestroyWhenStateAuthorityLeaves | NetworkObjectFlags.AllowStateAuthorityOverride);
+            foreach (var nested in go.GetComponentsInChildren<NetworkObject>(true))
+                if (nested != no) throw new System.Exception("중첩 NetworkObject: " + nested.name);
+            log.AppendLine("  NetworkObject Flags=" + (int)no.Flags);
+        }
+
+        static void Set(SerializedObject so, string prop, Object value)
+        {
+            var p = so.FindProperty(prop);
+            if (p == null) throw new System.Exception("필드 없음: " + prop);
+            p.objectReferenceValue = value;
+        }
+
+        static void SetArray(SerializedObject so, string prop, IList<Object> values)
+        {
+            var p = so.FindProperty(prop);
+            if (p == null) throw new System.Exception("필드 없음: " + prop);
+            p.arraySize = values.Count;
+            for (int i = 0; i < values.Count; i++) p.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        }
+
+        public static string SetupZ5()
+        {
+            var log = new StringBuilder("Z5 미로 연결\n");
+            var maze = Find("Z5_Cooperative_Maze");
+            var go = maze.gameObject;
+            var dm = Ensure<DoorMaze>(go);
+            EnsureNetworkRoot(go, log);
+            Ensure<VaroGO.Net.NetDoorMazeState>(go);
+
+            var doors = Enumerable.Range(0, DoorMazeModel.Edges).Select(i => (Object)Find("Z5_Cooperative_Maze/Door_" + i.ToString("00"))).ToList();
+            var ceilings = new List<Object>();
+            var rooms = maze.Cast<Transform>().Where(t => System.Text.RegularExpressions.Regex.IsMatch(t.name, @"^Room_\d\d_")).OrderBy(t => t.name).ToList();
+            if (rooms.Count != DoorMazeModel.Rooms) throw new System.Exception("방 개수 " + rooms.Count);
+            foreach (var r in rooms)
+            {
+                var c = r.Find("Ceiling_Falls_On_Trap");
+                if (c == null) throw new System.Exception("천장 없음: " + r.name);
+                ceilings.Add(c);
+            }
+            var walls = maze.Cast<Transform>().Where(t => t.name == "SquareRoom_ReinforcedWall").Select(t => (Object)t).ToList();
+
+            var so = new SerializedObject(dm);
+            so.FindProperty("originLocal").vector3Value = maze.InverseTransformPoint(new Vector3(-30f, 6f, 136f)); // 월드 (-30,6,136)
+            so.FindProperty("cell").floatValue = 24f;
+            so.FindProperty("roomWidth").floatValue = 24f;
+            SetArray(so, "doors", doors);
+            SetArray(so, "ceilings", ceilings);
+            SetArray(so, "fallingWalls", walls);
+            SetArray(so, "startSeals", new Object[] { Find("Z5_Cooperative_Maze/Start_Seal_0").gameObject, Find("Z5_Cooperative_Maze/Start_Seal_1").gameObject });
+            Set(so, "exitMarker", Find("Z5_Cooperative_Maze/Exit_Seal_Both_Players"));
+            Set(so, "clueRoot", Find("Z5_Cooperative_Maze/Runtime_Role_Clues"));
+            Set(so, "redDoor", Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Red.mat"));
+            Set(so, "blueDoor", Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Blue.mat"));
+            Set(so, "nextZoneSpawn", Find("Z6_Lava_IronSwings/CP_Z6_Entry/Spawn"));
+            so.ApplyModifiedProperties();
+            log.AppendLine($"  문 {doors.Count}, 천장 {ceilings.Count}, 무너지는 벽 {walls.Count}");
+
+            // 안내 UI (미로 루트 아래, 화면 덮개 캔버스)
+            var hudT = maze.Find("UI_DoorMazeHud");
+            GameObject hud;
+            if (hudT == null)
+            {
+                hud = new GameObject("UI_DoorMazeHud", typeof(RectTransform));
+                Undo.RegisterCreatedObjectUndo(hud, "Stage2 setup");
+                hud.transform.SetParent(maze, false);
+            }
+            else hud = hudT.gameObject;
+            var h = Ensure<DoorMazeHud>(hud);
+            var hso = new SerializedObject(h);
+            Set(hso, "maze", dm);
+            Set(hso, "font", Load<TMPro.TMP_FontAsset>(UiFont));
+            Set(hso, "pillSprite", Load<Sprite>(Pill));
+            Set(hso, "keySprite", Load<Sprite>(KeyE));
+            Set(hso, "redDot", Load<Sprite>(DotRed));
+            Set(hso, "blueDot", Load<Sprite>(DotBlue));
+            hso.ApplyModifiedProperties();
+            log.AppendLine("  안내 UI 연결");
+
+            EditorSceneManager.MarkSceneDirty(go.scene);
+            return log.ToString();
+        }
+
+        // ---- Z6 용암 위 철 그네 ----
+        // 시제품 값 (MapDesign_Stage2, 2026-12-02). 앵커·용암탄 끝점은 z +64
+        static readonly (float amp, float period, float phase, Vector3 anchor)[] SwingValues =
+        {
+            (2.1f, 3.2f, 0f, new Vector3(-1, 17, 188.5f)),
+            (3.4f, 3.7f, 0.65f, new Vector3(1, 17, 193.3f)),
+            (2.6f, 2.35f, 1.35f, new Vector3(-1, 17, 198.1f)),
+            (4.1f, 4.1f, 2.25f, new Vector3(1, 17, 202.9f)),
+            (2.8f, 2.15f, 0.35f, new Vector3(-1, 17, 207.7f)),
+            (3.7f, 2.85f, 1.8f, new Vector3(1, 17, 212.5f)),
+        };
+        static readonly (string name, MagicType type, float period, float phase)[] BatValues =
+        {
+            ("Bat_Common", MagicType.Common, 7f, 0f),
+            ("Bat_RedOnly", MagicType.Red, 7.6f, 2.5f),
+            ("Bat_BlueOnly", MagicType.Blue, 8.2f, 5f),
+        };
+        static readonly (Vector3 left, Vector3 right, float period, float phase, float arc)[] ArcValues =
+        {
+            (new Vector3(-11, 1.7f, 196), new Vector3(11, 1.7f, 197), 7f, 0f, 7.5f),
+            (new Vector3(-11, 1.7f, 204), new Vector3(11, 1.7f, 205), 7.4f, 2.3f, 8.5f),
+            (new Vector3(-11, 1.7f, 212), new Vector3(11, 1.7f, 213), 7.8f, 4.6f, 9.5f),
+        };
+        static readonly Vector3 Late = new Vector3(0, 0, 64);
+
+        public static string SetupZ6()
+        {
+            var log = new StringBuilder("Z6 철 그네 연결\n");
+            var root = Find("Z6_Playable_ChainChasm");
+            var go = root.gameObject;
+            var chasm = Ensure<ChainChasm>(go);
+            EnsureNetworkRoot(go, log);
+            Ensure<VaroGO.Net.NetChainChasmState>(go);
+
+            var swings = new List<Object>();
+            for (int i = 0; i < SwingValues.Length; i++)
+            {
+                var t = Find("Z6_Playable_ChainChasm/IronSwing_" + (i + 1));
+                var s = Ensure<IronSwing>(t.gameObject);
+                var so = new SerializedObject(s);
+                var v = SwingValues[i];
+                so.FindProperty("amplitude").floatValue = v.amp;
+                so.FindProperty("period").floatValue = v.period;
+                so.FindProperty("phase").floatValue = v.phase;
+                SetArray(so, "chains", new Object[] { Find("Z6_Playable_ChainChasm/Central_Wire_IronSwing_" + (i + 1)) });
+                var anchors = so.FindProperty("anchorOffsets"); anchors.arraySize = 1; anchors.GetArrayElementAtIndex(0).vector3Value = v.anchor + Late - t.position;
+                so.ApplyModifiedProperties();
+                swings.Add(s);
+            }
+
+            int sawIndex = 0;
+            foreach (Transform c in root)
+            {
+                if (!c.name.StartsWith("Moving_Saw_")) continue;
+                var saw = Ensure<RailSaw>(c.gameObject);
+                var so = new SerializedObject(saw);
+                so.FindProperty("phase").floatValue = sawIndex * 2f; // 시제품: 톱 번호 × 2
+                so.ApplyModifiedProperties();
+                sawIndex++;
+            }
+
+            for (int i = 0; i < ArcValues.Length; i++)
+            {
+                var t = Find("Z6_Playable_ChainChasm/Crossing_Lava_Fireballs/Lava_Arc_" + (i + 1));
+                var arc = Ensure<LavaArc>(t.gameObject);
+                var so = new SerializedObject(arc);
+                var v = ArcValues[i];
+                Set(so, "projectile", t.Find("Fireball"));
+                Set(so, "warning", t.Find("Launch_Warning"));
+                so.FindProperty("left").vector3Value = t.InverseTransformPoint(v.left + Late);
+                so.FindProperty("right").vector3Value = t.InverseTransformPoint(v.right + Late);
+                so.FindProperty("period").floatValue = v.period;
+                so.FindProperty("phase").floatValue = v.phase;
+                so.FindProperty("arcHeight").floatValue = v.arc;
+                so.ApplyModifiedProperties();
+            }
+
+            var bats = new List<Object>();
+            for (int i = 0; i < BatValues.Length; i++)
+            {
+                var v = BatValues[i];
+                var t = Find("Z6_Playable_ChainChasm/" + v.name);
+                // 모델을 Visual 묶음 아래로 (날지 않을 때 묶음을 끈다)
+                var visual = t.Find("Visual");
+                if (visual == null)
+                {
+                    var vg = new GameObject("Visual");
+                    Undo.RegisterCreatedObjectUndo(vg, "Stage2 setup");
+                    vg.transform.SetParent(t, false);
+                    foreach (var k in t.Cast<Transform>().Where(k => k != vg.transform).ToList()) Undo.SetTransformParent(k, vg.transform, "Stage2 setup");
+                    visual = vg.transform;
+                }
+                if (v.type != MagicType.Common)
+                {
+                    var mv = Ensure<MagicVisibility>(visual.gameObject);
+                    var mso = new SerializedObject(mv);
+                    mso.FindProperty("type").enumValueIndex = (int)v.type;
+                    mso.ApplyModifiedProperties();
+                }
+                var bat = Ensure<CarrierBat>(t.gameObject);
+                var so = new SerializedObject(bat);
+                Set(so, "course", chasm);
+                so.FindProperty("index").intValue = i;
+                Set(so, "visual", visual.gameObject);
+                Set(so, "leftWing", visual.Find("Left_Wing"));
+                Set(so, "rightWing", visual.Find("Right_Wing"));
+                so.FindProperty("period").floatValue = v.period;
+                so.FindProperty("phase").floatValue = v.phase;
+                so.ApplyModifiedProperties();
+                bats.Add(bat);
+            }
+
+            var cso = new SerializedObject(chasm);
+            SetArray(cso, "swings", swings);
+            SetArray(cso, "bats", bats);
+            // 그네 구간만 (입구 발판 끝 z 250, 출구 발판 시작 z 280 사이). 시제품 185~220(+64)은 출입 발판 위 사람까지 노려서
+            // 동료를 기다리는 사람이 계속 잡혔다 → 사용자 결정 2026-12-02
+            cso.FindProperty("courseZ").vector2Value = new Vector2(250.5f, 279.5f);
+            cso.ApplyModifiedProperties();
+            log.AppendLine($"  그네 {swings.Count}, 톱 {sawIndex}, 용암탄 {ArcValues.Length}, 박쥐 {bats.Count}");
+            EditorSceneManager.MarkSceneDirty(go.scene);
+            return log.ToString();
+        }
+
+        // ---- Z7 교차 롤러 ----
+        // 사다리꼴 오르막 (TrapezoidAscent.asset, z +64): 시제품 z 234 → 294에서 폭 반 12 → 4.25, 바닥 높이 9 → 21
+        static float TrapHalfWidth(float designZ) => 12f - (designZ - 234f) * (12f - 4.25f) / 60f;
+        static float TrapTop(float designZ) => 9f + (designZ - 234f) * 12f / 60f;
+
+        public static string SetupZ7()
+        {
+            var log = new StringBuilder("Z7 교차 롤러 연결\n");
+            var z7 = Find("Z7_Narrowing_Roller_Ascent");
+            var courseT = Find("Z7_Narrowing_Roller_Ascent/Z7_Continuous_Debris");
+            var course = Ensure<DebrisCourse>(courseT.gameObject);
+
+            // 물건은 NetworkObject 안에 NetworkObject가 들어가지 않게 따로 묶는다
+            var poolGroup = z7.Find("Z7_Debris_Pool");
+            if (poolGroup == null)
+            {
+                var g = new GameObject("Z7_Debris_Pool");
+                Undo.RegisterCreatedObjectUndo(g, "Stage2 setup");
+                g.transform.SetParent(z7, false);
+                poolGroup = g.transform;
+            }
+            foreach (var t in courseT.Cast<Transform>().Where(t => t.name.Contains("_Pool_")).ToList())
+                Undo.SetTransformParent(t, poolGroup, "Stage2 setup");
+            var items = poolGroup.Cast<Transform>().OrderBy(t => int.Parse(t.name.Substring(t.name.LastIndexOf('_') + 1))).ToList();
+            var rolling = Load<PhysicsMaterial>("Assets/04_Resources/Map/Stage2/Z7/Debris_Rolling.physicMaterial");
+            var bouncy = Load<PhysicsMaterial>("Assets/04_Resources/Map/Stage2/Z7/Debris_Bouncy.physicMaterial");
+            var pool = new List<Object>();
+            int red = 0, blue = 0;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var t = items[i];
+                var go = t.gameObject;
+                Undo.RecordObject(go, "Stage2 setup");
+                go.SetActive(true); // 씬 NetworkObject는 켜 둔다. 안 쓸 때는 겉모습·충돌만 끈다
+                EnsureNetworkRoot(go, new StringBuilder());
+                var nt = Ensure<NetworkTransform>(go);
+                Undo.RecordObject(nt, "Stage2 setup");
+                nt.ConfigFlags |= NetworkTransform.NetworkTransformFlags.DisableSharedModeInterpolation;
+                var rb = go.GetComponent<Rigidbody>();
+                Undo.RecordObject(rb, "Stage2 setup");
+                rb.isKinematic = true;
+                foreach (var c in go.GetComponents<Collider>()) { Undo.RecordObject(c, "Stage2 setup"); c.enabled = false; }
+                var visual = t.Find("Visual");
+                if (visual == null) throw new System.Exception("Visual 없음: " + t.name);
+                Undo.RecordObject(visual.gameObject, "Stage2 setup");
+                visual.gameObject.SetActive(false);
+                // 칸마다 보이는 역할: 4칸 중 1번째 레드만, 3번째 블루만, 나머지 공통 (12칸 → 레드 3 · 블루 3 · 공통 6)
+                var type = i % 4 == 1 ? MagicType.Red : i % 4 == 3 ? MagicType.Blue : MagicType.Common;
+                var mv = visual.GetComponent<MagicVisibility>();
+                if (type != MagicType.Common)
+                {
+                    if (mv == null) mv = Undo.AddComponent<MagicVisibility>(visual.gameObject);
+                    var mso = new SerializedObject(mv);
+                    mso.FindProperty("type").enumValueIndex = (int)type;
+                    mso.ApplyModifiedProperties();
+                    if (type == MagicType.Red) red++; else blue++;
+                }
+                else if (mv != null) Undo.DestroyObjectImmediate(mv);
+                var d = Ensure<RollingDebris>(go);
+                var dso = new SerializedObject(d);
+                Set(dso, "visual", visual.gameObject);
+                Set(dso, "rollingMaterial", rolling);
+                Set(dso, "bouncyMaterial", bouncy);
+                dso.ApplyModifiedProperties();
+                pool.Add(d);
+            }
+
+            EnsureNetworkRoot(courseT.gameObject, log);
+            Ensure<VaroGO.Net.NetDebrisCourseState>(courseT.gameObject);
+            var cso = new SerializedObject(course);
+            SetArray(cso, "pool", pool);
+            Set(cso, "warning", courseT.Find("Spawn_Warning"));
+            cso.ApplyModifiedProperties();
+            var warn = courseT.Find("Spawn_Warning").gameObject;
+            Undo.RecordObject(warn, "Stage2 setup");
+            warn.SetActive(false);
+            log.AppendLine($"  물건 {pool.Count} (레드만 {red}, 블루만 {blue})");
+
+            log.Append(BuildRefuges(z7));
+            EditorSceneManager.MarkSceneDirty(z7.gameObject.scene);
+            return log.ToString();
+        }
+
+        // 대피 홈: 옛 배치(시제품 z 239~289, 10m 간격, 양쪽 6개)를 사다리꼴 가장자리에 맞춘다 (사용자 결정 2026-12-02)
+        // 발판 3×1.2×4 (윗면 = 그 자리 오르막 높이), 뒷벽 0.8×4×5. 옛 뒷벽 장식(Masonry_Refuge_Back)도 같은 만큼 옮긴다
+        static string BuildRefuges(Transform z7)
+        {
+            var log = new StringBuilder();
+            var mat = Load<Material>("Assets/04_Resources/Map/Stage2/Z7/WeatheredStone.mat");
+            var group = z7.Find("Z7_Refuges");
+            if (group != null) Undo.DestroyObjectImmediate(group.gameObject);
+            var g = new GameObject("Z7_Refuges");
+            Undo.RegisterCreatedObjectUndo(g, "Stage2 setup");
+            g.transform.SetParent(z7, false);
+            group = g.transform;
+
+            var decor = Find("Dungeon_Spatial_Pass/Wall_Masonry").Cast<Transform>().Where(t => t.name == "Masonry_Refuge_Back").ToList();
+            int moved = 0;
+            var gapsZ = new List<float>();
+            for (int k = 0; k < 6; k++)
+            {
+                float zd = 239f + 10f * k, zg = zd + 64f;
+                float hw = TrapHalfWidth(zd), top = TrapTop(zd);
+                gapsZ.Add(zg);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    string tag = (side < 0 ? "L" : "R") + (k + 1);
+                    // 난간 틈 뒤의 움푹한 공간: 발판(윗면 = 그 자리 오르막 높이) + 뒷벽 + 양옆 벽
+                    Box("Refuge_" + tag, group, new Vector3(side * (hw + 1.2f), top - 0.6f, zg), new Vector3(3f, 1.2f, 4f), mat);
+                    float backX = side * (hw + 3.1f);
+                    Box("Refuge_Back_" + tag, group, new Vector3(backX, top + 2f, zg), new Vector3(0.8f, 4f, 5f), mat);
+                    for (int s2 = -1; s2 <= 1; s2 += 2)
+                        Box("Refuge_Side_" + tag + (s2 < 0 ? "a" : "b"), group, new Vector3(side * (hw + 1.5f), top + 1.2f, zg + s2 * 2.2f), new Vector3(2.4f, 2.4f, 0.4f), mat);
+                    // 같은 자리 옛 뒷벽 장식 → 새 뒷벽 자리로 x만 옮김 (현재 위치 기준이라 다시 실행해도 같다)
+                    foreach (var dGroup in decor)
+                    {
+                        var stones = dGroup.Cast<Transform>().ToList();
+                        if (stones.Count == 0) continue;
+                        var c = stones.Aggregate(Vector3.zero, (a, s) => a + s.position) / stones.Count;
+                        if (Mathf.Abs(c.z - zg) > 1.5f || Mathf.Sign(c.x) != side) continue;
+                        float dx = backX - c.x;
+                        foreach (var s in stones) { Undo.RecordObject(s, "Stage2 setup"); s.position += new Vector3(dx, 0f, 0f); }
+                        moved++;
+                    }
+                }
+            }
+            log.AppendLine($"  대피 홈 12 (발판+뒷벽+양옆 벽), 옛 뒷벽 장식 {moved}/12 옮김");
+            log.Append(SplitBoundaries(gapsZ, 4f));
+            return log.ToString();
+        }
+
+        // 기획자 사다리꼴 양쪽 난간(Trapezoid_Left/Right_Boundary)을 대피 홈 자리마다 gap(m)씩 끊는다.
+        // 원래 난간은 꺼 두고(지우지 않음), 조각을 같은 부모 아래 Boundary_Segments에 만든다
+        static string SplitBoundaries(List<float> gapZ, float gap)
+        {
+            var trap = Find("Z7_Narrowing_Roller_Ascent/Trapezoid_Ascent");
+            var old = trap.Find("Boundary_Segments");
+            if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            var segRoot = new GameObject("Boundary_Segments");
+            Undo.RegisterCreatedObjectUndo(segRoot, "Stage2 setup");
+            segRoot.transform.SetParent(trap, false);
+            int count = 0;
+            foreach (var n in new[] { "Trapezoid_Left_Boundary", "Trapezoid_Right_Boundary" })
+            {
+                var b = trap.Find(n);
+                float len = b.lossyScale.z;
+                Vector3 axis = b.forward; // 길이 방향 (경사·안쪽으로 기움 포함)
+                Vector3 start = b.position - axis * (len * 0.5f);
+                // 틈 위치: 각 대피 홈 z에서 난간 축 위의 길이 좌표
+                var cuts = gapZ.Select(z => (z - start.z) / Mathf.Max(0.0001f, axis.z)).OrderBy(t => t).ToList();
+                float from = 0f;
+                var pieces = new List<(float a, float b)>();
+                foreach (var t in cuts) { pieces.Add((from, t - gap * 0.5f)); from = t + gap * 0.5f; }
+                pieces.Add((from, len));
+                int i = 0;
+                foreach (var (a, e) in pieces)
+                {
+                    if (e - a < 0.2f) continue;
+                    var go = Object.Instantiate(b.gameObject, segRoot.transform);
+                    Undo.RegisterCreatedObjectUndo(go, "Stage2 setup");
+                    go.name = n + "_Seg" + (++i);
+                    go.transform.SetPositionAndRotation(start + axis * ((a + e) * 0.5f), b.rotation);
+                    go.transform.localScale = new Vector3(b.lossyScale.x, b.lossyScale.y, e - a);
+                    go.SetActive(true);
+                    count++;
+                }
+                Undo.RecordObject(b.gameObject, "Stage2 setup");
+                b.gameObject.SetActive(false);
+            }
+            return $"  사다리꼴 난간을 대피 홈 자리마다 {gap}m 끊음 → 조각 {count}개 (원래 난간은 꺼 둠)\n";
+        }
+
+        static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Undo.RegisterCreatedObjectUndo(go, "Stage2 setup");
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.localScale = size;
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+            return go;
+        }
+
+        // ---- Z8 마법의 돌 ----
+        public static string SetupZ8()
+        {
+            var log = new StringBuilder("Z8 마법의 돌 연결\n");
+            var z8 = Find("Z8_Reunion_CrystalHall");
+            var goalT = z8.Find("Z8_Goal");
+            GameObject goal;
+            if (goalT == null)
+            {
+                var prefab = Load<GameObject>("Assets/02_Prefabs/Net/Level/Progress/Goal_Net.prefab");
+                goal = (GameObject)PrefabUtility.InstantiatePrefab(prefab, z8);
+                Undo.RegisterCreatedObjectUndo(goal, "Stage2 setup");
+                goal.name = "Z8_Goal";
+            }
+            else goal = goalT.gameObject;
+            // 두 도착 표시(JointArrival_A/B)와 단 앞을 덮는 구역
+            goal.transform.position = new Vector3(0f, 21f, 382f);
+            var box = goal.GetComponent<BoxCollider>();
+            Undo.RecordObject(box, "Stage2 setup");
+            box.size = new Vector3(12f, 3f, 12f);
+            box.center = new Vector3(0f, 1.5f, 0f);
+            var clear = goal.GetComponent<ClearUI>();
+            Undo.RecordObject(clear, "Stage2 setup");
+            clear.enabled = false; // 마법의 돌 연출이 끝나면 켠다
+
+            var fin = Ensure<MagicStoneFinale>(z8.gameObject);
+            var so = new SerializedObject(fin);
+            Set(so, "goalObject", goal);
+            Set(so, "stone", Find("Z8_Reunion_CrystalHall/Magic_Stone_Proxy"));
+            Set(so, "stoneLight", Find("Dungeon_Spatial_Pass/Z8_Crystal_Sanctum/Local_Light").GetComponent<Light>());
+            Set(so, "clearUI", clear);
+            so.ApplyModifiedProperties();
+            foreach (var nested in z8.GetComponentsInChildren<NetworkObject>(true))
+                if (nested.gameObject != goal) throw new System.Exception("예상 밖 NetworkObject: " + nested.name);
+            log.AppendLine("  골 구역 12×3×12 (0,21,382), 마법의 돌·빛·CLEAR 연결");
+            EditorSceneManager.MarkSceneDirty(z8.gameObject.scene);
+            return log.ToString();
+        }
+
+        // ---- 프리팹 (CLAUDE.md: 씬 오브젝트를 복제해 저장, 참조 깨짐 점검) ----
+        const string ClientLevel = "Assets/02_Prefabs/Client/Level/";
+        const string NetLevel = "Assets/02_Prefabs/Net/Level/";
+
+        static GameObject Clone(Transform src)
+        {
+            var go = Object.Instantiate(src.gameObject);
+            go.name = src.name;
+            go.transform.SetPositionAndRotation(src.position, src.rotation);
+            return go;
+        }
+
+        // 온라인 부품을 떼어 Client판으로 만든다
+        static void StripNet(GameObject go)
+        {
+            foreach (var c in go.GetComponentsInChildren<NetworkBehaviour>(true)) Object.DestroyImmediate(c);
+            foreach (var c in go.GetComponentsInChildren<NetworkObject>(true)) Object.DestroyImmediate(c);
+        }
+
+        static string Save(GameObject go, string path, StringBuilder log)
+        {
+            go.name = System.IO.Path.GetFileNameWithoutExtension(path);
+            PrefabUtility.SaveAsPrefabAsset(go, path, out bool ok);
+            Object.DestroyImmediate(go);
+            if (!ok) throw new System.Exception("저장 실패: " + path);
+            log.AppendLine("  저장: " + path + "  " + CheckRefs(path));
+            return path;
+        }
+
+        // 깨진 참조(missing)와 비어 있는 참조를 센다
+        static string CheckRefs(string path)
+        {
+            var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            int missingScripts = 0, broken = 0;
+            var empty = new List<string>();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                missingScripts += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject);
+                foreach (var c in t.GetComponents<Component>())
+                {
+                    if (c == null || !(c is MonoBehaviour)) continue;
+                    var so = new SerializedObject(c);
+                    var it = so.GetIterator();
+                    while (it.Next(true))
+                    {
+                        if (it.propertyType != SerializedPropertyType.ObjectReference) continue;
+                        if (it.objectReferenceValue == null && it.objectReferenceInstanceIDValue != 0) broken++;
+                        else if (it.objectReferenceValue == null && it.depth == 0 && it.name != "m_Script") empty.Add(c.GetType().Name + "." + it.name);
+                    }
+                }
+            }
+            return $"[스크립트 없음 {missingScripts}, 깨짐 {broken}, 비어 있음: {(empty.Count == 0 ? "없음" : string.Join(", ", empty.Distinct()))}]";
+        }
+
+        public static string MakePrefabs()
+        {
+            var log = new StringBuilder("프리팹 만들기\n");
+            // Z5 미로
+            var maze = Find("Z5_Cooperative_Maze");
+            Save(Clone(maze), NetLevel + "Switches/Set_DoorMaze_4x4_Net.prefab", log);
+            var mc = Clone(maze); StripNet(mc);
+            Save(mc, ClientLevel + "Switches/Set_DoorMaze_4x4.prefab", log);
+
+            // Z6 철 그네 구역 전체
+            var chasm = Find("Z6_Playable_ChainChasm");
+            Save(Clone(chasm), NetLevel + "Obstacles/Set_ChainChasm_Net.prefab", log);
+            var cc = Clone(chasm); StripNet(cc);
+            Save(cc, ClientLevel + "Obstacles/Set_ChainChasm.prefab", log);
+
+            // 그네 하나 (발판 + 줄)
+            var swing = Find("Z6_Playable_ChainChasm/IronSwing_1");
+            var sr = new GameObject("IronSwing");
+            sr.transform.position = swing.position;
+            var sd = Clone(swing); sd.transform.SetParent(sr.transform, true);
+            var sw = Clone(Find("Z6_Playable_ChainChasm/Central_Wire_IronSwing_1")); sw.transform.SetParent(sr.transform, true);
+            var sso = new SerializedObject(sd.GetComponent<IronSwing>());
+            SetArray(sso, "chains", new Object[] { sw.transform });
+            sso.ApplyModifiedPropertiesWithoutUndo();
+            Save(sr, ClientLevel + "Obstacles/IronSwing.prefab", log);
+
+            // 레일 톱 (톱 + 레일)
+            var saw = Find("Z6_Playable_ChainChasm/Moving_Saw_1");
+            var rr = new GameObject("RailSaw");
+            rr.transform.position = saw.position;
+            Clone(saw).transform.SetParent(rr.transform, true);
+            var rail = chasm.Cast<Transform>().Where(t => t.name == "Saw_Travel_Rail").OrderBy(t => Vector3.Distance(t.position, saw.position)).First();
+            Clone(rail).transform.SetParent(rr.transform, true);
+            Save(rr, ClientLevel + "Obstacles/RailSaw.prefab", log);
+
+            // 용암탄
+            Save(Clone(Find("Z6_Playable_ChainChasm/Crossing_Lava_Fireballs/Lava_Arc_1")), ClientLevel + "Obstacles/LavaArc.prefab", log);
+
+            // Z7 굴러오는 물건 (Client판만: 온라인은 물건마다 NetworkObject가 있어 한 프리팹에 담지 않는다)
+            var dr = new GameObject("Set_DebrisCourse");
+            var courseT = Find("Z7_Narrowing_Roller_Ascent/Z7_Continuous_Debris");
+            dr.transform.position = courseT.position;
+            var course = Clone(courseT); course.transform.SetParent(dr.transform, true);
+            var pool = Clone(Find("Z7_Narrowing_Roller_Ascent/Z7_Debris_Pool")); pool.transform.SetParent(dr.transform, true);
+            StripNet(dr);
+            foreach (var nt in dr.GetComponentsInChildren<NetworkTransform>(true)) Object.DestroyImmediate(nt);
+            var items = pool.transform.Cast<Transform>().OrderBy(t => int.Parse(t.name.Substring(t.name.LastIndexOf('_') + 1))).Select(t => (Object)t.GetComponent<RollingDebris>()).ToList();
+            var dso = new SerializedObject(course.GetComponent<DebrisCourse>());
+            SetArray(dso, "pool", items);
+            dso.ApplyModifiedPropertiesWithoutUndo();
+            Save(dr, ClientLevel + "Obstacles/Set_DebrisCourse.prefab", log);
+
+            // Z8 마법의 돌 골 (Goal / Goal_Net 프리팹 + 돌 + 빛 + 연출)
+            log.Append(MakeGoal("Assets/02_Prefabs/Client/Level/Progress/Goal.prefab", ClientLevel + "Progress/Goal_MagicStone.prefab"));
+            log.Append(MakeGoal("Assets/02_Prefabs/Net/Level/Progress/Goal_Net.prefab", NetLevel + "Progress/Goal_MagicStone_Net.prefab"));
+            AssetDatabase.SaveAssets();
+            return log.ToString();
+        }
+
+        static string MakeGoal(string basePath, string path)
+        {
+            var log = new StringBuilder();
+            var goalScene = Find("Z8_Reunion_CrystalHall/Z8_Goal");
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(basePath));
+            PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            inst.transform.position = goalScene.position;
+            var box = inst.GetComponent<BoxCollider>(); var sbox = goalScene.GetComponent<BoxCollider>();
+            box.size = sbox.size; box.center = sbox.center;
+            var stone = Clone(Find("Z8_Reunion_CrystalHall/Magic_Stone_Proxy")); stone.transform.SetParent(inst.transform, true); stone.name = "Magic_Stone";
+            stone.SetActive(true);
+            var light = Clone(Find("Dungeon_Spatial_Pass/Z8_Crystal_Sanctum/Local_Light")); light.transform.SetParent(inst.transform, true); light.name = "Stone_Light";
+            var clear = inst.GetComponent<ClearUI>(); clear.enabled = false;
+            var fin = inst.AddComponent<MagicStoneFinale>();
+            var src = new SerializedObject(Find("Z8_Reunion_CrystalHall").GetComponent<MagicStoneFinale>());
+            var so = new SerializedObject(fin);
+            foreach (var n in new[] { "riseHeight", "riseSeconds", "holdSeconds", "lightBoost", "idleSpin", "finaleSpin" })
+                so.FindProperty(n).floatValue = src.FindProperty(n).floatValue;
+            so.FindProperty("goalObject").objectReferenceValue = inst;
+            so.FindProperty("stone").objectReferenceValue = stone.transform;
+            so.FindProperty("stoneLight").objectReferenceValue = light.GetComponent<Light>();
+            so.FindProperty("clearUI").objectReferenceValue = clear;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            Save(inst, path, log);
+            return log.ToString();
+        }
+
+        public static string SaveScene()
+        {
+            var s = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if (s.path != ScenePath) throw new System.Exception("게임 씬이 아님: " + s.path);
+            EditorSceneManager.SaveScene(s);
+            return "저장: " + s.path;
+        }
+    }
+}
+#endif
