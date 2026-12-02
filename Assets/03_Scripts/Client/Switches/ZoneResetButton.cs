@@ -15,6 +15,11 @@ namespace VaroGO.Client
         [Tooltip("누르면 잠깐 눌리는 버튼 머리 (비워도 됨)")]
         [SerializeField] Transform buttonHead;
         [SerializeField] float pressDepth = 0.08f;
+        [Tooltip("상호작용 표시(링+E)를 띄울 지점. 비우면 버튼 머리, 그것도 없으면 장치 모델 윗면")]
+        [SerializeField] Transform promptPoint;
+        [Tooltip("표시에 붙일 동작 문구. 비우면 링+화살표+E 키만")]
+        [SerializeField] string promptLabel = "퍼즐 리셋";
+        Renderer[] modelRenderers;
         [SerializeField] AudioSource audioSource;
         [Range(0f, 1f)]
         [SerializeField] float volume = 0.6f;
@@ -77,6 +82,9 @@ namespace VaroGO.Client
 
         void Update()
         {
+            if (inRange != null && !inRange.isActiveAndEnabled) SetInRange(null);
+            if (inRange != null) InteractPrompt.Show(inRange, PromptPoint(), promptLabel);
+            else InteractPrompt.Hint(PromptPoint()); // 먼 표시 (거리 컷은 UI가)
             if (buttonHead == null) return;
             bool pressed = Time.time - lastPressTime < 0.25f;
             var target = pressed ? headRest + Vector3.down * pressDepth : headRest;
@@ -89,10 +97,18 @@ namespace VaroGO.Client
             else AudioSource.PlayClipAtPoint(clip, transform.position, volume);
         }
 
-        // 그레이박스용 임시 안내. UI가 들어오면 교체한다.
+        Vector3 PromptPoint()
+        {
+            if (promptPoint != null) return promptPoint.position;
+            if (buttonHead != null) return buttonHead.position;
+            if (modelRenderers == null) modelRenderers = GetComponentsInChildren<Renderer>(true);
+            return PromptPoints.TopOf(modelRenderers, transform.position + Vector3.up);
+        }
+
+        // 상호작용 표시 UI가 없을 때만 그레이박스 글자
         void OnGUI()
         {
-            if (inRange == null) return;
+            if (inRange == null || InteractPrompt.HasUi) return;
             var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 20 };
             GUI.Label(new Rect(0, Screen.height * 0.65f, Screen.width, 30), $"E: 퍼즐 리셋 (구역 {zone})", style);
         }

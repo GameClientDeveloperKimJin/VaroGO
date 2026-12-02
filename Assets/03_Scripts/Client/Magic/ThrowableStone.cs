@@ -12,6 +12,10 @@ namespace VaroGO.Client
     public class ThrowableStone : MonoBehaviour
     {
         static readonly List<ThrowableStone> all = new List<ThrowableStone>();
+        /// <summary>씬의 모든 돌 (상호작용 먼 표시용, 읽기 전용)</summary>
+        public static IReadOnlyList<ThrowableStone> All => all;
+        /// <summary>아무도 안 들고, 박혀 있지도 않아 주울 수 있는 상태</summary>
+        public bool Pickable => Holder == PlayerRole.None && !Stuck;
 
         [Tooltip("이 거리보다 아래로 떨어지면 처음 자리로 돌아온다 (m)")]
         [SerializeField] float resetFallDistance = 25f;

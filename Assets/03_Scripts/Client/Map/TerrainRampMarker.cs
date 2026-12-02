@@ -115,12 +115,13 @@ namespace VaroGO.Client
                 var old = transform.Find(VisualName);
                 if (old != null) DestroyImmediate(old.gameObject);
                 visual = new GameObject(VisualName);
-                visual.hideFlags = HideFlags.DontSave | HideFlags.NotEditable | HideFlags.HideInHierarchy;
                 visual.transform.SetParent(transform, false);
                 visual.AddComponent<MeshFilter>();
                 visual.AddComponent<MeshRenderer>();
                 visual.AddComponent<MeshCollider>();
             }
+            // Hierarchy에서 숨기면 Scene 뷰 클릭으로 선택되지 않는다 → 숨기지 않는다 (클릭하면 SelectionBase로 경사로 루트가 선택됨)
+            visual.hideFlags = HideFlags.DontSave | HideFlags.NotEditable;
             if (mesh == null) { mesh = new Mesh { name = "RampMesh" }; mesh.hideFlags = HideFlags.DontSave; }
             mesh.Clear();
             mesh.SetVertices(verts);

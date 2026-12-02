@@ -30,6 +30,16 @@ namespace VaroGO.Client
         [SerializeField, Min(0.5f)] float waitRange = 2.5f;
         [SerializeField, Min(0.5f)] float pullSeconds = 3.5f;
 
+        [Header("상호작용 표시 (링+E)")]
+        [Tooltip("밧줄 줍기 때 표시 지점. 비우면 밧줄 뭉치 모델 윗면")]
+        [SerializeField] Transform coilPromptPoint;
+        [Tooltip("고리 걸기·끌어올리기 때 표시 지점. 비우면 고리(Anchor) 위치")]
+        [SerializeField] Transform anchorPromptPoint;
+        [Tooltip("단계별 동작 문구 (줍기, 걸기, 끌어올리기). 비우면 링+화살표+E 키만")]
+        [SerializeField] string pickLabel = "밧줄 줍기";
+        [SerializeField] string hookLabel = "밧줄 걸기";
+        [SerializeField] string pullLabel = "끌어올리기";
+
         int localStage;
         int appliedStage = -1;
 
@@ -53,6 +63,8 @@ namespace VaroGO.Client
         int Stage => Net != null ? Net.Stage : localStage;
 
         string prompt;
+        bool promptUsable; // 지금 E로 쓸 수 있는 안내인지 (동료 기다림 안내는 아님)
+        Renderer[] coilRenderers;
 
         // 끌어올리는 중 (내 캐릭터)
         PlayerController passenger;
@@ -128,13 +140,35 @@ namespace VaroGO.Client
             var local = Local();
             SubscribeLocals();
             prompt = null;
+            promptUsable = false;
             if (local != null && Ready && passenger == null && !local.IsDead)
             {
                 int s = Stage;
-                if (s == 0 && Near(local, ropeCoil, useRange)) prompt = "E: 밧줄 줍기";
-                else if (s == 1 && Near(local, anchor, useRange)) prompt = "E: 고리에 밧줄 걸기";
-                else if (s == 2 && Near(local, anchor, useRange))
-                    prompt = PartnerWaiting(local) || !HasPartner(local) ? "E: 동료 끌어올리기" : "동료가 아래 밧줄 표식에 서야 합니다";
+                if (s == 0 && ropeCoil != null)
+                {
+                    if (coilRenderers == null) coilRenderers = ropeCoil.GetComponentsInChildren<Renderer>(true);
+                    Vector3 point = coilPromptPoint != null ? coilPromptPoint.position
+                        : PromptPoints.TopOf(coilRenderers, ropeCoil.transform.position + Vector3.up * 0.3f);
+                    if (Near(local, ropeCoil, useRange))
+                    {
+                        prompt = "E: 밧줄 줍기";
+                        promptUsable = true;
+                        InteractPrompt.Show(local, point, pickLabel);
+                    }
+                    else InteractPrompt.Hint(point); // 먼 표시: 지금 단계 지점만
+                }
+                else if ((s == 1 || s == 2) && anchor != null)
+                {
+                    Vector3 point = anchorPromptPoint != null ? anchorPromptPoint.position : anchor.position;
+                    bool canPull = s == 1 || PartnerWaiting(local) || !HasPartner(local);
+                    if (Near(local, anchor, useRange))
+                    {
+                        prompt = s == 1 ? "E: 고리에 밧줄 걸기" : canPull ? "E: 동료 끌어올리기" : "동료가 아래 밧줄 표식에 서야 합니다";
+                        promptUsable = canPull;
+                        if (canPull) InteractPrompt.Show(local, point, s == 1 ? hookLabel : pullLabel);
+                    }
+                    else if (canPull) InteractPrompt.Hint(point);
+                }
             }
             UpdateLift();
         }
@@ -223,10 +257,11 @@ namespace VaroGO.Client
 
         void OnDisable() => Release();
 
-        // 그레이박스용 임시 안내. UI가 들어오면 교체한다.
+        // 상호작용 표시 UI가 있으면 E 안내는 그쪽이 띄운다. 동료 기다림 안내는 계속 글자로
         void OnGUI()
         {
             if (string.IsNullOrEmpty(prompt)) return;
+            if (promptUsable && InteractPrompt.HasUi) return;
             var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 20 };
             GUI.Label(new Rect(0, Screen.height * 0.65f, Screen.width, 30), prompt, style);
         }

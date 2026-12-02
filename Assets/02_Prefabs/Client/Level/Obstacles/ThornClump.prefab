@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7778486439822361989}
   - component: {fileID: 5228243998462947982}
+  - component: {fileID: 770978109665133478}
   m_Layer: 0
   m_Name: ThornClump
   m_TagString: Untagged
@@ -47,6 +48,40 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.ThornHazard
   touchMargin: 0.1
   bindVolume: 0.6
+--- !u!114 &770978109665133478
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 673982405171138683}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8105a9047702f24c8b9e013dc681c14, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.ThornVines
+  vineCount: 6
+  lengthRange: {x: 0.8, y: 1.4}
+  thickness: 0.08
+  thornAmount: 0.7
+  vineMaterial: {fileID: 2100000, guid: c914b5f289b998642b0bc1aab138a23a, type: 2}
+  seed: 7
+  keepPassageClear: 1
+  writheAngle: 45
+  writheSpeed: 1.4
+  bodySway: 0.8
+  bodyBreath: 0.015
+  bodySpeed: 0.8
+  wrapVines: 3
+  reach: 3.5
+  wrapTime: 0.4
+  releaseTime: 0.35
+  wrapTurns: 2.2
+  bodyRadius: 0.27
+  wrapHeight: {x: 0.25, y: 1.25}
+  squeeze: 0.12
+  detectMargin: 0.5
+  animateDistance: 45
 --- !u!1 &5560955877869755115
 GameObject:
   m_ObjectHideFlags: 0

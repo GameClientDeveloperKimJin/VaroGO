@@ -230,14 +230,56 @@ namespace VaroGO.Client
                 qteUis.Add(go);
                 hasRescuePromptUi = true;
             }
+            if (tuning.thornPromptUi != null)
+            {
+                var go = Instantiate(tuning.thornPromptUi);
+                go.name = tuning.thornPromptUi.name + " (" + name + ")";
+                var prompt = go.GetComponent<ThornRescuePromptUI>();
+                if (prompt != null) prompt.Bind(this);
+                qteUis.Add(go);
+                hasThornPromptUi = true;
+            }
+            if (tuning.interactPromptUi != null)
+            {
+                var go = Instantiate(tuning.interactPromptUi);
+                go.name = tuning.interactPromptUi.name + " (" + name + ")";
+                var prompt = go.GetComponent<InteractPromptUI>();
+                if (prompt != null) prompt.Bind(this);
+                qteUis.Add(go);
+            }
         }
 
-        bool hasRescuePromptUi;
+        bool hasRescuePromptUi, hasThornPromptUi;
 
-        // 구하는 사람 화면 "[E] 끌어올리기" 안내 (LedgeRescuePromptUI). 매달린 사람 화면에는 안 뜬다. QTE 중에는 QTE 화면이 안내
-        public bool ShowLedgeRescuePrompt =>
-            IsLocal && ledgeRescuer && !dead && !PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen && !PlayerInputReader.PauseOpen
-            && !TryGetRescueQteView(out _);
+        // 가시 묶임 안내 (ThornRescuePromptUI): 0 숨김, 1 내가 묶임 "동료를 기다려요", 2 묶인 동료 옆 "가시 풀기 [A]⇄[D]"
+        public int ThornPromptMode
+        {
+            get
+            {
+                if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return 0;
+                if (TryGetRescueQteView(out _)) return 0;
+                return bound ? 1 : rescuing ? 2 : 0;
+            }
+        }
+
+        // 화면 아래 E 안내 알약 (LedgeRescuePromptUI) 문구. 우선순위는 E 처리 순서(TryCarryInteract)와 같다.
+        // 매달린 사람 화면·QTE 중·묶임(ThornRescuePromptUI)에는 안 띄운다. 돌 줍기는 돌 위 상호작용 표시(InteractPromptUI)
+        public bool TryGetKeyPrompt(out string prefix, out string action)
+        {
+            prefix = action = null;
+            if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return false;
+            if (bound || rescuing || hanging || climbing || TryGetRescueQteView(out _)) return false;
+            if (ledgeRescuer) action = "끌어올리기";
+            else if (carried != null) action = "던지기";
+            else if (grabbedPushable != null)
+            {
+                prefix = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving
+                    ? "무거워요! 파트너도 잡고 같은 방향으로 같이 밀어요" : "앞으로 걸어 밀기";
+                action = "놓기";
+            }
+            else if (grounded && FindPushable() != null) action = "잡기";
+            return action != null;
+        }
 
         bool HasQteUi => qteUis.Count > 0;
 

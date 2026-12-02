@@ -5,8 +5,9 @@ using UnityEngine.UI;
 namespace VaroGO.Client
 {
     /// <summary>
-    /// 매달린 동료 옆에 섰을 때 구하는 사람 화면에만 뜨는 안내 "[E] 끌어올리기" (2026-11-30 KJ 확정 D안).
-    /// 둥근 알약 판(9-slice) + 왼쪽 E 키 그림 + 크림 글자. 폭은 글자에 맞춰 자동.
+    /// 화면 아래 E 키 안내 알약 (2026-11-30 KJ 확정 D안). 처음엔 "[E] 끌어올리기" 전용, 지금은 E 안내 공용:
+    ///   끌어올리기 · 던지기 · 잡기(밀 물체) · "앞으로 걸어 밀기 [E] 놓기" — 문구와 조건은 PlayerController.TryGetKeyPrompt.
+    /// 둥근 알약 판(9-slice) + (앞 문구) + E 키 그림 + 크림 글자. 폭은 글자에 맞춰 자동.
     /// 매달린 사람 화면에는 띄우지 않는다. 구출 QTE가 시작되면 QTE 화면이 대신 안내한다.
     /// PlayerController가 로컬 플레이어마다 하나 만들고 Bind(주인)를 부른다 (PlayerTuning.rescuePromptUi).
     /// </summary>
@@ -31,6 +32,8 @@ namespace VaroGO.Client
 
         PlayerController owner;
         RectTransform root;
+        TMP_Text prefixText, actionText;
+        string shownPrefix, shownAction;
 
         public void Bind(PlayerController p) => owner = p;
 
@@ -42,7 +45,19 @@ namespace VaroGO.Client
 
         void LateUpdate()
         {
-            bool on = owner != null && owner.ShowLedgeRescuePrompt;
+            string prefix = null, action = null;
+            bool on = owner != null && owner.TryGetKeyPrompt(out prefix, out action);
+            if (on)
+            {
+                if (shownAction != action) { shownAction = action; actionText.text = action; }
+                if (shownPrefix != prefix)
+                {
+                    shownPrefix = prefix;
+                    bool has = !string.IsNullOrEmpty(prefix);
+                    prefixText.gameObject.SetActive(has);
+                    if (has) prefixText.text = prefix;
+                }
+            }
             if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
         }
 
@@ -79,6 +94,12 @@ namespace VaroGO.Client
             var fit = root.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+            // 앞 문구 (밀기 중 "앞으로 걸어 밀기" 등). 없으면 꺼 둔다
+            var prefixRt = NewRect("Prefix", root);
+            prefixText = Text(prefixRt, "", Mathf.Round(height * 0.52f), textColor);
+            prefixRt.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
+            prefixRt.gameObject.SetActive(false);
+
             float keySize = Mathf.Round(height * 0.76f);
             var key = NewRect("KeyE", root);
             var keyLe = key.gameObject.AddComponent<LayoutElement>();
@@ -94,7 +115,7 @@ namespace VaroGO.Client
             Text(keyTextRt, "E", Mathf.Round(keySize * 0.6f), keyTextColor);
 
             var labelRt = NewRect("Label", root);
-            var t = Text(labelRt, label, Mathf.Round(height * 0.52f), textColor);
+            actionText = Text(labelRt, label,Mathf.Round(height * 0.52f), textColor);
             var le = labelRt.gameObject.AddComponent<LayoutElement>();
             le.preferredHeight = height;
         }

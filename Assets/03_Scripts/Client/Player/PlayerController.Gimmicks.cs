@@ -1082,7 +1082,10 @@ namespace VaroGO.Client
                 ResetLedge();
                 ReleaseObjectPush();
                 StartHeavyKnockback(lateral.normalized, lateral.magnitude, m.LaunchSpeed);
-                // 날아가는 동안은 점프 모션 대신 낙하(Fall) 상태 유지: StartHeavyKnockback이 Airborne을 바로 켠다 (Jump 트리거 안 씀)
+                // 버섯을 밟고 튕기는 건 점프 모션 (JumpUp → 다 끝나면 Fall). 일반 강한 넉백은 낙하(Fall) 그대로
+                SetAnimTrigger(JumpHash);
+                mushroomJumpCount++; // 상대 화면이 버섯 점프로 알아보는 기준 (아래 Jumped와 짝)
+                Raise(PlayerEvent.Jumped);
                 m.PlayBounce();
                 return;
             }
@@ -1091,7 +1094,7 @@ namespace VaroGO.Client
             jumping = true;
             lastGroundedTime = float.NegativeInfinity;
             lastJumpPressedTime = float.NegativeInfinity;
-            animGroundAt = float.NegativeInfinity; // 버섯 수직 점프도 점프 모션 대신 낙하(Fall) 애니 (Jump 트리거 안 씀)
+            SetAnimTrigger(JumpHash); // 버섯을 밟고 튕기는 건 점프 모션
             mushroomJumpCount++; // NetPlayer가 [Networked]로 보낸다: 상대 화면이 일반 점프와 구분하는 기준
             Raise(PlayerEvent.Jumped);
             m.PlayBounce();
@@ -1120,8 +1123,7 @@ namespace VaroGO.Client
                     break;
                 case PlayerEvent.KnockbackHeavy:
                     animGroundAt = float.NegativeInfinity; // 원격도 날아가는 동안 바로 낙하(Fall) 애니
-                    remoteHanging = false;
-                    JumpMushroom.PlayNearest(transform.position);
+                    remoteHanging = false; // 버섯 옆 발사는 같이 오는 Jumped에서 점프 모션·찌그러짐 처리
                     break;
                 case PlayerEvent.Jumped:
                     remoteHanging = false;
@@ -1145,7 +1147,8 @@ namespace VaroGO.Client
         // 던지기 준비·밀기 자세는 상대 PC의 NetPlayer가 [Networked]로 보낸 값을 받는다
         bool remoteThrowCharging, remotePushing;
 
-        // ---- 버섯 수직 점프 판별 (원격) ----
+        // ---- 버섯 점프 판별 (원격, 수직·옆 발사 공통) ----
+        // 버섯 점프도 점프 모션이라 애니는 일반 점프와 같고, 판별은 버섯 찌그러짐을 일반 점프에서 안 나게 하는 데 쓴다.
         // Jumped(RPC)와 MushroomJumpCount(동기값)는 도착 순서가 정해져 있지 않다.
         // · 값이 먼저: Jumped가 오면 바로 버섯 점프로 처리
         // · Jumped가 먼저: JumpHoldTime만큼 보류했다가 그 안에 값이 오면 버섯 점프, 안 오면 일반 Jump 트리거
@@ -1185,7 +1188,7 @@ namespace VaroGO.Client
 
         void PlayRemoteMushroomJump()
         {
-            animGroundAt = float.NegativeInfinity; // 점프 모션 없이 바로 낙하(Fall)
+            SetAnimTrigger(JumpHash); // 버섯 점프도 점프 모션 (보류 없이 바로)
             JumpMushroom.PlayNearest(transform.position);
         }
 
@@ -1364,6 +1367,7 @@ namespace VaroGO.Client
                 UpdateRemoteJumpHold();
             }
             else remoteHasLast = false;
+            if (IsLocal && !dead) UpdatePickUpPrompt();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (IsLocal && !dead && !PlayerInputReader.Blocked && !PlayerInputReader.MenuOpen && !PlayerInputReader.PauseOpen)
             {
@@ -1385,6 +1389,26 @@ namespace VaroGO.Client
         }
 #endif
 
+        // 주울 수 있는 돌 위에 상호작용 표시 (InteractPromptUI). E 우선순위(끌어올리기·밀기 잡기 > 줍기)와 맞춘다
+        void UpdatePickUpPrompt()
+        {
+            if (carried != null || bound || hanging || climbing) return;
+            // 먼 표시: 주울 수 있는 돌 전부 (거리 컷은 UI가 한다)
+            foreach (var s in ThrowableStone.All)
+                if (s != null && s.Pickable) InteractPrompt.Hint(StonePromptPoint(s));
+            if (ledgeRescuer || grabbedPushable != null) return;
+            if (grounded && FindPushable() != null) return;
+            var stone = ThrowableStone.FindNearest(transform.position, tuning.pickUpRange);
+            if (stone == null) return;
+            InteractPrompt.Show(this, StonePromptPoint(stone));
+        }
+
+        static Vector3 StonePromptPoint(ThrowableStone s)
+        {
+            var r = s.GetComponentInChildren<Renderer>();
+            return r != null ? r.bounds.center : s.transform.position;
+        }
+
         GUIStyle promptStyle;
 
         void OnGUI()
@@ -1392,18 +1416,25 @@ namespace VaroGO.Client
             if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return;
             string text = null;
             if (HasQteUi && TryGetRescueQteView(out _)) return; // 구출 QTE는 링 UI가 안내한다
-            if (bound) text = $"묶였어요! 파트너가 옆에서 A/D를 번갈아 눌러 구해 줘야 해요  ({rescueCount}/{tuning.rescuePresses})";
-            else if (rescuing) text = $"A/D 번갈아 눌러 구출!  ({rescueSent})";
+            // 새 안내는 ThornRescuePromptUI (숫자 없음). 프리팹이 없을 때만 예전 글상자
+            if (bound) { if (!hasThornPromptUi) text = $"묶였어요! 파트너가 옆에서 A/D를 번갈아 눌러 구해 줘야 해요  ({rescueCount}/{tuning.rescuePresses})"; }
+            else if (rescuing) { if (!hasThornPromptUi) text = $"A/D 번갈아 눌러 구출!  ({rescueSent})"; }
             // 매달린 사람 화면에는 구출 안내를 띄우지 않는다 (2026-11-30 KJ). 혼자 올라가기 치트일 때만 조작 안내
             else if (hanging) { if (tuning.ledgeSelfClimb) text = "W/Space 올라가기 · S 놓기"; }
-            else if (ledgeRescuer) { if (!hasRescuePromptUi) text = "E 끌어올리기"; } // 새 안내는 LedgeRescuePromptUI
+            else if (hasRescuePromptUi)
+            {
+                // 끌어올리기·던지기·잡기·놓기는 E 안내 알약(LedgeRescuePromptUI). 돌 위 표시 UI가 없을 때만 회색 "E 줍기"
+                if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && !TryGetKeyPrompt(out _, out _)
+                    && ThrowableStone.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
+            }
+            else if (ledgeRescuer) text = "E 끌어올리기";
             else if (carried != null) text = "E 던지기";
             else if (grabbedPushable != null)
                 text = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving
                     ? "무거워요! 파트너도 잡고 같은 방향으로 같이 밀어요 · E 놓기"
                     : "앞으로 걸어 밀기 · E 놓기";
             else if (Event.current.type == EventType.Repaint && grounded && FindPushable() != null) text = "E 잡기";
-            else if (Event.current.type == EventType.Repaint && ThrowableStone.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
+            else if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && ThrowableStone.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
             if (text == null) return;
             if (promptStyle == null)
             {

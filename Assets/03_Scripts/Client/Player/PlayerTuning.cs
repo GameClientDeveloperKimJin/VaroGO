@@ -132,6 +132,10 @@ namespace VaroGO.Client
         public GameObject[] rescueQteUis = new GameObject[4];
         [Tooltip("매달린 동료 옆에서 구하는 사람 화면에 뜨는 '[E] 끌어올리기' 안내 프리팹 (UI_RescuePrompt). 비우면 예전 회색 글상자")]
         public GameObject rescuePromptUi;
+        [Tooltip("가시 넝쿨 묶임 안내 프리팹 (UI_ThornPrompt). 묶인 사람 '동료를 기다려요' / 구하는 사람 '가시 풀기 [A]⇄[D]'. 비우면 예전 회색 글상자")]
+        public GameObject thornPromptUi;
+        [Tooltip("상호작용 가능 표시 프리팹 (UI_InteractPrompt). 레버 등이 InteractPrompt.Show를 부르면 그 지점 위에 링+E 키. 비우면 오브젝트별 회색 글자")]
+        public GameObject interactPromptUi;
         [Tooltip("핑 원형 메뉴·찍힌 핑 그림 묶음 (PingSkin). 비우면 그레이박스(OnGUI)로 그린다")]
         public PingSkin pingSkin;
         [Tooltip("일시정지·음성 설정 메뉴 프리팹 (UI_PauseVoice). 씬에 메뉴가 없으면(코스 씬 바로 Play) 로컬 플레이어가 하나 만든다")]

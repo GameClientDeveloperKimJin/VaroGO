@@ -8,19 +8,27 @@ namespace VaroGO.Client
     /// 버튼 1 / [ 키: 혼자 올라가기 (매달렸을 때 점프 또는 벽 쪽 이동으로 스스로 올라감)
     /// 버튼 2 / ] 키: 무중력 비행 (Space 위, Left Ctrl / Q 아래)
     /// 버튼 3 / \ 키: 마지막 구간으로 이동 (비행 포탈 앞, 포탈이 없으면 마지막 체크포인트. 내 캐릭터만. 테스트용)
+    /// 구간 이동 버튼: 씬에서 이름이 "DevStart_"로 시작하는 오브젝트마다 버튼이 생긴다 (이름순). 누르면 그 위치·방향으로 이동 (내 캐릭터만)
+    ///   예: DevStart_Z1 → 버튼 "Z1". 오브젝트를 옮기면 이동 위치가 바뀐다. 없으면 버튼도 없다.
     /// ` (백쿼트) 키: 패널 숨기기/보이기. 버튼을 마우스로 누르려면 Esc로 커서를 먼저 푼다.
     /// 치트 값은 DevCheats(정적)라 씬이 바뀌어도 유지된다.
     /// </summary>
     public class DevCheatGUI : MonoBehaviour
     {
-        const float Width = 250f, Height = 190f;
+        const float Width = 250f, BaseHeight = 190f;
+        const string SectionPrefix = "DevStart_";
+        const int SectionColumns = 3;
+        const float SectionRowHeight = 30f;
+
+        float Height => BaseHeight + (sections.Length > 0 ? 22f + Mathf.Ceil(sections.Length / (float)SectionColumns) * SectionRowHeight : 0f);
 
         [SerializeField] bool showOnStart = true;
         [Tooltip("화면 오른쪽 위 모서리에서 떨어진 거리 (픽셀). 바로 위는 NetDebugOverlay 네트워크 정보 창(높이 약 120)이 쓴다")]
         [SerializeField] Vector2 rightTopMargin = new(10f, 130f);
 
         bool visible;
-        GUIStyle box, button, label;
+        GUIStyle box, button, label, small;
+        Transform[] sections = new Transform[0];
 
         Rect PanelRect => new(Screen.width - Width - rightTopMargin.x, rightTopMargin.y, Width, Height);
 
@@ -34,6 +42,39 @@ namespace VaroGO.Client
             DevCheats.Fly = false;
             enabled = false;
 #endif
+        }
+
+        void Start() => FindSections();
+
+        // 이름이 DevStart_로 시작하는 오브젝트 (꺼진 것 제외, 이름순)
+        void FindSections()
+        {
+            var list = new System.Collections.Generic.List<Transform>();
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+                if (t.name.StartsWith(SectionPrefix)) list.Add(t);
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            sections = list.ToArray();
+        }
+
+        static void TeleportToSection(Transform target)
+        {
+            var local = LocalPlayer();
+            if (local == null || target == null) return;
+            Vector3 pos = target.position;
+            // 땅 높이에 맞춘다 (위에서 아래로 쏴서 트리거는 무시)
+            if (Physics.Raycast(pos + Vector3.up * 1f, Vector3.down, out RaycastHit hit, 8f, ~0, QueryTriggerInteraction.Ignore))
+                pos = hit.point + Vector3.up * 0.05f;
+            var fwd = Vector3.ProjectOnPlane(target.forward, Vector3.up);
+            local.Teleport(pos, fwd.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(fwd) : Quaternion.identity);
+            Debug.Log($"[DevCheat] 구간 이동: {target.name} {pos}");
+        }
+
+        static PlayerController LocalPlayer()
+        {
+            var all = PlayerController.All;
+            for (int i = 0; i < all.Count; i++)
+                if (all[i].IsLocal) return all[i].IsDead ? null : all[i];
+            return null;
         }
 
         void Update()
@@ -144,6 +185,7 @@ namespace VaroGO.Client
                 box = new GUIStyle(GUI.skin.box) { fontSize = 14, alignment = TextAnchor.UpperLeft, padding = new RectOffset(10, 10, 8, 8) };
                 button = new GUIStyle(GUI.skin.button) { fontSize = 14, fixedHeight = 30 };
                 label = new GUIStyle(GUI.skin.label) { fontSize = 12 };
+                small = new GUIStyle(GUI.skin.button) { fontSize = 13, fixedHeight = SectionRowHeight - 4f };
             }
 
             GUILayout.BeginArea(PanelRect, box);
@@ -160,6 +202,22 @@ namespace VaroGO.Client
 
             if (DevCheats.Fly) GUILayout.Label("Space 위 / Left Ctrl·Q 아래", label);
             else if (DevCheats.SelfClimb) GUILayout.Label("매달린 뒤 점프 또는 벽 쪽 이동", label);
+
+            if (sections.Length > 0)
+            {
+                GUILayout.Label("구간 초입으로 이동 (내 캐릭터만)", label);
+                for (int i = 0; i < sections.Length; i += SectionColumns)
+                {
+                    GUILayout.BeginHorizontal();
+                    for (int k = i; k < i + SectionColumns && k < sections.Length; k++)
+                    {
+                        var s = sections[k];
+                        if (s != null && GUILayout.Button(s.name.Substring(SectionPrefix.Length), small))
+                            TeleportToSection(s);
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
             GUILayout.EndArea();
         }
     }

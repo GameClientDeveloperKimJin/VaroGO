@@ -15,7 +15,7 @@ namespace VaroGO.Client
     {
         const string KillZoneTag = "KillZone";
 
-        [Tooltip("이 높이(Y)보다 낮아지면 사망")]
+        [Tooltip("이 높이(Y)보다 낮아지면 사망. 씬에 StageKillHeight가 있으면 그 값이 우선")]
         [SerializeField] float killHeight = -5f;
         [Tooltip("사망(가루가 됨)부터 리스폰까지 (초)")]
         [SerializeField] float deathDuration = 2f;
@@ -127,7 +127,9 @@ namespace VaroGO.Client
             else
             {
                 fadeAlpha = Mathf.MoveTowards(fadeAlpha, 0f, Time.deltaTime / Mathf.Max(0.01f, fadeInDuration));
-                if (transform.position.y < killHeight) Kill();
+                // 씬에 StageKillHeight가 있으면 그 값을 쓴다 (씬마다 바닥 높이가 다름)
+                float limit = StageKillHeight.Current ?? killHeight;
+                if (transform.position.y < limit) Kill();
             }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8821790452662279331
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3171654707013212257}
+  - component: {fileID: 8149219381056497244}
+  m_Layer: 0
+  m_Name: UI_InteractPrompt
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3171654707013212257
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8821790452662279331}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8149219381056497244
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8821790452662279331}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 49dbde0de0078b34080c14ae46e24c8a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.InteractPromptUI
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  ringSprite: {fileID: 21300000, guid: a89330a1cf1544fda0873507bbd8708f, type: 3}
+  arrowSprite: {fileID: 21300000, guid: e6666122b8694804bb507e335e6c7412, type: 3}
+  keySprite: {fileID: 21300000, guid: 87e3cf3f68983da418fa5bbec82d54ee, type: 3}
+  pillSprite: {fileID: 21300000, guid: d24dd6ab7d604c6ea78e2161dee3c79b, type: 3}
+  ringSize: 110
+  arrowSize: 28
+  keySize: 55
+  gap: 4
+  pillHeight: 56
+  sortingOrder: 54
+  keyTextColor: {r: 0.37254903, g: 0.21568628, b: 0.09803922, a: 1}
+  pillColor: {r: 0.078431375, g: 0.05490196, b: 0.03137255, a: 0.5882353}
+  textColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}

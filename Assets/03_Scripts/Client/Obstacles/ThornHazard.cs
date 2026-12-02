@@ -38,12 +38,20 @@ namespace VaroGO.Client
             }
         }
 
-        bool Touching(CharacterController cc)
+        // 연출용 (ThornVines): 이 가시 가까이(touchMargin + extraMargin) 있는지. 원격 플레이어에도 쓸 수 있다
+        public bool IsNear(PlayerController pc, float extraMargin)
+        {
+            if (pc == null || thorns.Count == 0) return false;
+            var cc = pc.GetComponent<CharacterController>();
+            return cc != null && Touching(cc, extraMargin);
+        }
+
+        bool Touching(CharacterController cc, float extraMargin = 0f)
         {
             // 플레이어 몸통(캡슐)을 touchMargin만큼 부풀려 가시 콜라이더와 겹치는지 물리에 묻는다.
             // 가시 모델 그대로인 MeshCollider도 모양대로 판정된다 (상자로 뭉뚱그리지 않는다).
             Vector3 center = cc.transform.TransformPoint(cc.center);
-            float radius = cc.radius + touchMargin;
+            float radius = cc.radius + touchMargin + extraMargin;
             float half = Mathf.Max(cc.height * 0.5f - cc.radius, 0f);
             int n = Physics.OverlapCapsuleNonAlloc(center + Vector3.up * half, center - Vector3.up * half, radius,
                 hits, ~0, QueryTriggerInteraction.Collide);

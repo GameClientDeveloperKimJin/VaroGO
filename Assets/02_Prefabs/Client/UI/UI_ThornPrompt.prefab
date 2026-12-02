@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8606641820037502333
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7439373397082855181}
+  - component: {fileID: 2081978333367034399}
+  m_Layer: 0
+  m_Name: UI_ThornPrompt
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7439373397082855181
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8606641820037502333}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2081978333367034399
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8606641820037502333}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fc13b716e148c7438829c2366d061fc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.ThornRescuePromptUI
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  pillSprite: {fileID: 21300000, guid: d24dd6ab7d604c6ea78e2161dee3c79b, type: 3}
+  iconSprite: {fileID: 21300000, guid: bdceeb434a2b47ee9ed684ea0707f283, type: 3}
+  keySprite: {fileID: 21300000, guid: 87e3cf3f68983da418fa5bbec82d54ee, type: 3}
+  boundLabel: "\uB3D9\uB8CC\uB97C \uAE30\uB2E4\uB824\uC694"
+  rescuerLabel: "\uAC00\uC2DC \uD480\uAE30"
+  swapSymbol: "\u21C4"
+  height: 56
+  iconSize: 50
+  bottomOffset: 300
+  padLeft: 8
+  padRight: 34
+  spacing: 12
+  sortingOrder: 55
+  pillColor: {r: 0.078431375, g: 0.05490196, b: 0.03137255, a: 0.5882353}
+  keyTextColor: {r: 0.37254903, g: 0.21568628, b: 0.09803922, a: 1}
+  textColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}
