@@ -47,6 +47,9 @@ namespace HiddenPath.Stage2Z2
         void Contact(Collider other)
         {
             if(!IsActive||Consumed||sequence==null)return;
+            // 켜진 직후 0.5초는 밟음으로 치지 않는다: 옆 턱 끝에 서 있던 사람이 켜지는 순간 밟은 것으로 처리돼
+            // 상대 발판이 바로 꺼지는 문제 (2026-12-03 온라인 시험 준비 중 발견, 사용자 결정)
+            if(Z2Sequence.Now-ActivatedAt<.5)return;
             var player=other.GetComponentInParent<PlayerController>();
             if(!player||!player.IsLocal||player.IsDead||!player.IsGrounded)return;
             if(GameServices.Role==null||player.Role!=role)return; // 로컬이면 내 역할과 같다 (한 에디터 2인 테스트는 몸마다 역할)

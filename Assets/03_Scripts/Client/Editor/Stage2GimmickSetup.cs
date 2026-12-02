@@ -539,8 +539,10 @@ namespace VaroGO.Client.EditorTools
             var log = new StringBuilder("프리팹 만들기\n");
             // Z5 미로
             var maze = Find("Z5_Cooperative_Maze");
-            Save(Clone(maze), NetLevel + "Switches/Set_DoorMaze_4x4_Net.prefab", log);
-            var mc = Clone(maze); StripNet(mc);
+            // 벽·천장·문틀 겉모습(_Dress, 4단계 Stage2Dresser)은 맵 쪽이라 프리팹에 넣지 않는다 — 넣으면 FW01 조각 수백 개가 풀려 2천만 바이트가 넘는다
+            GameObject CloneMaze() { var g = Clone(maze); foreach (var t in g.GetComponentsInChildren<Transform>(true).Where(t => t.name == "_Dress").ToList()) Object.DestroyImmediate(t.gameObject); return g; }
+            Save(CloneMaze(), NetLevel + "Switches/Set_DoorMaze_4x4_Net.prefab", log);
+            var mc = CloneMaze(); StripNet(mc);
             Save(mc, ClientLevel + "Switches/Set_DoorMaze_4x4.prefab", log);
 
             // Z6 철 그네 구역 전체
@@ -557,6 +559,9 @@ namespace VaroGO.Client.EditorTools
             var sw = Clone(Find("Z6_Playable_ChainChasm/Central_Wire_IronSwing_1")); sw.transform.SetParent(sr.transform, true);
             var sso = new SerializedObject(sd.GetComponent<IronSwing>());
             SetArray(sso, "chains", new Object[] { sw.transform });
+            // 사슬 고리 겉모습(4단계 Stage2LateDresser) — 있으면 같이 넣는다
+            var links = chasm.Find("ChainLinks_Central_Wire_IronSwing_1");
+            if (links != null) { var lk = Clone(links); lk.transform.SetParent(sr.transform, true); SetArray(sso, "chainVisuals", new Object[] { lk.transform }); }
             sso.ApplyModifiedPropertiesWithoutUndo();
             Save(sr, ClientLevel + "Obstacles/IronSwing.prefab", log);
 

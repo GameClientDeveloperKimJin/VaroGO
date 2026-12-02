@@ -29,8 +29,8 @@ namespace VaroGO.Client
         public static string Begin(bool keyboardRed = false, string csv = null)
         {
             if (!Application.isPlaying) return "Play 중이 아님";
-            if (GameServices.IsOnline) return "온라인에서는 쓰지 않음";
             if (Instance != null) return "이미 시작됨";
+            if (GameServices.IsOnline) return BeginOnline();
             PlayerController src = null;
             foreach (var p in PlayerController.All) if (p != null && p.IsLocal) { src = p; break; }
             if (src == null) return "로컬 플레이어 없음";
@@ -44,6 +44,112 @@ namespace VaroGO.Client
         }
 
         static readonly BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+        // ================= 온라인 2인 (MPPM, 2026-12-03) =================
+        // 에디터마다 자기 로컬 캐릭터 하나만 봇이 움직인다. 상대 캐릭터는 읽기만 한다.
+        // 상대 역할에 보낸 명령(Run)과 표시(Mark)는 같은 PC의 %TEMP%/varogo_duo/ 파일로 주고받는다.
+        // 메인에서 경로 함수(RunFull·RunLate 등)를 부르면 내 몫은 바로, 상대 몫은 script_<역할>.txt로 간다.
+        public static bool Online { get; private set; }
+        public string LocalName => localName;
+        string localName = "red";
+        public static string DuoDir => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "varogo_duo");
+        static string MarksFile => System.IO.Path.Combine(DuoDir, "marks.txt");
+        static string ScriptFile(string who) => System.IO.Path.Combine(DuoDir, "script_" + who + ".txt");
+        long scriptVersion;
+        float nextPoll, nextProbe;
+        readonly HashSet<string> fileMarks = new HashSet<string>();
+
+        // 메인 에디터가 테스트 시작 전에 부른다 (지난 표시·명령 지우기)
+        public static void ResetOnlineFiles()
+        {
+            System.IO.Directory.CreateDirectory(DuoDir);
+            foreach (var f in new[] { MarksFile, ScriptFile("red"), ScriptFile("blue") }) if (System.IO.File.Exists(f)) System.IO.File.Delete(f);
+        }
+
+        static string BeginOnline()
+        {
+            PlayerController local = null, remote = null;
+            foreach (var p in PlayerController.All) { if (p == null) continue; if (p.IsLocal) local = p; else remote = p; }
+            if (local == null || remote == null) return "온라인: 두 캐릭터가 아직 없음";
+            Application.runInBackground = true;
+            System.IO.Directory.CreateDirectory(DuoDir);
+            Online = true;
+            var go = new GameObject("DuoPlaytest (online)");
+            Instance = go.AddComponent<DuoPlaytest>();
+            var me = Instance;
+            me.startedAt = Time.time;
+            bool iAmRed = local.Role == PlayerRole.A_Red;
+            me.localName = iAmRed ? "red" : "blue";
+            me.camOwner = me.localName;
+            me.Red = new Bot(me, iAmRed ? local : remote, "red", iAmRed);
+            me.Blue = new Bot(me, iAmRed ? remote : local, "blue", !iAmRed);
+            // 지금 파일에 있는 명령은 이전 것 → 버전만 기억하고 실행하지 않는다
+            string old;
+            me.scriptVersion = ReadScriptVersion(ScriptFile(me.localName), out old);
+            me.Log("온라인 시작: 나=" + me.localName + " 레드=" + Fmt(me.Red.player.transform.position) + " 블루=" + Fmt(me.Blue.player.transform.position));
+            return "OK";
+        }
+
+        static long ReadScriptVersion(string file, out string script)
+        {
+            script = null;
+            try
+            {
+                if (!System.IO.File.Exists(file)) return 0;
+                var text = System.IO.File.ReadAllText(file);
+                int nl = text.IndexOf('\n'); if (nl < 0) return 0;
+                long v; if (!long.TryParse(text.Substring(0, nl).Trim(), out v)) return 0;
+                script = text.Substring(nl + 1);
+                return v;
+            }
+            catch (System.IO.IOException) { return -1; } // 쓰는 중 → 다음에 다시
+        }
+
+        void PollOnline()
+        {
+            if (Time.unscaledTime < nextPoll) return;
+            nextPoll = Time.unscaledTime + 0.25f;
+            string script;
+            long v = ReadScriptVersion(ScriptFile(localName), out script);
+            if (v > 0 && v != scriptVersion && script != null)
+            {
+                scriptVersion = v;
+                var me = localName == "red" ? Red : Blue;
+                me.Enqueue(script);
+                Log(localName + " 명령 받음 (파일, " + script.Length + "자)");
+            }
+            try
+            {
+                if (System.IO.File.Exists(MarksFile))
+                    foreach (var line in System.IO.File.ReadAllLines(MarksFile)) { var m = line.Trim(); if (m.Length > 0 && fileMarks.Add(m)) Log("표시 받음 " + m); }
+            }
+            catch (System.IO.IOException) { }
+        }
+
+        // 2초마다 상태 한 줄: 두 에디터 로그를 게임 시계(clock)로 맞대어 비교한다
+        void Probe()
+        {
+            if (Time.unscaledTime < nextProbe) return;
+            nextProbe = Time.unscaledTime + 2f;
+            var sb = new StringBuilder();
+            double clock = GameServices.Clock != null ? GameServices.Clock.Now : -1;
+            sb.Append(string.Format(CultureInfo.InvariantCulture, "[Probe] {0} clock={1:F2} 레드={2} 블루={3}", localName, clock, Fmt(Red.player.transform.position), Fmt(Blue.player.transform.position)));
+            var cp = GameServices.Checkpoints; sb.Append(" cp=" + (cp != null ? cp.ActiveOrder : -9));
+            if (glass != null) sb.Append(" z1=" + GlassRound(glass) + "/" + GlassLayout(glass) + "/" + GlassBroken(glass));
+            if (z2 != null) sb.Append(" z2=" + z2.RedIndex + "/" + z2.BlueIndex + "/" + z2.Revision);
+            if (rope != null) sb.Append(" z3=" + RopeStage(rope));
+            var ms = Maze != null ? Maze.State : null;
+            if (ms != null && ms.Ready) sb.Append(" z5=" + ms.Round + "/" + ms.Seed + "/" + ms.OpenMask.ToString("X") + "/" + (ms.Credit ? 1 : 0) + "/" + ms.RoomRed + "/" + ms.RoomBlue + "/" + (ms.Cleared ? 1 : 0));
+            var dc = FindAnyObjectByType<DebrisCourse>();
+            if (dc != null && dc.State != null)
+            {
+                sb.Append(" z7=" + dc.State.ActiveMask.ToString("X"));
+                foreach (var d in FindObjectsByType<RollingDebris>(FindObjectsSortMode.None))
+                    if (d.Active) sb.Append(" " + d.name.Replace("_Pool_", "#") + Fmt(d.transform.position));
+            }
+            if (z8Cleared) sb.Append(" z8=CLEAR");
+            Debug.Log(sb.ToString());
+        }
 
         void Setup(PlayerController red, bool keyboardRed)
         {
@@ -70,7 +176,7 @@ namespace VaroGO.Client
         void LateUpdate()
         {
             // 복제본의 Start(SetLocal(true))가 카메라를 켠다 → 블루 카메라·오디오는 끈다
-            if (Blue != null && !Blue.cameraOff)
+            if (!Online && Blue != null && !Blue.cameraOff)
             {
                 var rigField = typeof(PlayerController).GetField("cameraRig", Any);
                 var rig = rigField != null ? rigField.GetValue(Blue.player) as GameObject : null;
@@ -81,14 +187,18 @@ namespace VaroGO.Client
 
         void Update()
         {
+            // 접속이 끊겨 캐릭터가 사라지면 봇을 끝낸다 (2026-12-03: 끊긴 뒤 MissingReferenceException 반복)
+            if ((Red != null && Red.player == null) || (Blue != null && Blue.player == null)) { Debug.Log("[Duo] 캐릭터가 사라져 봇 종료"); Destroy(gameObject); return; }
+            if (Online) PollOnline();
             Red?.Tick(Time.deltaTime);
             Blue?.Tick(Time.deltaTime);
             Watch();
+            if (Online) Probe();
         }
 
         void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance == this) { Instance = null; Online = false; }
             if (!string.IsNullOrEmpty(csvPath))
             {
                 try { System.IO.File.WriteAllLines(csvPath, events); } catch (Exception e) { Debug.LogWarning("[Duo] CSV 저장 실패 " + e.Message); }
@@ -99,6 +209,17 @@ namespace VaroGO.Client
         public static string Run(string who, string script)
         {
             if (Instance == null) return "시작 안 됨";
+            if (Online && who != Instance.localName)
+            {
+                // 상대 에디터의 봇에게: 버전(시각) + 명령을 파일로
+                System.IO.Directory.CreateDirectory(DuoDir);
+                var tmp = ScriptFile(who) + ".tmp";
+                System.IO.File.WriteAllText(tmp, DateTime.Now.Ticks + "\n" + script);
+                if (System.IO.File.Exists(ScriptFile(who))) System.IO.File.Delete(ScriptFile(who));
+                System.IO.File.Move(tmp, ScriptFile(who));
+                Instance.Log(who + " 명령 보냄 (파일, " + script.Length + "자)");
+                return who + " -> 파일";
+            }
             var b = who == "blue" ? Instance.Blue : Instance.Red;
             b.Enqueue(script);
             return $"{who} 대기 명령 {b.QueueCount}";
@@ -189,12 +310,15 @@ namespace VaroGO.Client
         int lastMazeRound;
         bool z8Cleared;
         public int MazeFails { get; private set; }
+        public int TotalDeaths => (Red != null ? Red.Deaths : 0) + (Blue != null ? Blue.Deaths : 0);
         public DoorMaze Maze => maze != null ? maze : (maze = FindAnyObjectByType<DoorMaze>());
 
-        public static int GlassRound(GlassBridge g) => (int)typeof(GlassBridge).GetField("localRound", Any).GetValue(g);
-        public static long GlassLayout(GlassBridge g) => (long)typeof(GlassBridge).GetField("localLayout", Any).GetValue(g);
-        public static int GlassBroken(GlassBridge g) => (int)typeof(GlassBridge).GetField("localBroken", Any).GetValue(g);
-        public static int RopeStage(RopeRescue r) => (int)typeof(RopeRescue).GetField("localStage", Any).GetValue(r);
+        // 온라인이면 공유 상태(Net) 값을 쓰는 속성으로 읽는다 (local* 필드는 오프라인 전용 — 2026-12-03 방장에서 0으로 찍히던 문제)
+        public static int GlassRound(GlassBridge g) => (int)typeof(GlassBridge).GetProperty("Round", Any).GetValue(g);
+        public static long GlassLayout(GlassBridge g) => (long)typeof(GlassBridge).GetProperty("Layout", Any).GetValue(g);
+        public static int GlassBroken(GlassBridge g) => (int)typeof(GlassBridge).GetProperty("Broken", Any).GetValue(g);
+        // 온라인이면 공유 상태 값을 쓰는 Stage 속성으로 읽는다 (localStage는 오프라인 전용 — 2026-12-03 온라인에서 0으로 보여 봇이 멈춤)
+        public static int RopeStage(RopeRescue r) => (int)typeof(RopeRescue).GetProperty("Stage", Any).GetValue(r);
 
         public string Summary()
         {
@@ -236,14 +360,19 @@ namespace VaroGO.Client
                 if (reader != null) reader.DebugDriven = driven;
             }
 
+            // "@clear" = 지금까지 쌓인 명령과 하던 명령을 버림 (다시 보낼 때 맨 앞에)
             public void Enqueue(string script)
             {
                 foreach (var part in script.Split(';'))
                 {
                     var s = part.Trim();
+                    if (s == "@clear") { Clear(); owner.Log($"{name} 명령 비움"); continue; }
                     if (s.Length > 0) queue.Enqueue(s);
                 }
             }
+
+            // 표시 이름 꼬리: 같은 구간을 다시 보낼 때 예전 표시와 섞이지 않게 (marksuffix #1)
+            public string suffix = "";
 
             public void Clear()
             {
@@ -285,7 +414,12 @@ namespace VaroGO.Client
             {
                 if (player == null) return;
                 bool dead = player.IsDead;
-                if (dead && !wasDead) { Deaths++; owner.Log($"{name} 사망 위치={Fmt(player.transform.position)}"); }
+                if (dead && !wasDead)
+                {
+                    Deaths++; owner.Log($"{name} 사망 위치={Fmt(player.transform.position)}");
+                    // 죽으면 하던 이동은 끝낸다 (부활한 자리에서 예전 목표로 다시 걸어가지 않게. 복합 명령 z6cross·z7climb는 스스로 처리)
+                    if (cmd != null && (cmd[0] == "goto" || cmd[0] == "jumpto" || cmd[0] == "run")) { owner.Log($"{name} 사망으로 이동 취소 {string.Join(" ", cmd)}"); cmd = null; Send(Vector2.zero); }
+                }
                 wasDead = dead;
 
                 if (cmd == null)
@@ -375,15 +509,26 @@ namespace VaroGO.Client
                         cmdTimeout = 600f;
                         return Condition(1);
                     case "mark": // mark 이름 : 상대 봇이 waitfor partnerLog 이름 으로 기다린다
-                        Mark(cmd[1]);
+                        Mark(cmd[1] + suffix);
+                        return true;
+                    case "marksuffix": // marksuffix [꼬리] : 이후 mark·partnerLog 이름 뒤에 붙인다 (비우면 없음)
+                        suffix = cmd.Length > 1 ? cmd[1] : "";
                         return true;
                     case "log":
                         owner.Log($"{name} 메모: {string.Join(" ", cmd, 1, cmd.Length - 1)} 위치={Fmt(p)}");
                         return true;
                     case "cam": // cam red|blue : 게임 카메라가 따라갈 몸 (그 몸의 카메라 리그만 켠다). Cinemachine 전환이 끝날 때까지 2.5초 기다림
+                        if (Online) return true; // 온라인: 에디터마다 자기 카메라
                         Send(Vector2.zero);
                         if (cmdTime <= dtLast) owner.UseCamera(cmd[1]);
                         return cmdTime >= 2.5f;
+                    case "role": // role red|blue : 마법 오브젝트를 그 역할 시점으로 보이게 한다 (한 에디터 평가 캡처용, 오프라인만)
+                    {
+                        if (Online) return true;
+                        Send(Vector2.zero);
+                        if (GameServices.Role is OfflineRoleProvider rp) rp.SetRole(cmd[1] == "blue" ? PlayerRole.B_Blue : PlayerRole.A_Red);
+                        return true;
+                    }
                     case "look": // look x z [세로각] : 지금 켜진 카메라가 그 지점을 바라보게 돌린다 (봇은 카메라를 안 돌리므로 평가 캡처용)
                     {
                         Send(Vector2.zero);
@@ -492,41 +637,63 @@ namespace VaroGO.Client
                 return true;
             }
 
+            float refugeSince = -1f; bool dodging;
+            public int z7Dodges, z7Prones, z7Refuges;
             bool Z7Climb()
             {
+                // 2026-12-02 재설계: 폭 ±5m 통로, 대피 홈 k=0..5 (z 303+10k), 짝수 왼쪽·홀수 오른쪽 (홈 안 x ±5~7.5).
+                // 굴러오는 물건이 가까우면 엎드려 넘긴다(모든 물건이 엎드린 사람을 넘어감). 홈에서는 위가 비면 나선다.
                 var p = player.transform.position;
-                float side = name == "red" ? -1f : 1f;
-                if (player.IsDead) { z7Next = -1; Send(Vector2.zero); return false; }
-                if (p.z > 360f && p.y > 20f && player.IsGrounded) { owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s"); return true; }
-                // 목표: 지금 위치보다 앞의 첫 대피 홈 (k=0..5: z 303..353), 마지막은 꼭대기
-                if (z7Next < 0 || (z7Next < 6 && p.z > 303f + 10f * z7Next + 1.5f) || (z7Next > 0 && p.z < 303f + 10f * (z7Next - 1) - 3f))
+                float lane = name == "red" ? -0.8f : 0.8f;
+                if (player.IsDead) { z7Next = -1; proneOn = false; Send(Vector2.zero); return false; }
+                if (p.z > 360f && p.y > 20f && player.IsGrounded) { proneOn = false; owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s 비키기={z7Dodges} 엎드림={z7Prones} 홈={z7Refuges}"); z7Dodges = z7Prones = z7Refuges = 0; return true; }
+                if (z7Next < 0 || (z7Next < 6 && p.z > 303f + 10f * z7Next + 2.5f) || (z7Next > 0 && p.z < 303f + 10f * (z7Next - 1) - 3f))
                 {
                     z7Next = 6;
-                    for (int k = 0; k < 6; k++) if (p.z < 303f + 10f * k - 1.5f) { z7Next = k; break; }
+                    for (int k = 0; k < 6; k++) if (p.z < 303f + 10f * k + 1.5f) { z7Next = k; break; }
                 }
+                bool inRefuge = Mathf.Abs(p.x) > 5.1f;
+                // 피하기 세 가지 (기획 2026-12-03): 움직여 비키기 · 엎드리기 · 홈으로 숨기.
+                // 통로에서 앞(위) 8m 안에 내 줄로 오는 물건이 있으면: 3m 넘게 떨어져 있고 옆이 비면 옆으로 비키고, 아니면 엎드린다
+                bool danger = false; float dodgeX = 0f;
+                if (!inRefuge)
+                    foreach (var d in FindObjectsByType<RollingDebris>(FindObjectsSortMode.None))
+                    {
+                        if (!d.Active) continue; var dp = d.transform.position;
+                        float half = d.transform.localScale.x * 0.5f + 1.6f;
+                        if (dp.z > p.z - 1f && dp.z < p.z + 8f && Mathf.Abs(dp.x - p.x) < half)
+                        {
+                            danger = true;
+                            float side = dp.x > p.x ? -1f : 1f, tx = dp.x + side * (half + 0.4f);
+                            if (dp.z > p.z + 3f && Mathf.Abs(tx) < 4.4f) dodgeX = tx;
+                            break;
+                        }
+                    }
+                if (danger && dodgeX != 0f) { proneOn = false; if (!dodging) z7Dodges++; dodging = true; Send(InputToward(new Vector3(dodgeX - p.x, 0f, 0f))); return false; }
+                dodging = false;
+                if (danger) { if (!proneOn) z7Prones++; proneOn = true; Send(Vector2.zero); return false; }
+                proneOn = false;
                 Vector3 goal;
-                bool inRefuge = Mathf.Abs(p.x) > TrapHalf(p.z) + 0.2f;
-                // 홈 발판은 서로 떨어져 있다 → 홈에서 나설 때는 먼저 같은 높이의 오르막 가장자리로 들어온다
-                var inward = new Vector3(side * (TrapHalf(p.z) - 0.8f), p.y, p.z);
                 if (z7Next < 6)
                 {
-                    float zk = 303f + 10f * z7Next;
-                    var refuge = new Vector3(side * (TrapHalf(zk) + 1.2f), p.y, zk);
-                    var edge = new Vector3(side * (TrapHalf(zk) - 0.8f), p.y, zk);
-                    // 가장자리를 따라 오른 뒤 홈으로 들어간다. 홈에서는 위가 비어야 나선다
-                    if (inRefuge && Mathf.Abs(p.z - zk) < 1.8f)
+                    float zk = 303f + 10f * z7Next, side = z7Next % 2 == 0 ? -1f : 1f;
+                    if (inRefuge && Mathf.Abs(p.z - zk) < 2f && Mathf.Sign(p.x) == side)
                     {
-                        if (!DebrisClear(p.z - 2f)) { Send(Vector2.zero); return false; }
+                        // 홈에서는 최대 5초만 기다린다 (물건이 계속 오면 나가서 비키거나 엎드림)
+                        if (refugeSince < 0f) { refugeSince = cmdTime; z7Refuges++; }
+                        if (!DebrisClear(p.z - 2f, 14f) && cmdTime - refugeSince < 5f) { Send(Vector2.zero); return false; }
+                        refugeSince = -1f;
                         z7Next++;
                         return false;
                     }
-                    if (inRefuge) goal = inward;
-                    else goal = Mathf.Abs(p.z - zk) < 1.2f ? refuge : edge;
+                    if (inRefuge) goal = new Vector3(Mathf.Sign(p.x) * 4.2f, p.y, p.z);           // 홈에서 통로로 나선다
+                    else if (Mathf.Abs(p.z - zk) < 1.2f && Mathf.Abs(p.x - side * 4.2f) < 1.5f) goal = new Vector3(side * 6.4f, p.y, zk); // 홈 안으로
+                    else goal = new Vector3(side * 4.2f, p.y, zk);                                       // 다음 홈 입구로 (비스듬히 가로지름)
                 }
                 else
                 {
-                    if (inRefuge) { if (!DebrisClear(p.z - 2f)) { Send(Vector2.zero); return false; } goal = inward; }
-                    else goal = (p.z < 356f) ? new Vector3(side * 1.5f, p.y, 357f) : new Vector3(side * 1.5f, p.y, 362f);
+                    if (inRefuge) goal = new Vector3(Mathf.Sign(p.x) * 4.2f, p.y, p.z);
+                    else goal = (p.z < 356f) ? new Vector3(lane, p.y, 357f) : new Vector3(lane, p.y, 362f);
                 }
                 Send(InputToward(goal - p));
                 return false;
@@ -551,7 +718,7 @@ namespace VaroGO.Client
                         var other = this == owner.Red ? owner.Blue : owner.Red;
                         return other.IsIdle;
                     }
-                    case "partnerLog": return owner.HasMark(cmd[i + 1]);
+                    case "partnerLog": return owner.HasMark(cmd[i + 1] + suffix);
                     case "maze": // maze round n | maze room red|blue n | maze credit | maze cleared | maze entered n(비트)
                     {
                         var m = owner.Maze != null ? owner.Maze.State : null;
@@ -578,7 +745,7 @@ namespace VaroGO.Client
                             if (zp.role != PlayerRole.None && zp.role != player.Role) continue;
                             var q = zp.transform.position;
                             if (cmd[i] == "platY") { if (q.y >= F(cmd[i + 2])) return true; }
-                            else if (cmd[i] == "platLow") { if (q.y <= F(cmd[i + 2])) return true; }
+                            else if (cmd[i] == "platLow") { if (q.y <= F(cmd[i + 2]) && zp.PositionAt(Z2Sequence.Now + 0.8).y <= F(cmd[i + 2]) + 0.15f) return true; } // 0.8초 뒤에도 낮아야 (막 올라가기 시작한 발판에 걸어가다 빠지지 않게)
                             else if (new Vector2(q.x - F(cmd[i + 2]), q.z - F(cmd[i + 3])).magnitude <= F(cmd[i + 4])) return true;
                         }
                         return false;
@@ -656,22 +823,45 @@ namespace VaroGO.Client
         }
 
         int perfFrames; float perfTime; double perfBatches, perfTris, perfSetPass;
-        public void PerfBegin() { perfFrames = 0; perfTime = 0; perfBatches = perfTris = perfSetPass = 0; }
+        // 병목 구분용: 메인 스레드·렌더 스레드·GPU 시간(ms). 에디터에서 값이 없으면 0으로 나온다
+        Unity.Profiling.ProfilerRecorder recMain, recRender, recGpu;
+        double perfMain, perfRender, perfGpu;
+        public void PerfBegin()
+        {
+            perfFrames = 0; perfTime = 0; perfBatches = perfTris = perfSetPass = 0; perfMain = perfRender = perfGpu = 0;
+            UnityEngine.FrameTimingManager.CaptureFrameTimings();
+            if (!recMain.Valid) recMain = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "CPU Main Thread Frame Time");
+            if (!recRender.Valid) recRender = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "CPU Render Thread Frame Time");
+            if (!recGpu.Valid) recGpu = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "GPU Frame Time");
+        }
         public void PerfSample()
         {
             perfFrames++; perfTime += Time.unscaledDeltaTime;
             perfBatches += UnityEditor.UnityStats.batches; perfTris += UnityEditor.UnityStats.triangles; perfSetPass += UnityEditor.UnityStats.setPassCalls;
+            UnityEngine.FrameTimingManager.CaptureFrameTimings();
+            perfMain += recMain.Valid ? recMain.LastValue * 1e-6 : 0;
+            perfRender += recRender.Valid ? recRender.LastValue * 1e-6 : 0;
+            perfGpu += recGpu.Valid ? recGpu.LastValue * 1e-6 : 0;
         }
         public void PerfEnd(string name)
         {
             if (perfFrames == 0) return;
-            Log($"PERF {name} fps={perfFrames / Mathf.Max(perfTime, 0.001f):F1} 배치={perfBatches / perfFrames:F0} 삼각형={perfTris / perfFrames:F0} setpass={perfSetPass / perfFrames:F0} 카메라={camOwner}");
+            Log($"PERF {name} fps={perfFrames / Mathf.Max(perfTime, 0.001f):F1} 배치={perfBatches / perfFrames:F0} 삼각형={perfTris / perfFrames:F0} setpass={perfSetPass / perfFrames:F0} 메인ms={perfMain / perfFrames:F1} 렌더ms={perfRender / perfFrames:F1} GPUms={perfGpu / perfFrames:F1} 카메라={camOwner}");
         }
 
         // 봇끼리 맞추는 표시: "mark 이름" 명령 대신 Run 스크립트에서 Mark를 쓴다
         readonly HashSet<string> marks = new HashSet<string>();
-        public bool HasMark(string m) => marks.Contains(m);
-        public static void Mark(string m) { if (Instance != null) { Instance.marks.Add(m); Instance.Log("표시 " + m); } }
+        public bool HasMark(string m) => marks.Contains(m) || fileMarks.Contains(m);
+        public static void Mark(string m)
+        {
+            if (Instance == null) return;
+            Instance.marks.Add(m); Instance.Log("표시 " + m);
+            if (Online)
+            {
+                try { System.IO.Directory.CreateDirectory(DuoDir); System.IO.File.AppendAllText(MarksFile, m + "\n"); }
+                catch (System.IO.IOException e) { Instance.Log("표시 파일 쓰기 실패 " + e.Message); }
+            }
+        }
     }
 }
 #endif

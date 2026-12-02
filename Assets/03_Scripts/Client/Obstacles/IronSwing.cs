@@ -18,6 +18,8 @@ namespace VaroGO.Client
         [SerializeField] Vector3[] anchorOffsets = new Vector3[0];
         [Tooltip("줄 굵기")]
         [SerializeField] float chainThickness = 0.09f;
+        [Tooltip("줄 겉모습 (사슬 고리 묶음, 줄마다 하나). 넣으면 줄과 같은 자리·방향으로 따라가고 늘리지 않는다. 비우면 줄 막대를 그대로 보인다")]
+        [SerializeField] Transform[] chainVisuals = new Transform[0];
 
         Vector3 Anchor(int i) => originPos + anchorOffsets[i];
         float SuspensionLength => anchorOffsets != null && anchorOffsets.Length > 0 ? Mathf.Max(1f, anchorOffsets[0].y) : 10f;
@@ -47,6 +49,9 @@ namespace VaroGO.Client
                 chains[i].position = (bottom + anchor) * 0.5f;
                 chains[i].rotation = Quaternion.FromToRotation(Vector3.up, delta);
                 chains[i].localScale = new Vector3(chainThickness, delta.magnitude * 0.5f, chainThickness);
+                // 사슬 고리 묶음: 진자라 줄 길이가 거의 일정하므로 위치·방향만 맞춘다 (가운데 기준)
+                if (chainVisuals != null && i < chainVisuals.Length && chainVisuals[i])
+                    chainVisuals[i].SetPositionAndRotation(chains[i].position, chains[i].rotation);
             }
         }
     }

@@ -15,9 +15,10 @@ namespace VaroGO.Client
         int PendingSlot { get; }      // 예고 중인 칸 (-1 = 없음)
         float PendingLane { get; }
         float PendingSize { get; }
+        float PendingDir { get; }     // 대각선 굴림: 출발 옆 속도 (m/s, 0 = 곧게)
         double WarnUntil { get; }     // 게임 시계 기준 예고가 끝나는 시각
 
-        void SetPending(int slot, float lane, float size, double warnUntil);
+        void SetPending(int slot, float lane, float size, float dir, double warnUntil);
         void SetActive(int slot, bool active, float size, bool hop);
     }
 
@@ -32,10 +33,11 @@ namespace VaroGO.Client
         public int PendingSlot { get; private set; } = -1;
         public float PendingLane { get; private set; }
         public float PendingSize { get; private set; }
+        public float PendingDir { get; private set; }
         public double WarnUntil { get; private set; }
 
-        public void SetPending(int slot, float lane, float size, double warnUntil)
-        { PendingSlot = slot; PendingLane = lane; PendingSize = size; WarnUntil = warnUntil; }
+        public void SetPending(int slot, float lane, float size, float dir, double warnUntil)
+        { PendingSlot = slot; PendingLane = lane; PendingSize = size; PendingDir = dir; WarnUntil = warnUntil; }
 
         public void SetActive(int slot, bool active, float size, bool hop)
         {

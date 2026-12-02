@@ -19,6 +19,8 @@ namespace VaroGO.Client
         [SerializeField] float phase;
         [Tooltip("예고 표시 시간 (초)")]
         [SerializeField] float warnSeconds = 1.1f;
+        [Tooltip("예고 원판을 발사 지점보다 이만큼 위에 띄운다 (m). 발사 지점이 용암 높이라 그네에서 안 보여서 (5단계 평가 1회차)")]
+        [SerializeField] float warningLift = 6.5f;
         [Tooltip("날아가는 시간 (초)")]
         [SerializeField] float flightSeconds = 2.5f;
         [Tooltip("포물선 꼭대기 높이 (m)")]
@@ -58,7 +60,13 @@ namespace VaroGO.Client
             float local = Mathf.Repeat(t, period);
             bool forward = cycle % 2 == 0;
             bool active = local >= warnSeconds && local < warnSeconds + flightSeconds;
-            if (warning) { warning.gameObject.SetActive(local < warnSeconds); warning.position = forward ? L : R; }
+            if (warning)
+            {
+                warning.gameObject.SetActive(local < warnSeconds);
+                warning.position = (forward ? L : R) + Vector3.up * warningLift;
+                // 원판을 세워 입구 쪽(-z)을 보게 한다: 그네 위·입구에서 둥글게 보이도록 (평가 3회차: 수평이면 납작한 선으로 보임)
+                if (warningLift > 0.01f) warning.rotation = Quaternion.FromToRotation(Vector3.up, Vector3.back);
+            }
             if (projectile) projectile.gameObject.SetActive(active);
             if (active && projectile)
             {

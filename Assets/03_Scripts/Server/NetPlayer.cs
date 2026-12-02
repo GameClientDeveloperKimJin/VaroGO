@@ -102,6 +102,11 @@ namespace VaroGO.Net
             if (!HasStateAuthority) return;
             TryAssignRole();
             ApplyPendingTeleport();
+            // 공유 모드 보간이 Render에서 내 transform을 화면용 중간값(뒤처진 위치)으로 바꾸고, 틱 전에 시뮬레이션 값으로 되돌린다.
+            // 그런데 CharacterController는 물리 쪽 위치를 따로 들고 있어서 되돌린 값이 반영되지 않으면 뒤처진 위치에서 이동을 시작한다
+            // → 틱마다 이동이 깎여 온라인에서 걷기 4.1m/s·점프 1.15m로 줄었다 (2026-12-03 MPPM 측정, 정상 6m/s·1.6m).
+            // 이동 계산 직전에 물리 위치를 transform에 맞춘다.
+            Physics.SyncTransforms();
             inTick = true;
             try { sim.Simulate(Runner.DeltaTime); }
             finally { inTick = false; }

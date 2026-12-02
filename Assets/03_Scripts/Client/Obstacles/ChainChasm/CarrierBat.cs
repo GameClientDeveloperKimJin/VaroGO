@@ -106,6 +106,8 @@ namespace VaroGO.Client
                         carried = victim;
                         carrier.rotation = victim.transform.rotation;
                         victim.SetSeat(carrier, false);
+                        // 내 눈에 안 보이는 박쥐였다면 나르는 동안 보여 준다 (무엇에 잡혔는지 알게)
+                        if (visual) { var mv = visual.GetComponent<MagicVisibility>(); if (mv) mv.Flash(grabSeconds); }
                     }
                     else if ((k >= 1f || victim.IsDead) && carried == victim) Release();
                 }

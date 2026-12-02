@@ -21,6 +21,11 @@ namespace VaroGO.Client.EditorTools
         const string JoinOnlyKey = "VaroGO.PerfAutoRun.JoinOnly";
         const string JoinOnlyMenu = "VaroGO/Perf/Auto Run Join Only";
         static readonly string CodeFile = Path.Combine(Path.GetTempPath(), "varogo_perf_room.txt");
+        // Stage2 온라인 듀오 (2026-12-03): 자동 접속은 같고, 코스 도착 뒤 PerfTour 대신 두 에디터 모두 듀오 봇(DuoPlaytest 온라인)을 시작한다.
+        // 경로는 메인 에디터에서 DuoPlaytestStage2Route 함수를 불러 보낸다. 시작 코스는 TitleScene NetBootstrap.courseScene(로컬로 Stage2).
+        const string DuoKey = "VaroGO.PerfAutoRun.Stage2Duo";
+        const string DuoMenu = "VaroGO/Stage2/Online Duo Run";
+        static bool Duo { get => EditorPrefs.GetBool(DuoKey, false); set => EditorPrefs.SetBool(DuoKey, value); }
 
         enum Step { Title, WaitList, CreateOrJoin, InRoom, WaitCourse, Settle, Touring, Done }
 
@@ -40,6 +45,7 @@ namespace VaroGO.Client.EditorTools
                 isMain = MppmCloneSceneGuard.IsMainEditor() && !JoinOnly;
                 playStart = EditorApplication.timeSinceStartup;
                 if (isMain && File.Exists(CodeFile)) File.Delete(CodeFile);
+                if (isMain && Duo) DuoPlaytest.ResetOnlineFiles();
                 Go(Step.Title);
             };
         }
@@ -49,6 +55,17 @@ namespace VaroGO.Client.EditorTools
 
         [MenuItem(MenuPath, true)]
         static bool ToggleValidate() { Menu.SetChecked(MenuPath, Enabled); return true; }
+
+        [MenuItem(DuoMenu)]
+        static void ToggleDuo()
+        {
+            Duo = !Duo;
+            Enabled = Duo; // 듀오를 켜면 자동 접속도 켜고, 끄면 같이 끈다
+            Debug.Log("[Perf] Stage2 Online Duo " + (Duo ? "ON (Auto Run ON)" : "OFF (Auto Run OFF)"));
+        }
+
+        [MenuItem(DuoMenu, true)]
+        static bool ToggleDuoValidate() { Menu.SetChecked(DuoMenu, Duo); return true; }
 
         [MenuItem(JoinOnlyMenu)]
         static void ToggleJoinOnly() { JoinOnly = !JoinOnly; Debug.Log("[Perf] Auto Run Join Only " + (JoinOnly ? "ON" : "OFF")); }
@@ -121,10 +138,21 @@ namespace VaroGO.Client.EditorTools
                     return;
 
                 case Step.WaitCourse:
-                    if (net != null && net.State == SessionState.InGame && scene.Contains("PlayScene_") && LocalPlayer() != null) Go(isMain ? Step.Settle : Step.Done);
+                    if (net != null && net.State == SessionState.InGame && scene.Contains("PlayScene_") && LocalPlayer() != null) Go(isMain || Duo ? Step.Settle : Step.Done);
                     return;
 
                 case Step.Settle:
+                    if (Duo)
+                    {
+                        // 두 캐릭터가 모두 생기고 3초 뒤 듀오 봇 시작 (이 에디터의 내 캐릭터만 움직임)
+                        if (inStep < 3 || PlayerController.All.Count < 2) return;
+                        if (!Every(1)) return;
+                        var r = DuoPlaytest.Begin(false, null);
+                        PerfZoneLogger.Event("duo:" + r);
+                        Debug.Log("[Perf] Stage2 듀오 봇 시작: " + r + (isMain ? " (메인)" : " (클론)"));
+                        if (r == "OK" || r == "이미 시작됨") Go(Step.Done);
+                        return;
+                    }
                     if (inStep < 5) return; // 도착 직후 스폰 지점 모습도 기록
                     PerfZoneLogger.Event("tour:" + PerfTour.Begin());
                     Go(Step.Touring);
