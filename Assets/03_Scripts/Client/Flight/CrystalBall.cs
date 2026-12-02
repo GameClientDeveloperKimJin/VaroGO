@@ -12,6 +12,10 @@ namespace VaroGO.Client
         [Tooltip("상호작용 거리 (m)")]
         [SerializeField, Min(0.5f)] float range = 2.5f;
         [SerializeField] Transform orb;
+        [Tooltip("상호작용 표시(링+E)를 띄울 지점. 비우면 구슬(Orb)")]
+        [SerializeField] Transform promptPoint;
+        [Tooltip("표시에 붙일 동작 문구. 비우면 링+화살표+E 키만")]
+        [SerializeField] string promptLabel = "수정구 만지기";
 
         PlayerController subscribed;
         Vector3 orbBaseScale = Vector3.one;
@@ -57,6 +61,9 @@ namespace VaroGO.Client
                 foreach (var p in PlayerController.All)
                     if (p != null && p.IsLocal && (p.transform.position - transform.position).sqrMagnitude < range * range) { near = p; break; }
             Subscribe(near);
+            Vector3 point = promptPoint != null ? promptPoint.position : orb != null ? orb.position : transform.position + Vector3.up;
+            if (near != null) InteractPrompt.Show(near, point, promptLabel);
+            else if (Waiting) InteractPrompt.Hint(point); // 먼 표시: 부를 수 있을 때만
 
             if (orb == null) return;
             float glow = Waiting ? 1f + 0.1f * Mathf.Sin(Time.time * 3f) * (near != null ? 2f : 1f) : 0.85f;
@@ -85,10 +92,10 @@ namespace VaroGO.Client
             AudioSource.PlayClipAtPoint(TempSfx.Chime, Camera.main != null ? Camera.main.transform.position : transform.position, 0.8f);
         }
 
-        // 그레이박스용 임시 안내. UI가 들어오면 교체한다.
+        // 상호작용 표시 UI가 없을 때만 그레이박스 글자
         void OnGUI()
         {
-            if (subscribed == null) return;
+            if (subscribed == null || InteractPrompt.HasUi) return;
             var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 20 };
             GUI.Label(new Rect(0, Screen.height * 0.65f, Screen.width, 30), "E: 수정구 만지기", style);
         }

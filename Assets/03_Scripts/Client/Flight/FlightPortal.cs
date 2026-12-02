@@ -30,6 +30,10 @@ namespace VaroGO.Client
         [Tooltip("돌아가는 소용돌이 모양 (선택)")]
         [SerializeField] Transform spinVisual;
         [SerializeField] float spinSpeed = 120f;
+        [Tooltip("상호작용 표시(링+E)를 띄울 지점. 비우면 소용돌이 모양, 그것도 없으면 포탈 가운데 (높이 절반)")]
+        [SerializeField] Transform promptPoint;
+        [Tooltip("표시에 붙일 동작 문구. 비우면 링+화살표+E 키만")]
+        [SerializeField] string promptLabel = "포탈로 들어가기";
 
         ISwitchState state;
         PlayerController subscribed;
@@ -76,6 +80,10 @@ namespace VaroGO.Client
             if (!launched)
             {
                 Subscribe(requireInteract && ready && localInside ? LocalPlayer() : null);
+                Vector3 point = promptPoint != null ? promptPoint.position
+                    : spinVisual != null ? spinVisual.position : transform.position + Vector3.up * (height * 0.5f);
+                if (subscribed != null) InteractPrompt.Show(subscribed, point, promptLabel);
+                else if (requireInteract && !localInside) InteractPrompt.Hint(point); // 먼 표시 (안에서 파트너 기다리는 중엔 글자 안내만)
                 if (!requireInteract && ready) RequestLaunch();
                 return;
             }
@@ -155,13 +163,13 @@ namespace VaroGO.Client
             return d.sqrMagnitude <= radius * radius;
         }
 
-        // 그레이박스용 임시 안내. UI가 들어오면 교체한다
+        // 상호작용 표시 UI가 있으면 E 안내는 그쪽이 띄운다. 파트너 기다림 안내는 계속 글자로
         void OnGUI()
         {
             if (launched || !localInside) return;
             string text;
             if (inside < needed) text = "파트너를 기다리는 중… (1/2)";
-            else if (requireInteract) text = "E: 포탈로 들어가기";
+            else if (requireInteract && !InteractPrompt.HasUi) text = "E: 포탈로 들어가기";
             else return;
             style ??= new GUIStyle(GUI.skin.box) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
             var size = style.CalcSize(new GUIContent(text));

@@ -16,7 +16,12 @@ namespace VaroGO.Client
         [SerializeField] GlassBridge bridge;
         [Tooltip("탑뷰 동안 내 화면에서만 숨길 것 (천장 등). 켜 있던 렌더러만 숨겼다가 돌려 놓는다")]
         [SerializeField] Renderer[] hideWhileViewing;
+        [Tooltip("상호작용 표시(링+E)를 띄울 지점. 비우면 장치 모델 윗면")]
+        [SerializeField] Transform promptPoint;
+        [Tooltip("표시에 붙일 동작 문구. 비우면 링+화살표+E 키만")]
+        [SerializeField] string promptLabel = "위에서 보기";
         bool[] hiddenStates;
+        Renderer[] modelRenderers;
 
         PlayerController inRange;
         PlayerController viewer;
@@ -121,6 +126,8 @@ namespace VaroGO.Client
         {
             // 순간이동(추락 복귀·디버그 move 등)으로 범위를 벗어나면 OnTriggerExit가 오지 않는다 → 직접 거리로 확인
             if (inRange != null && viewer == null && !StillInRange(inRange)) SetInRange(null);
+            if (inRange != null && viewer == null) InteractPrompt.Show(inRange, PromptPoint(), promptLabel);
+            else if (viewer == null) InteractPrompt.Hint(PromptPoint()); // 먼 표시 (거리 컷은 UI가)
             if (viewer == null) return;
             // 죽거나 다른 연출(좌석 등)에 들어가면 닫는다
             if (viewer.IsDead || viewer.IsSeated || !viewer.isActiveAndEnabled) { Close(); return; }
@@ -133,10 +140,18 @@ namespace VaroGO.Client
             if (Time.frameCount != openedFrame && pressed) Close();
         }
 
-        // 그레이박스용 임시 안내. UI가 들어오면 교체한다.
+        Vector3 PromptPoint()
+        {
+            if (promptPoint != null) return promptPoint.position;
+            if (modelRenderers == null) modelRenderers = GetComponentsInChildren<Renderer>(true);
+            return PromptPoints.TopOf(modelRenderers, transform.position + Vector3.up);
+        }
+
+        // 상호작용 표시 UI가 없을 때만 회색 글자. 탑뷰 중 "돌아가기"는 화면 안내라 계속 글자로 둔다
         void OnGUI()
         {
             if (inRange == null) return;
+            if (viewer == null && InteractPrompt.HasUi) return;
             var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 20 };
             GUI.Label(new Rect(0, Screen.height * 0.65f, Screen.width, 30), viewer != null ? "E: 돌아가기" : "E: 위에서 보기", style);
         }
