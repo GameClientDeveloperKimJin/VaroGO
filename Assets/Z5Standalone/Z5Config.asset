@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0324fbfd0f69a043888e8b9c127f5fc, type: 3}
+  m_Name: Z5Config
+  m_EditorClassIdentifier: Assembly-CSharp::HiddenPath.Z5Standalone.Z5Config
+  roomSize: 18
+  wallHeight: 7
+  doorWidth: 3.6
+  seed: 51204
+  keyCount: 4
+  trapCount: 2
+  randomSeedOnPlay: 1
+  initiallyRedOpen: 1
+  developerTools: 1
+  trapOnEntry: 1
+  requireBothAtSeal: 1
+  sharedKeys: 1
+  interactionRange: 3.2
+  switchCooldown: 0.65
+  nextScene: 
+  horizontal: 01000000010000000000000001000000ffffffff00000000ffffffff01000000ffffffff010000000000000001000000
+  vertical: 000000000000000000000000010000000100000000000000010000000100000000000000ffffffff0000000000000000
