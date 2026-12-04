@@ -130,8 +130,14 @@ namespace VaroGO.Client
             else if (QteNow - s.StartTime > QteTotal) outcome = 2; // 시간 안에 못 누름
             if (outcome == 0) return false;
             s.SetOutcome(outcome, QteNow);
-            if (outcome == 1) { StartClimb(true); return true; }
+            if (outcome == 1)
+            {
+                if (bound && stunned) Free(); // 기절: 깨어남
+                else StartClimb(true);
+                return true;
+            }
             if (Mathf.Max(1, s.Attempt) < MaxAttempts) return false; // 기회 남음: 매달린 채 다음 기회
+            if (bound && stunned) return true; // 기절: 기회를 다 써도 그대로 기절 (파트너가 E로 다시 시도)
             ReleaseLedge();
             return true;
         }
@@ -139,7 +145,7 @@ namespace VaroGO.Client
         // 매달리지 않게 됐는데(죽음·순간이동 등) QTE가 남아 있으면 실패로 닫는다
         void UpdateQteOwnerSafety()
         {
-            if (hanging || (!IsLocal && GameServices.IsOnline)) return;
+            if (hanging || (bound && stunned) || (!IsLocal && GameServices.IsOnline)) return;
             var s = QteState;
             if (QteLive(s)) s.SetOutcome(2, QteNow);
         }
@@ -199,7 +205,8 @@ namespace VaroGO.Client
             if (qteSeenSeq != s.Seq)
             {
                 qteSeenSeq = s.Seq;
-                StartPullUpPose(Partner);
+                if (Partner.IsStunned) StartWakePose(Partner);
+                else StartPullUpPose(Partner);
             }
             if (pullUpUntil < simTime + 0.1f) pullUpUntil = simTime + 0.1f;
         }
@@ -302,7 +309,7 @@ namespace VaroGO.Client
             prefix = action = null;
             if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return false;
             if (bound || rescuing || hanging || climbing || TryGetRescueQteView(out _)) return false;
-            if (ledgeRescuer) action = "끌어올리기";
+            if (ledgeRescuer) action = Partner != null && Partner.IsStunned ? "깨우기" : "끌어올리기";
             else if (carried != null) action = "던지기";
             else if (grabbedPushable != null)
             {

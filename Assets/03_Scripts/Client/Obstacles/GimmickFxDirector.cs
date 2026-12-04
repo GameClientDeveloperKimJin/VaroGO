@@ -269,7 +269,9 @@ namespace VaroGO.Client
         void OnBound(PlayerController p)
         {
             var at = p.transform.position + Vector3.up * 0.9f;
-            Burst(at, new Color(0.35f, 0.55f, 0.22f, 1f), 22, 2.2f, new Vector2(0.06f, 0.14f));
+            // 기절(Z7 롤러)은 노란 별가루, 가시 묶임은 초록 파편
+            var color = p.IsStunned ? new Color(1f, 0.85f, 0.25f, 1f) : new Color(0.35f, 0.55f, 0.22f, 1f);
+            Burst(at, color, 22, 2.2f, new Vector2(0.06f, 0.14f));
             AudioSource.PlayClipAtPoint(TempSfx.Oof, at, 0.7f);
             if (p.IsLocal) Shake(at, BoundImpulse);
         }

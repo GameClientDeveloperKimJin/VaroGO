@@ -1,5 +1,36 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2628293630861485
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7477823901032540160}
+  m_Layer: 0
+  m_Name: Rope_Lip
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7477823901032540160
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2628293630861485}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.069999695, z: -5.3799973}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6482355638620633815}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &397278052301047641
 GameObject:
   m_ObjectHideFlags: 0
@@ -243,6 +274,7 @@ Transform:
   - {fileID: 4216159901839656579}
   - {fileID: 7519858990361650814}
   - {fileID: 6872280742766498851}
+  - {fileID: 7477823901032540160}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &3753654123008435032
@@ -267,6 +299,19 @@ MonoBehaviour:
   useRange: 2.5
   waitRange: 2.5
   pullSeconds: 3.5
+  ropeLip: {fileID: 7477823901032540160}
+  ropeWidth: 0.07
+  heldCoilSize: 0.42
+  heldCoilOffset: {x: 0.05, y: -0.15, z: 0.08}
+  hangOut: 0.45
+  hangDrop: 1.75
+  climbSeconds: 0.6
+  pullCount: 3
+  coilPromptPoint: {fileID: 0}
+  anchorPromptPoint: {fileID: 0}
+  pickLabel: "\uBC27\uC904 \uC90D\uAE30"
+  hookLabel: "\uBC27\uC904 \uAC78\uAE30"
+  pullLabel: "\uB04C\uC5B4\uC62C\uB9AC\uAE30"
 --- !u!114 &8447145535528315758
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -324,7 +369,7 @@ Transform:
   m_GameObject: {fileID: 4507233323497308426}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: -7.1499996, z: -5.199997}
+  m_LocalPosition: {x: 0, y: -7.15, z: -6}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -536,7 +581,7 @@ Transform:
   m_GameObject: {fileID: 8555869233484116482}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.05000019, z: -0.80000305}
+  m_LocalPosition: {x: 0, y: 0.05000019, z: -4.5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

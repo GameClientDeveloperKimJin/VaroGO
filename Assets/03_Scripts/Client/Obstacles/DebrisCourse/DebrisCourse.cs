@@ -4,13 +4,13 @@ using VaroGO.Shared;
 namespace VaroGO.Client
 {
     // Stage2 Z7 교차 롤러 (사다리꼴 오르막). 누가 오르막에 있으면 꼭대기에서 예고 표시 → 물건 하나를 굴려 보낸다.
-    // 크기 0.8~1.7 (20%는 거대 2.5~3), 25%는 튀는 물건, 40%는 비스듬히(예고 원판에 화살표). 모든 물건은 엎드린 사람을 넘어간다. 레드만/블루만 보이는 물건은 칸마다 정해 둔다(RollingDebris의 Visual).
+    // 크기 0.8~1.7 (20%는 거대 2.5~3), 25%는 튀는 물건, 40%는 비스듬히. 예고는 롤러 모양 유령(2026-12-04 2차 피드백: 원판·화살표 대신). 모든 물건은 엎드린 사람을 넘어간다. 레드만/블루만 보이는 물건은 칸마다 정해 둔다(RollingDebris의 Visual).
     // 판정 주인(오프라인 = 이 PC, 온라인 = 방장)만 고르고 굴린다. 다른 PC는 공유 상태와 NetworkTransform으로 같은 것을 본다.
     // 출처: 기획자 시제품 Assets/Stage2_Z7/Z7Course.cs (2026-12-02), 좌표는 z +64.
     public class DebrisCourse : MonoBehaviour
     {
         [SerializeField] RollingDebris[] pool = new RollingDebris[0];
-        [Tooltip("예고 표시 원판")]
+        [Tooltip("출발 예고: 롤러 모양 유령 (Ghost_Body 아래 롤러 메시 + Footprint 바닥 그림자). 떨어질 자리 표시와 같은 구조")]
         [SerializeField] Transform warning;
         [Tooltip("누군가 이 z 범위(월드)에 있으면 굴린다")]
         [SerializeField] Vector2 activeZ = new Vector2(294f, 360f);
@@ -18,7 +18,7 @@ namespace VaroGO.Client
         [SerializeField] float spawnZ = 355f;
         [Tooltip("출발 높이 기준 (오르막 꼭대기 바닥)")]
         [SerializeField] float spawnBaseY = 20.4f;
-        [Tooltip("예고 원판 높이")]
+        [Tooltip("예고 바닥 높이 (아래로 쏜 광선이 바닥을 못 찾을 때)")]
         [SerializeField] float warningY = 20.45f;
         [Tooltip("이 z보다 내려가면 사라진다 (월드)")]
         [SerializeField] float despawnZ = 297f;
@@ -37,9 +37,7 @@ namespace VaroGO.Client
         [SerializeField, Range(0, 1)] float diagonalChance = 0.4f;
         [Tooltip("비스듬한 물건의 출발 옆 빠르기 범위 (m/s)")]
         [SerializeField] Vector2 diagonalSpeed = new Vector2(1.2f, 2.6f);
-        [Tooltip("예고 원판 위 방향 화살표 (비스듬할 때만 켜짐). 원판 크기가 바뀌므로 원판의 자식이 아니라 따로 둔다")]
-        [SerializeField] Transform warningArrow;
-        [Tooltip("떠오른 물건이 떨어질 자리 표시 원판 (물건마다 하나씩 복제해서 쓴다)")]
+        [Tooltip("떠오른 물건이 떨어질 자리 표시 유령 (물건마다 하나씩 복제해서 쓴다)")]
         [SerializeField] Transform landingMarker;
 
         LocalDebrisCourseState local;
@@ -105,22 +103,15 @@ namespace VaroGO.Client
             if (warning)
             {
                 if (warning.gameObject.activeSelf != warn) warning.gameObject.SetActive(warn);
-                if (!warn && warningArrow && warningArrow.gameObject.activeSelf) warningArrow.gameObject.SetActive(false);
                 if (warn)
                 {
-                    warning.position = new Vector3(s.PendingLane, warningY, spawnZ);
-                    warning.localScale = new Vector3(s.PendingSize * 2f, 0.04f, s.PendingSize * 2f);
-                    if (warningArrow)
-                    {
-                        // 화살표: 굴러갈 방향 (아래쪽 -z + 옆 속도). 원판 크기와 상관없이 같은 크기로
-                        bool diag = Mathf.Abs(s.PendingDir) > 0.01f;
-                        if (warningArrow.gameObject.activeSelf != diag) warningArrow.gameObject.SetActive(diag);
-                        if (diag)
-                        {
-                            warningArrow.rotation = Quaternion.LookRotation(new Vector3(s.PendingDir, 0f, -4f).normalized, Vector3.up);
-                            warningArrow.position = warning.position + Vector3.up * 0.05f;
-                        }
-                    }
+                    // 롤러가 놓일 자리 바로 아래 바닥에, 출발 때 축 방향(월드 X) 그대로
+                    var top = new Vector3(s.PendingLane, spawnBaseY + s.PendingSize + 0.5f, spawnZ);
+                    Vector3 ground = new Vector3(top.x, warningY, top.z), normal = Vector3.up;
+                    if (Physics.Raycast(top, Vector3.down, out var hit, s.PendingSize + 4f, ~0, QueryTriggerInteraction.Ignore)
+                        && hit.collider.GetComponentInParent<PlayerController>() == null && hit.collider.GetComponentInParent<RollingDebris>() == null)
+                    { ground = hit.point; normal = hit.normal; }
+                    RollingDebris.PlaceGhost(warning, ground, normal, Vector3.right, s.PendingSize);
                 }
             }
         }

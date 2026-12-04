@@ -31,6 +31,8 @@ namespace VaroGO.Net
         [Networked] public NetworkBool Hanging { get; set; }
         [Networked] public NetworkBool Carrying { get; set; }
         [Networked] public NetworkBool Dead { get; set; }
+        // 기절 (Z7 롤러, 2026-12-04): Bound의 한 종류. 상대 화면의 깨우기 안내·별 표시 기준
+        [Networked] public NetworkBool Stunned { get; set; }
         // 버섯 수직 점프 횟수: 상대 PC가 Jumped 이벤트를 일반 점프와 구분하는 기준 (값이 바뀌면 버섯 점프)
         [Networked] public int MushroomJumpCount { get; set; }
 
@@ -119,6 +121,7 @@ namespace VaroGO.Net
                 Hanging = controller.IsHangingNow;
                 Carrying = controller.IsCarryingNow;
                 Dead = controller.IsDead;
+                Stunned = controller.IsStunnedLocal;
                 MushroomJumpCount = controller.MushroomJumpCount;
             }
         }
@@ -129,6 +132,7 @@ namespace VaroGO.Net
             controller.SetRemoteProne(Prone);
             controller.SetRemoteGimmickPose(ThrowCharging, Pushing);
             controller.SetRemoteLifeState(Bound, Hanging, Carrying, Dead);
+            controller.SetRemoteStunned(Stunned);
             controller.SetRemoteMushroomJumps(MushroomJumpCount);
         }
 

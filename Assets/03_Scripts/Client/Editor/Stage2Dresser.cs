@@ -49,8 +49,9 @@ namespace VaroGO.Client.EditorTools
         static readonly string[] Z6Skip = { "Lava_", "IronSwing_", "Central_Wire_", "Chain_", "Overhead_Anchor_Beam", "Moving_Saw_", "Saw_Travel_Rail", "Timed_Lava_Jet", "Eruption_Warning_Ring", "Bat_" };
         static readonly Zone[] Zones =
         {
-            new Zone { name = "Z0", roots = new[] { "Z0_Entrance" }, area = MinMax(new Vector3(-11, -3, -5), new Vector3(11, 12, 14.6f)) },
-            new Zone { name = "Z1", roots = new[] { "Z1_GlassMemory_5x6" }, area = MinMax(new Vector3(-14, -10, 14.6f), new Vector3(14, 15, 60)) },
+            // 2026-12-04: Z1 유리 다리 줄 간격을 넓히며 Z0·관측 발판을 z −3.5 옮김 → 경계 14.6 → 11.1
+            new Zone { name = "Z0", roots = new[] { "Z0_Entrance" }, area = MinMax(new Vector3(-11, -3, -8.5f), new Vector3(11, 12, 11.1f)) },
+            new Zone { name = "Z1", roots = new[] { "Z1_GlassMemory_5x6" }, area = MinMax(new Vector3(-14, -10, 11.1f), new Vector3(14, 15, 60)) },
             new Zone { name = "Z3", roots = new[] { "Z3_Warehouse_Puzzle", "Z3_RequiredRoute", "Z3_Optional_StackAndRescue", "Z3_Z5_Link/Rest_Connector" }, area = MinMax(new Vector3(-86, 0, 70), new Vector3(-30.9f, 30, 135)), extra = new[] { MinMax(new Vector3(-31, 3, 108), new Vector3(10, 25, 127)) } },
             new Zone { name = "Z2", roots = new[] { "Z2_PartnerControlledPlatforms", "Z2_CooperativeCrossing/A_Red_Lane", "Z2_CooperativeCrossing/B_Blue_Lane" }, area = MinMax(new Vector3(-32, -10, 60.01f), new Vector3(19, 22, 102.6f)) },
             // Z5 미로: 벽(SquareRoom_ReinforcedWall)은 붕괴 때 내려앉으므로 겉모습을 벽의 자식으로 단다. 방 바닥은 6m 모듈(개수 절반 이하).
@@ -252,6 +253,139 @@ namespace VaroGO.Client.EditorTools
             foreach (var mr in dress.GetComponentsInChildren<MeshRenderer>(true)) GameObjectUtility.SetStaticEditorFlags(mr.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             return "바닥 " + floors.Length + ", 돌담 " + walls.Length;
+        }
+
+        // 맵 전체 천장 덮기 (2026-12-04 사용자 요청: 던전이라 하늘이 보이지 않게).
+        // 천장이 없던 구역마다 어두운 천장 판(Ceilings_HideForTopView/Ceiling_Fill_*)을 벽 꼭대기 높이에 깔고, 6m 칸마다 FW01 천장 모듈로 꾸민다.
+        // 이미 천장이 있는 칸(기존 천장·Z5 함정 천장)은 모듈을 건너뛴다. 천장이 벽보다 높은 곳은 채움 벽(Fill_Enclosure)으로 막는다.
+        // 판·모듈은 그림자를 드리우지 않는다(밝기 유지·그림자 비용). 다시 실행하면 지우고 새로 만든다.
+        // (이름, x0, x1, z0, z1, 천장 밑면 높이)
+        static readonly (string name, float x0, float x1, float z0, float z1, float h)[] CeilingFills =
+        {
+            ("Z1_Rise", -6f, 6f, 51.5f, 60f, 9.5f),
+            ("Z2_Main", -18.6f, 18.6f, 60f, 96f, 16f), // 2026-12-04: 13→16 (후반 발판 위 카메라가 천장 위로 빠지던 문제)
+            ("Z2_North", -31f, 18.6f, 96f, 103.5f, 16f),
+            ("Z3_South", -84f, -30.5f, 70f, 86f, 21.5f),
+            ("Z3_West", -84f, -63.5f, 86f, 122f, 21.5f),
+            ("Z3_North", -84f, -30.5f, 122f, 134f, 21.5f),
+            ("Plaza", -31f, 67.3f, 103.5f, 132.5f, 17f),
+            ("Z5_Over", -31f, 67.3f, 132.5f, 232.5f, 11.45f), // 함정 천장(11.04~11.39) 바로 위: 무너졌을 때 하늘이 보이지 않게
+            ("Z6", -15f, 15f, 232.5f, 298f, 18.2f),
+            ("Z7_298", -12.5f, 12.5f, 298f, 306f, 16f),
+            ("Z7_306", -12.5f, 12.5f, 306f, 314f, 17.5f),
+            ("Z7_314", -12.5f, 12.5f, 314f, 322f, 19.5f),
+            ("Z7_322", -12.5f, 12.5f, 322f, 330f, 21f),
+            ("Z7_330", -12.5f, 12.5f, 330f, 338f, 22.2f),
+            ("Z7_338", -12.5f, 12.5f, 338f, 346f, 23.9f),
+            ("Z7_346", -12.5f, 12.5f, 346f, 354f, 25.5f),
+            ("Z7_354", -12.5f, 12.5f, 354f, 369.5f, 26.4f),
+        };
+        // 채움 벽 (이름, x0, x1, z0, z1, 아래, 위): 천장이 기존 벽보다 높은 곳·바깥으로 열린 곳
+        static readonly (string name, float x0, float x1, float z0, float z1, float y0, float y1)[] EnclosureFills =
+        {
+            ("Z2_West_Top", -19.2f, -18f, 60f, 96f, 10f, 16.5f),
+            ("Z2_East_Top", 18f, 19.2f, 60f, 96f, 10f, 16.5f),
+            ("Z2_Sealed_Top", -17.6f, 17.6f, 101.9f, 103.4f, 15.8f, 17.2f),
+            ("Z3Link_North_Top", -31f, -17.6f, 100.4f, 101.9f, 14.8f, 17.2f),
+            ("Plaza_North", 17.6f, 67.3f, 102.9f, 104.1f, -2f, 17.2f),
+            ("Plaza_East", 66.3f, 67.5f, 103.5f, 132.5f, -2f, 17.2f),
+            ("Z5_Front_Top", -31f, 67.3f, 131.5f, 132.7f, 11f, 17.2f),
+            // 2차 (2026-12-04): 옆으로 나갈 수 있던 곳 막기 (충돌 있음)
+            ("Z0Z1_Header", -12.5f, 12.5f, 10f, 10.5f, 6f, 10.6f),     // Z0(폭 18) → Z1(폭 24) 넓어지는 자리 윗부분
+            ("Z0Z1_West", -12.5f, -9f, 10f, 10.5f, -8f, 6f),          // 관측 발판 옆 모서리 → Z0 벽 바깥
+            ("Z0Z1_East", 9f, 12.5f, 10f, 10.5f, -8f, 6f),
+            ("Z1Rise_West", -4.2f, -3f, 52f, 60f, -2f, 9.6f),         // Z1 출구 경사로 양옆
+            ("Z1Rise_East", 3f, 4.2f, 52f, 60f, -2f, 9.6f),
+            ("Z2_South_West", -18.6f, -3f, 59f, 60f, -2f, 16.3f),     // Z2 시작 바닥 남쪽 가장자리
+            ("Z2_South_East", 3f, 18.6f, 59f, 60f, -2f, 16.3f),
+            ("Z2_South_Header", -3f, 3f, 58.7f, 59.9f, 9.5f, 16.3f),  // Z1 경사로 → Z2 입구 위 (Z2 천장을 16으로 올리며 생긴 틈)
+            ("Z5Fore_West", -31.2f, -30f, 131.5f, 136.5f, 5.4f, 11.5f), // Z5 앞마당 양 끝
+            ("Z5Fore_East", 66f, 67.5f, 131.5f, 136.5f, 5.4f, 11.5f),
+            ("Z6_North_West", -14.2f, -3.3f, 292f, 293.2f, -2f, 18.2f), // Z6 출구 발판 → Z7 통로 바깥 비탈
+            ("Z6_North_East", 3.3f, 14.2f, 292f, 293.2f, -2f, 18.2f),
+            ("Z6_North_Top", -3.3f, 3.3f, 292f, 293.2f, 14.4f, 18.2f),
+            ("Summit_West", -5.7f, -4.5f, 358f, 366f, 19.8f, 26.5f),   // Z7 꼭대기 양옆
+            ("Summit_East", 4.5f, 5.7f, 358f, 366f, 19.8f, 26.5f),
+            ("Z8Entry_West", -4.7f, -3.3f, 366f, 370f, 19.8f, 27.5f), // 꼭대기 → Z8 입구 통로 양옆
+            ("Z8Entry_East", 3.3f, 4.7f, 366f, 370f, 19.8f, 27.5f),
+            ("Z2Reunion_East", 17f, 18.6f, 96f, 103f, -5f, 16.2f),   // Z2 재회 발판 동쪽 끝 (Z2 벽이 z 96에서 끝남)
+            ("Plaza_West", -31f, -30f, 110f, 131.6f, 4.8f, 13f),      // 광장 서쪽 끝 → Z3 위층 회랑 아래 빈 곳 (Z3 출구 문은 y 13.2 위라 그대로)
+        };
+
+        [MenuItem("VaroGO/Stage2/천장 채우기 (맵 전체 덮기)")]
+        static void FillCeilingsMenu() => Debug.Log("[Stage2Dresser] " + FillCeilings());
+
+        public static string FillCeilings()
+        {
+            if (Application.isPlaying) return "Play 중에는 안 됨";
+            var scene = EditorSceneManager.GetActiveScene();
+            if (scene.path != ScenePath) return "PlayScene_Stage2를 열어야 함";
+            var root = GameObject.Find(RootName).transform;
+            var group = root.Find("Dungeon_Spatial_Pass/Ceilings_HideForTopView");
+            var dressRoot = root.Find(DressName);
+            if (group == null || dressRoot == null) return "천장 묶음 또는 Stage2_Dress 없음";
+            log = new StringBuilder();
+            prefabCache.Clear(); boundsCache.Clear();
+
+            // 다시 실행: 지난번 것 지우기
+            foreach (Transform c in group.Cast<Transform>().Where(c => c.name.StartsWith("Ceiling_Fill_")).ToList()) Undo.DestroyObjectImmediate(c.gameObject);
+            var oldDress = dressRoot.Find("CeilingFill"); if (oldDress) Undo.DestroyObjectImmediate(oldDress.gameObject);
+            var pass = root.Find("Dungeon_Spatial_Pass");
+            var oldEnc = pass.Find("Fill_Enclosure"); if (oldEnc) Undo.DestroyObjectImmediate(oldEnc.gameObject);
+
+            // 이미 있는 천장 (꺼진 Z5 함정 천장 포함)
+            var existing = new List<Bounds>();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (!(t.name.StartsWith("Ceiling_Vault") || t.name.StartsWith("Ceiling_Ceiling") || t.name == "Ceiling_Falls_On_Trap")) continue;
+                var s = t.lossyScale;
+                if (t.GetComponent<MeshFilter>() != null) existing.Add(new Bounds(t.position, s));
+                else foreach (var r in t.GetComponentsInChildren<Renderer>(true)) existing.Add(r.bounds);
+            }
+            bool Covered(Vector3 p) => existing.Any(b => p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z);
+
+            var plateMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Stage2_Rough/Materials/Look_Mortar.mat");
+            var wallMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Stage2_Rough/Materials/Walls.mat");
+            var dress = NewChild(dressRoot, "CeilingFill");
+            var cb = LocalBounds(Ceiling);
+            int plates = 0, modules = 0, skipped = 0;
+            foreach (var f in CeilingFills)
+            {
+                var plate = Block(group, "Ceiling_Fill_" + f.name, new Vector4(f.x0, f.x1, f.z0, f.z1), f.h + 0.5f, 1f, plateMat);
+                Object.DestroyImmediate(plate.GetComponent<Collider>());
+                var pr = plate.GetComponent<MeshRenderer>();
+                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                plates++;
+                var g = NewChild(dress, "Ceiling_" + f.name);
+                float w = f.x1 - f.x0, d = f.z1 - f.z0;
+                int nx = Mathf.Max(1, Mathf.RoundToInt(w / 6f)), nz = Mathf.Max(1, Mathf.RoundToInt(d / 6f));
+                for (int i = 0; i < nx; i++)
+                    for (int j = 0; j < nz; j++)
+                    {
+                        var cpos = new Vector3(f.x0 + (i + 0.5f) * w / nx, f.h, f.z0 + (j + 0.5f) * d / nz);
+                        if (Covered(cpos)) { skipped++; continue; }
+                        var go = Fit(Ceiling, g, cpos - Vector3.up * (cb.size.y * 0.5f - 0.05f), Quaternion.identity, new Vector3(w / nx, cb.size.y, d / nz), true);
+                        foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        modules++;
+                    }
+            }
+
+            // 채움 벽: 회색 도형(충돌 있음)을 만들고 FW01 벽으로 꾸민다
+            zoneCeilings = new List<Transform>();
+            var enc = NewChild(pass, "Fill_Enclosure");
+            var encDress = NewChild(dress, "Enclosure");
+            foreach (var e in EnclosureFills)
+            {
+                var t = Block(enc, "Fill_Wall_" + e.name, new Vector4(e.x0, e.x1, e.z0, e.z1), (e.y0 + e.y1) * 0.5f, e.y1 - e.y0, wallMat);
+                DressWall(encDress, t);
+                Hide(t);
+                foreach (var r in encDress.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Stage2CeilingView.Apply();
+            return $"천장 판 {plates}, 천장 모듈 {modules} (이미 덮인 칸 {skipped} 건너뜀), 채움 벽 {EnclosureFills.Length}\n" + log;
         }
 
         static Transform Block(Transform parent, string name, Vector4 r, float cy, float h, Material mat)

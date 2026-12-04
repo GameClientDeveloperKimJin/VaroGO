@@ -155,7 +155,7 @@ namespace VaroGO.Client.EditorTools
             string[] paths =
             {
                 "Assets/02_Prefabs/Client/Level/Switches/Set_RopeRescue.prefab", "Assets/02_Prefabs/Net/Level/Switches/Set_RopeRescue_Net.prefab",
-                "Assets/02_Prefabs/Client/Level/Magic/Set_GlassBridge_5x6.prefab", "Assets/02_Prefabs/Net/Level/Magic/Set_GlassBridge_5x6_Net.prefab",
+                "Assets/02_Prefabs/Client/Level/Magic/Set_GlassBridge_5x5.prefab", "Assets/02_Prefabs/Net/Level/Magic/Set_GlassBridge_5x5_Net.prefab",
             };
             var trim = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/04_Resources/Map/TriForge Assets/Fantasy Worlds - Forest/Prefabs/Ruins/Interior/P_FW01_Ruins_Int_Floor_Trim_4m_01.prefab");
             foreach (var path in paths)

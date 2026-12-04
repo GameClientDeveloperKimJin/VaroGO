@@ -159,6 +159,19 @@ namespace VaroGO.Client
             ? carryHand.position + transform.rotation * tuning.carryHandOffset
             : transform.position + transform.rotation * tuning.carryOffset;
 
+        // ---------- 외부 연출용 (Z3 밧줄 구조 등, 2026-12-04) ----------
+        // 동기화하지 않는다: 각 PC가 공유 단계·이벤트를 보고 자기 화면의 캐릭터(로컬·원격 모두)에 직접 켠다.
+        /// <summary>오른손 위치 (모델이 없으면 가슴 높이 오른쪽)</summary>
+        public Vector3 RightHandPoint => carryHand != null && carryHand.gameObject.activeInHierarchy
+            ? carryHand.position
+            : transform.position + Vector3.up * 1.1f + transform.right * 0.3f;
+        /// <summary>켜 두는 동안 매달림 자세(두 손을 위로)를 보인다</summary>
+        public bool ExternalHangPose { get; set; }
+        /// <summary>턱 위로 넘어 올라가는 동작 한 번</summary>
+        public void PlayClimbAnim() => SetAnimTrigger(ClimbHash);
+        /// <summary>파트너를 끌어올리는 동작 한 번</summary>
+        public void PlayPullUpAnim() => SetAnimTrigger(PullUpHash);
+
         float SapSpeedMultiplier
         {
             get
@@ -212,6 +225,8 @@ namespace VaroGO.Client
         {
             if (!bound) return;
             bound = false;
+            stunned = false;
+            bothStunLatched = false;
             rescueCount = 0;
             pendingShakes = 0;
             immuneUntil = simTime + tuning.rescueImmunity;
@@ -224,13 +239,15 @@ namespace VaroGO.Client
             // 온라인: 이 PC의 로컬이 묶인 사람 / 오프라인: 보낸 역할이 아닌 쪽(더미)
             bool mine = GameServices.IsOnline ? IsLocal : Role != from;
             if (!mine) return;
-            if (bound) pendingShakes++;
+            if (bound && stunned) { ledgeRescueShakes++; ledgeRescueFrom = from; } // 기절(Z7 롤러): 매달림 구출 QTE와 같은 요청
+            else if (bound) pendingShakes++;
             else if (hanging) { ledgeRescueShakes++; ledgeRescueFrom = from; } // 매달림 구출도 같은 요청을 쓴다 (계약 §3.9)
         }
 
         void UpdateBound(float dt)
         {
-            if (bound)
+            if (bound && stunned) UpdateStun(dt);
+            else if (bound)
             {
                 boundFor += dt;
                 if (pendingShakes > 0)
@@ -246,6 +263,7 @@ namespace VaroGO.Client
             // 둘 다 묶이거나 매달리면(서로 구해 줄 수 없음) 잠시 뒤 체크포인트에서 부활 (각 PC가 자기 플레이어를 Die)
             if (!IsLocal) return;
             var partner = Partner;
+            if (UpdateBothStunned(partner, dt)) return;
             bool stuck = bound || hanging;
             if (stuck && partner != null && (partner.IsBound || partner.IsHanging))
             {
@@ -266,7 +284,7 @@ namespace VaroGO.Client
             rescuing = false;
             if (!IsLocal || bound || dead) { lastShakeSign = 0; return; }
             var partner = Partner;
-            if (partner == null || !partner.IsBound ||
+            if (partner == null || !partner.IsBound || partner.IsStunned ||
                 (partner.transform.position - transform.position).sqrMagnitude > tuning.rescueRange * tuning.rescueRange)
             {
                 lastShakeSign = 0;
@@ -294,6 +312,13 @@ namespace VaroGO.Client
         }
 
         // ---------- 절벽 붙잡기 ----------
+
+        // 이 시간(초) 동안 절벽·가장자리를 붙잡지 못하게 한다 (예: Z1 가짜 유리 칸을 밟아 떨어질 때 옆 칸을 잡지 못하게)
+        public void BlockLedgeGrab(float seconds)
+        {
+            ledgeRegrabAt = Mathf.Max(ledgeRegrabAt, simTime + Mathf.Max(0f, seconds));
+            DisarmLedgeAssist();
+        }
 
         void TryLedgeGrab()
         {
@@ -491,7 +516,7 @@ namespace VaroGO.Client
         void UpdateLedgeRescuer()
         {
             var partner = Partner;
-            ledgeRescuer = IsLocal && !bound && !hanging && !climbing && !dead && partner != null && partner.HangingForRescue &&
+            ledgeRescuer = IsLocal && !bound && !hanging && !climbing && !dead && partner != null && (partner.HangingForRescue || partner.IsStunned) &&
                 (partner.transform.position - transform.position).sqrMagnitude <= tuning.ledgeRescueRange * tuning.ledgeRescueRange;
             if (!ledgeRescuer) ledgeRescueSent = 0;
         }
@@ -1278,8 +1303,9 @@ namespace VaroGO.Client
         void UpdateGimmickAnimator()
         {
             if (animator == null || animator.runtimeAnimatorController == null) return;
-            SetAnimBool(HangingHash, IsHanging);
+            SetAnimBool(HangingHash, IsHanging || ExternalHangPose);
             SetAnimBool(BoundHash, IsBound);
+            UpdateStunFx();
             SetAnimBool(StruggleHash, InSap);
             SetAnimBool(CarryingHash, IsCarrying && Time.time - pickUpStartedAt >= PickUpCarryBlendTime);
             SetAnimBool(ThrowChargingHash, Simulated ? throwCharging : remoteThrowCharging);
