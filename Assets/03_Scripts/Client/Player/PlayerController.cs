@@ -195,7 +195,7 @@ namespace VaroGO.Client
             UpdateCarry();
             bool ledgeBusy = hanging || climbing;
             // 혼자 테스트(오프라인): 묶였을 때 상호작용 키(E)로 스스로 푼다. 온라인에서는 동료가 A/D로 풀어 줘야 한다
-            if (interact && bound && IsLocal && !GameServices.IsOnline) Free();
+            if (interact && bound && !stunned && IsLocal && !GameServices.IsOnline) Free();
             if (interact && !bound && !ledgeBusy)
             {
                 if (!TryCarryInteract()) Interacted?.Invoke();
@@ -204,7 +204,7 @@ namespace VaroGO.Client
             if (push && !bound && !ledgeBusy && FindPushable() == null) TryPush();
             if (pushedPending) ApplyPushed();
 
-            if (interact && hanging) QtePressHanger(); // 구출 QTE: 매달린 쪽 타이밍 입력
+            if (interact && (hanging || (bound && stunned))) QtePressHanger(); // 구출 QTE: 매달린(기절한) 쪽 타이밍 입력
 
             // P18: 절벽에 매달리거나 올라가는 동안에는 일반 이동을 하지 않는다
             if (climbing || hanging)
@@ -409,6 +409,8 @@ namespace VaroGO.Client
             ResetLedge();
             ResetProne();
             bound = false;
+            stunned = false;
+            bothStunLatched = false;
             Raise(PlayerEvent.Died);
         }
 

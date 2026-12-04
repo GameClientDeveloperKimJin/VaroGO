@@ -5,8 +5,9 @@ namespace VaroGO.Client
 {
     // Stage2 Z7 굴러오는 물건 하나 (바위·항아리·통·석상 조각·부러진 기둥·쇠붙이). DebrisCourse가 켜고 끈다.
     // 판정 주인 PC만 물리로 굴리고(중력·마찰·튀는 물리 재질), 다른 PC는 NetworkTransform 위치를 그대로 그린다.
-    // 맞으면 넉백 (사용자 결정 2026-12-02: 시제품대로). 모든 물건은 엎드린 사람을 뛰어넘는다 (5단계 평가 1회차 사용자 결정: 엎드리기가 주된 회피).
-    // 공중에 뜬 동안은 떨어질 자리와 맞는 범위를 바닥 원판으로 보여 준다 (모든 PC가 같은 계산).
+    // 맞으면 기절 (사용자 결정 2026-12-04, 이전: 넉백). 기절 중 또 맞으면 그 사람만 체크포인트로. 색과 상관없이 둘 다 맞는다(보이는 것만 각자 색).
+    // 맞으면 넉백 (사용자 결정 2026-12-02: 시제품대로 — 2026-12-04 기절로 바뀜, 아래 넉백 값은 쓰지 않는다). 모든 물건은 엎드린 사람을 뛰어넘는다 (5단계 평가 1회차 사용자 결정: 엎드리기가 주된 회피).
+    // 공중에 뜬 동안은 떨어질 자리에 롤러 모양 유령과 바닥 그림자를 보여 준다 (모든 PC가 같은 계산. 2026-12-04 2차 피드백: 원판 대신).
     // 출처: 기획자 시제품 Assets/Stage2_Z7/Z7Debris.cs (2026-12-02).
     [RequireComponent(typeof(Rigidbody))]
     public class RollingDebris : MonoBehaviour
@@ -34,6 +35,7 @@ namespace VaroGO.Client
         [Tooltip("이 시간(초) 동안 거의 안 움직이면 사라진다 (둥글지 않은 물건이 통로를 막지 않게)")]
         [SerializeField] float stuckSeconds = 2.5f;
 
+        const float MaxRealSpeed = 40f; // 이보다 빠르면 순간이동으로 본다 (실제 롤러는 15m/s 안쪽)
         Rigidbody body;
         Collider[] colliders;
         Vector3 home;
@@ -110,7 +112,11 @@ namespace VaroGO.Client
             var p = transform.position;
             velocity = (p - lastPos) / Mathf.Max(Time.fixedDeltaTime, 0.0001f);
             lastPos = p;
+            // 순간이동(제자리로 돌아감·출발 자리로 옮김, 상대 PC는 NetworkTransform이 한 번에 옮김)은 빠르기가 아니다.
+            // 2026-12-04 온라인 회귀: 클론에서 166m/s로 계산돼 굴러오지도 않은 롤러에 기절함 (이전 넉백 이상값 119.5와 같은 원인)
+            if (velocity.sqrMagnitude > MaxRealSpeed * MaxRealSpeed) velocity = Vector3.zero;
             if (!active) return;
+            IgnorePlayers();
             if (!body.isKinematic) HopOverProne();
             HitLocalPlayers();
         }
@@ -119,18 +125,38 @@ namespace VaroGO.Client
         Transform landingMarker;
         public void SetLandingMarker(Transform m) { landingMarker = m; }
 
+        /// <summary>롤러 유령 배치: 바닥 점·법선, 롤러 축, 크기(지름). 유령의 로컬 X = 롤러 축, 로컬 Y = 바닥 법선.
+        /// 깜빡이지 않는다 (2026-12-05 피드백: 투명도 깜빡임 제거)</summary>
+        public static void PlaceGhost(Transform marker, Vector3 ground, Vector3 normal, Vector3 axis, float size)
+        {
+            axis = Vector3.ProjectOnPlane(axis, normal);
+            if (axis.sqrMagnitude < 0.0001f) axis = Vector3.ProjectOnPlane(Vector3.right, normal);
+            axis.Normalize();
+            marker.SetPositionAndRotation(ground + normal * 0.03f, Quaternion.LookRotation(Vector3.Cross(axis, normal), normal));
+            marker.localScale = Vector3.one * size;
+        }
+
+        // 표시가 켜졌다 꺼졌다 하지 않게: 짧은 튐(공중 0.25초 미만)에는 켜지 않고,
+        // 켜진 뒤 예측이 잠깐 끊겨도(경사 요철·원격 빠르기 흔들림) 0.2초는 마지막 자리에 둔다
+        const float MarkerMinAir = 0.25f, MarkerHold = 0.2f;
+        float markerSeenAt = float.NegativeInfinity;
+
         void Update()
         {
             if (landingMarker == null) return;
+            bool on = landingMarker.gameObject.activeSelf;
             bool show = false;
-            if (active && TryPredictLanding(out var point, out var normal, out float t) && t > 0.08f)
+            if (active)
             {
-                show = true;
-                float d = transform.localScale.x + hitDistance * 2f; // 맞는 범위 = 물건 지름 + 양쪽 판정 거리
-                landingMarker.SetPositionAndRotation(point + normal * 0.04f, Quaternion.FromToRotation(Vector3.up, normal));
-                landingMarker.localScale = new Vector3(d, 1f, d);
+                if (TryPredictLanding(out var point, out var normal, out float t) && t > (on ? 0.08f : MarkerMinAir))
+                {
+                    show = true;
+                    markerSeenAt = Time.time;
+                    PlaceGhost(landingMarker, point, normal, transform.up, transform.localScale.x); // 롤러 축 = 원기둥 충돌체의 로컬 Y
+                }
+                else if (on && Time.time - markerSeenAt < MarkerHold) show = true;
             }
-            if (landingMarker.gameObject.activeSelf != show) landingMarker.gameObject.SetActive(show);
+            if (on != show) landingMarker.gameObject.SetActive(show);
         }
 
         // 공중이면 지금 빠르기와 중력으로 떨어질 자리를 구한다 (바닥에 닿아 있으면 false)
@@ -151,6 +177,20 @@ namespace VaroGO.Client
                 prev = next;
             }
             return false;
+        }
+
+        // 캐릭터와는 물리로 부딪히지 않는다 (맞음은 HitLocalPlayers가 거리로 판정). 기절해 쓰러진 사람에 막혀 멈추지 않고 지나간다
+        readonly HashSet<Collider> ignored = new HashSet<Collider>();
+        void IgnorePlayers()
+        {
+            foreach (var pl in PlayerController.All)
+            {
+                if (pl == null) continue;
+                var cc = pl.GetComponent<CharacterController>();
+                if (cc == null || ignored.Contains(cc)) continue;
+                ignored.Add(cc);
+                foreach (var c in colliders) if (c != null) Physics.IgnoreCollision(c, cc, true);
+            }
         }
 
         // 앞에 엎드린 사람이 있으면 뛰어올라 넘어간다 (모든 물건)
@@ -180,20 +220,21 @@ namespace VaroGO.Client
             foreach (var pl in PlayerController.All)
             {
                 if (pl == null || !pl.IsLocal || pl.IsDead || pl.IsSeated) continue;
+                bool wasStunned = pl.IsStunned;
                 if (pl.IsProne) continue; // 엎드리면 모든 물건이 넘어간다
                 if (hits.TryGetValue(pl, out float t) && Time.time - t < 1f) continue;
                 Vector3 chest = pl.transform.position + Vector3.up * 0.9f;
                 Vector3 point = colliders.Length > 0 ? colliders[0].ClosestPoint(chest) : transform.position;
                 if (Vector3.Distance(chest, point) > hitDistance) continue;
                 Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
-                if (Vector3.Dot(flat, chest - transform.position) <= 0f) continue;
-                if (pl.Launch(flat.normalized * Mathf.Clamp(speed * knockScale, knockMin, knockMax) + Vector3.up * knockUp))
-                {
-                    hits[pl] = Time.time;
-                    // 내 눈에 안 보이는 물건이면 맞은 순간 잠깐 보여 준다
-                    if (visual) { var mv = visual.GetComponent<MagicVisibility>(); if (mv) mv.Flash(0.8f); }
-                    Debug.Log($"[Z7] {name} → {pl.Role} 넉백 (빠르기 {speed:F1})");
-                }
+                // 기절해 쓰러진 사람은 방향 상관없이 맞는다 (롤러가 지나가는 중)
+                if (!wasStunned && Vector3.Dot(flat, chest - transform.position) <= 0f) continue;
+                int result = pl.RollerHit();
+                if (result == 0) continue;
+                hits[pl] = Time.time;
+                // 내 눈에 안 보이는 물건이면 맞은 순간 잠깐 보여 준다
+                if (visual) { var mv = visual.GetComponent<MagicVisibility>(); if (mv) mv.Flash(0.8f); }
+                Debug.Log($"[Z7] {name} → {pl.Role} {(result == 1 ? "기절" : "기절 중 또 맞음 → 체크포인트")} (빠르기 {speed:F1})");
             }
         }
     }

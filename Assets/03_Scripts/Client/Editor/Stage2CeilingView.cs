@@ -43,7 +43,26 @@ namespace VaroGO.Client.EditorTools
             if (targets.Count == 0) return;
             var svm = SceneVisibilityManager.instance;
             if (Visible) svm.Show(targets.ToArray(), true);
-            else svm.Hide(targets.ToArray(), true);
+            else
+            {
+                svm.Hide(targets.ToArray(), true);
+                EnableSceneVisibility();
+            }
+        }
+
+        // 씬 뷰 툴바의 '숨김 적용' 토글(눈 아이콘)이 꺼져 있으면 숨김이 무시되어 천장이 보인다 → 켠다 (내부 속성이라 리플렉션)
+        static void EnableSceneVisibility()
+        {
+            var prop = typeof(SceneView).GetProperty("sceneVisActive",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            if (prop == null || !prop.CanWrite) return;
+            foreach (var o in SceneView.sceneViews)
+            {
+                var view = o as SceneView;
+                if (view == null || (bool)prop.GetValue(view, null)) continue;
+                prop.SetValue(view, true, null);
+                view.Repaint();
+            }
         }
 
         static List<GameObject> Targets()

@@ -59,8 +59,7 @@ namespace HiddenPath.Stage2Z2.Editor
                     Box("Deck",vis,pos-Vector3.up*.2f,new Vector3(2.8f,.4f,2.8f),color,false);
                     for(int s=-1;s<=1;s+=2){Box("Rim",vis,pos+new Vector3(s*1.35f,.035f,0),new Vector3(.1f,.07f,2.8f),gold,false);Box("Rim",vis,pos+new Vector3(0,.035f,s*1.35f),new Vector3(2.8f,.07f,.1f),gold,false);}
                     platform.rim=Box("Activation_Indicator",vis,pos+Vector3.up*.04f,new Vector3(.7f,.08f,.7f),color,false).GetComponent<Renderer>();
-                    // Raised arrows use a small number of cubes. No floating authoring labels.
-                    if(i%3!=2)for(int s=-1;s<=1;s+=2)Box("Motion_Glyph",vis,pos+new Vector3(s*.2f,.095f,.3f),new Vector3(.12f,.06f,.6f),gold,false).transform.Rotate(0,s*40,0);
+                    // 2026-12-04: 발판 위 이동 화살표(Motion_Glyph)는 기획 피드백으로 뺐다.
                     if(side==0)seq.redPlatforms[i]=platform;else seq.bluePlatforms[i]=platform;
                     var wait=new Vector3(sign*(8+(i%2==0?3:-3)),2.55f+i*.6f,70.4f+i*4.8f);
                     Box("WaitStone_"+(i+1),lane,new Vector3(wait.x,(wait.y-6)/2,wait.z),new Vector3(2.2f,wait.y+6,2.2f),stone);

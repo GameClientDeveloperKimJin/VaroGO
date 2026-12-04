@@ -220,5 +220,17 @@ namespace VaroGO.Client
         public float bothBoundRespawnDelay = 2f;
         [Tooltip("0보다 크면 이 시간(초)이 지나면 혼자서도 풀린다. 0 = 파트너가 풀어줘야만 풀림")]
         public float boundAutoFreeSeconds = 0f;
+
+        [Header("기절 (Stage2 Z7 롤러, 2026-12-04)")]
+        [Tooltip("기절한 직후 이 시간(초) 동안은 또 맞아도 처음으로 돌아가지 않는다 (같은 롤러에 연달아 맞는 것 방지)")]
+        public float stunHitGrace = 1f;
+        [Tooltip("혼자 테스트(오프라인)에서 기절이 저절로 풀리는 시간 (초). 0 = 안 풀림")]
+        public float stunOfflineAutoWake = 4f;
+        [Tooltip("둘 다 기절하면 이 시간(초) 뒤 둘 다 체크포인트에서 다시 시작한다 (한 명이 먼저 또 맞아 사라져도 나머지도 따라간다)")]
+        public float bothStunResetDelay = 0.8f;
+        [Tooltip("기절한 동안 머리 위에 도는 별 (없으면 안 보임)")]
+        public GameObject stunFx;
+        [Tooltip("별 높이 (발에서 m)")]
+        public float stunFxHeight = 1.95f;
     }
 }

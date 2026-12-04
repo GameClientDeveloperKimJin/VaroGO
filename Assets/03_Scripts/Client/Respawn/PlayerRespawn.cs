@@ -88,6 +88,15 @@ namespace VaroGO.Client
             RecordDeathCause();
         }
 
+        // 기믹이 추락을 직접 처리하는 동안 높이 사망을 잠시 막는다 (예: Stage2 Z1 유리 다리 추락 보기).
+        // KillZone 트리거와 Kill() 호출은 그대로 된다
+        float heightKillSuppressedUntil = float.NegativeInfinity;
+
+        public void SuppressHeightKill(float seconds)
+        {
+            heightKillSuppressedUntil = Mathf.Max(heightKillSuppressedUntil, Time.time + seconds);
+        }
+
         // 다음 부활 한 번만 체크포인트 대신 이 위치에서 한다 (예: Stage2 Z5 미로 붕괴 → 각자 자기 시작 방).
         // 공용 체크포인트 저장은 바꾸지 않는다. 가루 연출·페이드·대기 시간은 일반 사망과 같다
         bool respawnOverride;
@@ -144,7 +153,7 @@ namespace VaroGO.Client
                 fadeAlpha = Mathf.MoveTowards(fadeAlpha, 0f, Time.deltaTime / Mathf.Max(0.01f, fadeInDuration));
                 // 씬에 StageKillHeight가 있으면 그 값을 쓴다 (씬마다 바닥 높이가 다름)
                 float limit = StageKillHeight.Current ?? killHeight;
-                if (transform.position.y < limit) Kill();
+                if (transform.position.y < limit && Time.time >= heightKillSuppressedUntil) Kill();
             }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

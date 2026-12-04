@@ -71,7 +71,7 @@ namespace VaroGO.Client.EditorTools
             return log.ToString();
         }
 
-        // Z2 발판: 판(Deck)·날개(L_Wing) 모양에 MagicPlatform을 맞추고 역할 색을 입힌다. 표시등(rim)·이동 화살표는 남긴다.
+        // Z2 발판: 판(Deck)·날개(L_Wing) 모양에 MagicPlatform을 맞추고 역할 색을 입힌다. 표시등(rim)은 남긴다 (이동 화살표 Motion_Glyph는 2026-12-04 삭제).
         static void DressZ2Platforms()
         {
             var mp = AssetDatabase.LoadAssetAtPath<GameObject>(MagicPlatformPath);
@@ -172,7 +172,7 @@ namespace VaroGO.Client.EditorTools
             int off = 0;
             foreach (Transform t in root.Find("Z1_GlassMemory_5x6/Bridge_30_GlassTiles_SWITCH_OFF"))
                 if (t.name == "Frame") { var mr = t.GetComponent<MeshRenderer>(); if (mr && mr.enabled) { mr.enabled = false; } off++; }
-            foreach (var path in new[] { "Assets/02_Prefabs/Client/Level/Magic/Set_GlassBridge_5x6.prefab", "Assets/02_Prefabs/Net/Level/Magic/Set_GlassBridge_5x6_Net.prefab" })
+            foreach (var path in new[] { "Assets/02_Prefabs/Client/Level/Magic/Set_GlassBridge_5x5.prefab", "Assets/02_Prefabs/Net/Level/Magic/Set_GlassBridge_5x5_Net.prefab" })
             {
                 var pr = PrefabUtility.LoadPrefabContents(path);
                 try
@@ -217,8 +217,13 @@ namespace VaroGO.Client.EditorTools
         const string GlassMatPath = "Assets/04_Resources/Material/Client/Stage2Glass/M_Stage2_Glass.mat";
         const string RuneMatPath = "Assets/04_Resources/Material/Client/Stage2Glass/M_Stage2_GuideRune.mat";
 
+        // VARCO 유리판(2026-12-04)이 있으면 그 공용 유리 재질을 그대로 쓴다 (색·투명도는 재질 파일에서 직접 조절)
+        const string VarcoGlassMatPath = "Assets/04_Resources/Material/Client/Z1GlassTile/M_Z1Glass_Common.mat";
+
         static Material GlassMat()
         {
+            var varco = AssetDatabase.LoadAssetAtPath<Material>(VarcoGlassMatPath);
+            if (varco != null) return varco;
             if (!AssetDatabase.IsValidFolder("Assets/04_Resources/Material/Client/Stage2Glass")) AssetDatabase.CreateFolder("Assets/04_Resources/Material/Client", "Stage2Glass");
             var m = AssetDatabase.LoadAssetAtPath<Material>(GlassMatPath);
             if (m == null)
@@ -278,31 +283,13 @@ namespace VaroGO.Client.EditorTools
             }
             sb.AppendLine("문턱 → 돌 문지방");
 
-            // 바닥 안내 표시(화살표·착지·구조 대기) → 빛나는 금색 룬. 모양·위치는 그대로
+            // 바닥 안내 표시(화살표·착지·구조 대기·쌓기 자리)는 쓰지 않는다 (2026-12-04 사용자 결정: 스테이지2 안내 표시 전부 삭제).
+            // 기획자 빌더를 다시 돌려 생겼으면 여기서 지운다
             int marks = 0;
-            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true).ToList())
-            {
-                var n = r.name;
-                if (n.StartsWith("To_Storage_Arrow")) { r.sharedMaterial = rune; marks++; }
-                else if (n == "Drop_Landing_Marker" || n == "Rescue_Floor_Mark")
-                {
-                    // 꽉 찬 네모 → 빛나는 테두리 틀(가운데는 바닥이 보이게)
-                    var t = r.transform; var s = t.lossyScale; float w = 0.16f;
-                    for (int i = 0; i < 4; i++)
-                    {
-                        var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        Object.DestroyImmediate(strip.GetComponent<Collider>());
-                        strip.name = "GuideFrame_" + n; strip.transform.SetParent(fin, false);
-                        bool xEdge = i < 2; float sign = i % 2 == 0 ? 1 : -1;
-                        strip.transform.rotation = t.rotation;
-                        strip.transform.position = t.position + t.rotation * (xEdge ? new Vector3(sign * (s.x * 0.5f - w * 0.5f), 0, 0) : new Vector3(0, 0, sign * (s.z * 0.5f - w * 0.5f)));
-                        strip.transform.localScale = xEdge ? new Vector3(w, s.y, s.z) : new Vector3(s.x, s.y, w);
-                        var sr = strip.GetComponent<MeshRenderer>(); sr.sharedMaterial = rune; sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    }
-                    r.enabled = false; marks++;
-                }
-            }
-            sb.AppendLine("안내 표시 " + marks + "개 → 금색 룬 (네모는 테두리 틀)");
+            foreach (var t in root.GetComponentsInChildren<Transform>(true).Where(x => x.name.StartsWith("To_Storage_Arrow")
+                || x.name == "Drop_Landing_Marker" || x.name == "Rescue_Floor_Mark" || x.name == "Stack_Target_Footprint").ToList())
+            { Object.DestroyImmediate(t.gameObject); marks++; }
+            sb.AppendLine("안내 표시 " + marks + "개 삭제");
 
             // 관측대 수정구 빛(작은 푸른 점광원, 그림자 없음)
             var console = root.Find("Z1_GlassMemory_5x6/Observation_Console");
@@ -340,7 +327,7 @@ namespace VaroGO.Client.EditorTools
             sb.AppendLine("Z3 위층 조명 강화, 출구 다리 횃불 2개, 착지 발판 빛");
 
             // 세트 프리팹 유리판에도 같은 재질
-            foreach (var path in new[] { "Assets/02_Prefabs/Client/Level/Magic/Set_GlassBridge_5x6.prefab", "Assets/02_Prefabs/Net/Level/Magic/Set_GlassBridge_5x6_Net.prefab" })
+            foreach (var path in new[] { "Assets/02_Prefabs/Client/Level/Magic/Set_GlassBridge_5x5.prefab", "Assets/02_Prefabs/Net/Level/Magic/Set_GlassBridge_5x5_Net.prefab" })
             {
                 var pr = PrefabUtility.LoadPrefabContents(path);
                 try { foreach (var t in pr.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("Glass_R")) { var mr = t.GetComponent<MeshRenderer>(); if (mr) mr.sharedMaterial = glass; } PrefabUtility.SaveAsPrefabAsset(pr, path); }

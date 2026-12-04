@@ -45,7 +45,41 @@ namespace VaroGO.Client
         bool wasActive;
         TrailRenderer trail;
 
-        void Awake() { if (projectile) trail = projectile.GetComponent<TrailRenderer>(); }
+        // 용암탄 겉모습: 몸통(projectile의 렌더러)과 자식 파티클(불꽃 꼬리·연기·불씨).
+        // 날아가기가 끝나면 몸통만 숨기고 파티클은 방출만 멈춰, 남은 꼬리가 자연스럽게 사라진 뒤 끈다
+        ParticleSystem[] fx;
+        Renderer body;
+
+        void Awake()
+        {
+            if (!projectile) return;
+            trail = projectile.GetComponent<TrailRenderer>();
+            body = projectile.GetComponent<Renderer>();
+            fx = projectile.GetComponentsInChildren<ParticleSystem>(true);
+        }
+
+        void SetFlying(bool on)
+        {
+            if (on)
+            {
+                projectile.gameObject.SetActive(true);
+                if (body) body.enabled = true;
+                if (trail) trail.emitting = true;
+                foreach (var ps in fx) { ps.Clear(true); ps.Play(true); }
+            }
+            else
+            {
+                if (body) body.enabled = false;
+                if (trail) trail.emitting = false;
+                foreach (var ps in fx) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+        }
+
+        bool AnyParticleAlive()
+        {
+            foreach (var ps in fx) if (ps.IsAlive(true)) return true;
+            return false;
+        }
 
         Vector3 L => transform.TransformPoint(left);
         Vector3 R => transform.TransformPoint(right);
@@ -67,12 +101,19 @@ namespace VaroGO.Client
                 // 원판을 세워 입구 쪽(-z)을 보게 한다: 그네 위·입구에서 둥글게 보이도록 (평가 3회차: 수평이면 납작한 선으로 보임)
                 if (warningLift > 0.01f) warning.rotation = Quaternion.FromToRotation(Vector3.up, Vector3.back);
             }
-            if (projectile) projectile.gameObject.SetActive(active);
+            if (projectile && !active && projectile.gameObject.activeSelf)
+            {
+                if (wasActive) SetFlying(false);
+                if (!AnyParticleAlive()) projectile.gameObject.SetActive(false);
+            }
             if (active && projectile)
             {
                 Vector3 p = Sample((local - warnSeconds) / flightSeconds, forward);
-                if (!wasActive || cycle != lastCycle) { previous = p; if (trail) trail.Clear(); }
+                bool started = !wasActive || cycle != lastCycle || !projectile.gameObject.activeSelf;
+                if (started) previous = p;
                 projectile.position = p;
+                // 자리를 옮긴 뒤에 켜고 지운다 → 지난번 끝 지점에서 새 시작 지점까지 꼬리가 그어지지 않는다
+                if (started) { SetFlying(true); if (trail) trail.Clear(); }
                 Vector3 d = p - previous;
                 foreach (var actor in PlayerController.All)
                 {

@@ -400,6 +400,20 @@ namespace VaroGO.Client.EditorTools
             foreach (var r in root.Find("Z6_Playable_ChainChasm").GetComponentsInChildren<MeshRenderer>(true))
                 if (r.sharedMaterial != null && (r.sharedMaterial.name == "Lava" || r.sharedMaterial == m)) { r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; n++; }
             log.AppendLine("용암 재질 " + n);
+
+            // 2026-12-04: 끓는 모습 — 용암 면 위로 튀는 방울·불똥 (용암 면 가운데 위, 면 크기에 맞춘 상자에서 나온다)
+            var chasm = root.Find("Z6_Playable_ChainChasm");
+            var surf = chasm.Find("Lava_Death_Surface");
+            var fxPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/04_Resources/Map/Stage2/FX/FX_Stage2_LavaBubble.prefab");
+            if (surf != null && fxPrefab != null && surf.GetComponent<Renderer>() != null)
+            {
+                var old = chasm.Find("FX_Stage2_LavaBubble");
+                if (old != null) Object.DestroyImmediate(old.gameObject);
+                var b = surf.GetComponent<Renderer>().bounds;
+                var fx = (GameObject)PrefabUtility.InstantiatePrefab(fxPrefab, chasm);
+                fx.transform.position = new Vector3(b.center.x, b.max.y + 0.02f, b.center.z);
+                log.AppendLine("용암 거품 FX " + fx.transform.position);
+            }
         }
 
 

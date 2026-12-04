@@ -251,6 +251,22 @@ namespace VaroGO.Client
         Z2Sequence z2;
         RopeRescue rope;
         public int GlassFails { get; private set; }
+        bool lastHints;
+        readonly Dictionary<PlayerController, bool> hangState = new Dictionary<PlayerController, bool>();
+
+        static string GlassTints(GlassBridge g)
+        {
+            var red = new List<string>(); var blue = new List<string>();
+            foreach (var r in g.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.name.StartsWith("Glass_R") || r.name.EndsWith("_Hint") || r.sharedMaterial == null) continue;
+                string m = r.sharedMaterial.name;
+                if (m.Contains("Red")) red.Add(r.name.Substring(6));
+                else if (m.Contains("Blue")) blue.Add(r.name.Substring(6));
+            }
+            red.Sort(); blue.Sort();
+            return $"빨강칸=[{string.Join(",", red)}] 파랑칸=[{string.Join(",", blue)}] 배치={GlassLayout(g)}";
+        }
         public int Z2Resets { get; private set; }
 
         void Watch()
@@ -265,6 +281,23 @@ namespace VaroGO.Client
             {
                 int round = GlassRound(glass);
                 if (round != lastGlassRound) { if (lastGlassRound > 0) GlassFails++; lastGlassRound = round; Log($"Z1 라운드={round}"); }
+                // 2026-12-04: 탑뷰를 켜고 끌 때 이 PC에서 빨강/파랑 유리로 물든 칸 (역할별로 자기 색만 물들어야 함)
+                if (glass.HintsVisible != lastHints)
+                {
+                    lastHints = glass.HintsVisible;
+                    Log($"[Glass] 탑뷰 {(lastHints ? "켬" : "끔")} 내역할={SwitchStates.LocalRole} " + GlassTints(glass));
+                }
+            }
+            // 2026-12-04: 로컬 몸 매달림 시작·끝 (Z1 가짜 칸 낙하는 매달리면 안 됨)
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null || !p.IsLocal) continue;
+                bool h = p.IsHanging;
+                if (!hangState.TryGetValue(p, out bool was) || was != h)
+                {
+                    if (hangState.ContainsKey(p) || h) Log($"매달림 {(h ? "시작" : "끝")} {p.Role} {Fmt(p.transform.position)}");
+                    hangState[p] = h;
+                }
             }
             if (z2 == null) z2 = FindAnyObjectByType<Z2Sequence>();
             if (z2 != null)
@@ -495,6 +528,9 @@ namespace VaroGO.Client
                         if (d.sqrMagnitude > 0.0001f) player.transform.rotation = Quaternion.LookRotation(d.normalized);
                         return true;
                     }
+                    case "stunhit": // 롤러에 맞은 것처럼 (Z7 둘 다 기절 시험): 0 무시 / 1 기절 / 2 체크포인트
+                        owner.Log($"{name} 롤러 맞음 처리 결과={player.RollerHit()} 위치={Fmt(p)}");
+                        return true;
                     case "tp": // tp x y z (준비용 순간이동, 측정에는 쓰지 않음)
                         player.Teleport(new Vector3(F(cmd[1]), F(cmd[2]), F(cmd[3])), player.transform.rotation);
                         return true;
@@ -638,7 +674,41 @@ namespace VaroGO.Client
             }
 
             float refugeSince = -1f; bool dodging;
-            public int z7Dodges, z7Prones, z7Refuges;
+            public int z7Dodges, z7Prones, z7Refuges, z7Stuns, z7Wakes;
+            float wakePressAt = -10f; bool wasStunned;
+
+            // 2026-12-04 기절(롤러): 구출 QTE 중이면 링이 성공 구간에 올 때 E. 내가 기절이면 기다린다. 파트너가 기절이면 옆으로 가서 E로 깨운다.
+            // 처리했으면 true (이번 프레임 다른 행동 안 함)
+            // 파트너도 꼭대기에 왔거나(또는 죽어서 처음으로) 이 구역에 없으면 true
+            bool PartnerDoneZ7()
+            {
+                var other = this == owner.Red ? owner.Blue : owner.Red;
+                if (other == null || other.player == null) return true;
+                var q = other.player.transform.position;
+                return q.z > 355f || q.z < 280f;
+            }
+
+            bool Z7Stun(Vector3 p)
+            {
+                if (player.IsStunned && !wasStunned) z7Stuns++;
+                wasStunned = player.IsStunned;
+                if (player.TryGetRescueQteView(out var v))
+                {
+                    bool press = v.Outcome == 0 && v.MyResult == 0 && v.Progress >= v.Target;
+                    Send(Vector2.zero, false, press, press);
+                    return true;
+                }
+                if (player.IsStunned) { proneOn = false; Send(Vector2.zero); return true; }
+                var other = this == owner.Red ? owner.Blue : owner.Red;
+                if (other == null || other.player == null || !other.player.IsStunned) return false;
+                proneOn = false;
+                var q = other.player.transform.position;
+                var to = new Vector3(q.x - p.x, 0f, q.z - p.z);
+                if (to.magnitude > 1.5f) { Send(InputToward(to)); return true; }
+                if (cmdTime - wakePressAt > 1f) { wakePressAt = cmdTime; z7Wakes++; Send(Vector2.zero, false, true, true); }
+                else Send(Vector2.zero);
+                return true;
+            }
             bool Z7Climb()
             {
                 // 2026-12-02 재설계: 폭 ±5m 통로, 대피 홈 k=0..5 (z 303+10k), 짝수 왼쪽·홀수 오른쪽 (홈 안 x ±5~7.5).
@@ -646,7 +716,9 @@ namespace VaroGO.Client
                 var p = player.transform.position;
                 float lane = name == "red" ? -0.8f : 0.8f;
                 if (player.IsDead) { z7Next = -1; proneOn = false; Send(Vector2.zero); return false; }
-                if (p.z > 360f && p.y > 20f && player.IsGrounded) { proneOn = false; owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s 비키기={z7Dodges} 엎드림={z7Prones} 홈={z7Refuges}"); z7Dodges = z7Prones = z7Refuges = 0; return true; }
+                if (Z7Stun(p)) return false;
+                if (p.z > 360f && p.y > 20f && player.IsGrounded && !PartnerDoneZ7()) { Send(Vector2.zero); return false; } // 먼저 올라왔으면 파트너를 기다린다 (기절하면 내려가 깨움)
+                if (p.z > 360f && p.y > 20f && player.IsGrounded) { proneOn = false; owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s 비키기={z7Dodges} 엎드림={z7Prones} 홈={z7Refuges} 기절={z7Stuns} 깨우기E={z7Wakes}"); z7Dodges = z7Prones = z7Refuges = z7Stuns = z7Wakes = 0; return true; }
                 if (z7Next < 0 || (z7Next < 6 && p.z > 303f + 10f * z7Next + 2.5f) || (z7Next > 0 && p.z < 303f + 10f * (z7Next - 1) - 3f))
                 {
                     z7Next = 6;
