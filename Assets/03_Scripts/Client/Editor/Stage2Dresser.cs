@@ -73,7 +73,7 @@ namespace VaroGO.Client.EditorTools
         static readonly List<Vector3> doorCenters = new List<Vector3>();
         static List<Transform> zoneCeilings = new List<Transform>();
 
-        static GameObject Prefab(string name)
+        internal static GameObject Prefab(string name)
         {
             if (prefabCache.TryGetValue(name, out var p) && p) return p;
             var guid = AssetDatabase.FindAssets(name + " t:Prefab", new[] { FW }).FirstOrDefault(g => Path.GetFileNameWithoutExtension(AssetDatabase.GUIDToAssetPath(g)) == name);
@@ -84,7 +84,7 @@ namespace VaroGO.Client.EditorTools
         }
 
         // LOD0 기준 모양 크기 (프리팹 원점 기준)
-        static Bounds LocalBounds(string name)
+        internal static Bounds LocalBounds(string name)
         {
             if (boundsCache.TryGetValue(name, out var b)) return b;
             var go = Prefab(name);
@@ -98,7 +98,7 @@ namespace VaroGO.Client.EditorTools
         }
 
         // 프리팹 모양(LOD0 경계)의 중심을 center에, 크기를 size에 맞춘다. keepY면 높이는 늘리지 않는다.
-        static GameObject Fit(string prefab, Transform parent, Vector3 center, Quaternion rot, Vector3 size, bool keepY = false)
+        internal static GameObject Fit(string prefab, Transform parent, Vector3 center, Quaternion rot, Vector3 size, bool keepY = false)
         {
             var b = LocalBounds(prefab);
             var scale = new Vector3(size.x / b.size.x, keepY ? 1 : size.y / b.size.y, size.z / b.size.z);
@@ -123,7 +123,7 @@ namespace VaroGO.Client.EditorTools
             return t.childCount == 0 || (t.childCount == 1 && t.GetChild(0).name == MoverDress);
         }
 
-        static void Hide(Transform t) { var r = t.GetComponent<MeshRenderer>(); if (r && r.enabled) { Undo.RecordObject(r, "Dress"); r.enabled = false; } }
+        internal static void Hide(Transform t) { var r = t.GetComponent<MeshRenderer>(); if (r && r.enabled) { Undo.RecordObject(r, "Dress"); r.enabled = false; } }
 
         public static string Dress(string zoneName)
         {
@@ -416,7 +416,7 @@ namespace VaroGO.Client.EditorTools
         }
 
         // 움직이는 도형 아래 겉모습 묶음: 부모의 늘림을 되돌려(1/크기) 월드 크기 1로 둔다 → Fit을 월드 기준으로 그대로 쓸 수 있다
-        static Transform MoverHolder(Transform t)
+        internal static Transform MoverHolder(Transform t)
         {
             var h = t.Find(MoverDress);
             if (h == null) { h = NewChild(t, MoverDress); }
@@ -628,7 +628,7 @@ namespace VaroGO.Client.EditorTools
         const string GuideRuneMat = "Assets/04_Resources/Material/Client/Stage2Glass/M_Stage2_GuideRune.mat";
 
         // 상자 크기에 맞춘다. 프리팹의 긴 수평축을 상자의 긴 수평축에 맞춰 돌린다(높이는 상자 바닥에 붙인다).
-        static GameObject FitBox(string prefab, Transform parent, Bounds box)
+        internal static GameObject FitBox(string prefab, Transform parent, Bounds box)
         {
             var b = LocalBounds(prefab);
             bool prefabLongX = b.size.x >= b.size.z, boxLongX = box.size.x >= box.size.z;
@@ -746,7 +746,7 @@ namespace VaroGO.Client.EditorTools
                 yield return t.TransformPoint(new Vector3((i & 1) == 0 ? -0.5f : 0.5f, (i & 2) == 0 ? -0.5f : 0.5f, (i & 4) == 0 ? -0.5f : 0.5f));
         }
 
-        static Transform NewChild(Transform p, string n)
+        internal static Transform NewChild(Transform p, string n)
         {
             var g = new GameObject(n);
             Undo.RegisterCreatedObjectUndo(g, "Dress");
