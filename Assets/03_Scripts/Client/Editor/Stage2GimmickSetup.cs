@@ -70,16 +70,139 @@ namespace VaroGO.Client.EditorTools
             for (int i = 0; i < values.Count; i++) p.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
         }
 
+        // ---- Z5 거꾸로 문 미로 (기획 v1.0, 2026-12-06) ----
+        // 방 번호 = 기획서 순서 (0번 줄 = 북쪽). 문 Door_00~23은 예전 순서라 위치로 새 번호에 다시 짝짓는다.
+        // 새 오브젝트(봉인 16·열쇠 6·단서판 10·시작 방 유골 2·입구 포털 2·출구 포털)는 없을 때만 만든다. 겉모습은 자식 _Look (꾸미기 도구가 바꾼다).
+        static readonly Vector3 Z5Origin = new Vector3(-30f, 6f, 136f);
+        const float Z5Cell = 24f;
+        const string Z5Mats = "Assets/04_Resources/Map/Stage2/Z5/Glyph/";
+        static Vector3 Z5Center(int room) => Z5Origin + new Vector3((room % 4 + 0.5f) * Z5Cell, 0f, (3 - room / 4 + 0.5f) * Z5Cell);
+
+        static Material Z5Mat(string name, Color color, bool unlit)
+        {
+            string path = Z5Mats + name + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m != null) return m;
+            if (!AssetDatabase.IsValidFolder(Z5Mats.TrimEnd('/'))) AssetDatabase.CreateFolder("Assets/04_Resources/Map/Stage2/Z5", "Glyph");
+            m = new Material(Shader.Find(unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit"));
+            m.SetColor("_BaseColor", color);
+            if (!unlit) m.SetFloat("_Smoothness", 0.25f);
+            AssetDatabase.CreateAsset(m, path);
+            return m;
+        }
+
+        // 단서판 문양 그림 재질 (2026-12-06, VARCO 문양 시트에서 잘라낸 투명 그림). 그림이 없으면 null → 기본 단색 재질을 쓴다
+        static Material GlyphMat(string name, string texture, Color tint)
+        {
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(Z5Mats + texture + ".png");
+            if (tex == null) return null;
+            var ti = (TextureImporter)AssetImporter.GetAtPath(Z5Mats + texture + ".png");
+            if (!ti.alphaIsTransparency || ti.wrapMode != TextureWrapMode.Clamp) { ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = true; ti.SaveAndReimport(); }
+            string path = Z5Mats + name + ".mat";
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(unlit); AssetDatabase.CreateAsset(m, path); }
+            m.shader = unlit;
+            m.SetTexture("_BaseMap", tex);
+            m.SetColor("_BaseColor", tint);
+            // 잘라내기(알파 테스트): 정렬 문제 없이 판 앞에 겹쳐 그린다
+            m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", 0.35f); m.EnableKeyword("_ALPHATEST_ON");
+            m.SetFloat("_Cull", 0f);
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        // 지금 씬의 Z5 미로에 문양 그림 재질만 다시 넣는다 (SetupZ5 전체를 다시 돌리지 않을 때)
+        [MenuItem("VaroGO/Stage2/Z5 단서 문양 그림 넣기")]
+        public static string ApplyZ5GlyphArt()
+        {
+            var dm = Find("Z5_Cooperative_Maze").GetComponent<DoorMaze>();
+            var so = new SerializedObject(dm);
+            int n = 0;
+            foreach (var (field, mat, tex, tint) in new[] {
+                ("sunMat", "M_Z5_Glyph_Sun", "T_Z5_Glyph_Sun", Color.white), ("moonMat", "M_Z5_Glyph_Moon", "T_Z5_Glyph_Moon", new Color(0.82f, 0.88f, 1f)),
+                ("personMat", "M_Z5_Glyph_Person", "T_Z5_Glyph_Person", Color.white), ("scratchMat", "M_Z5_Glyph_Scratch", "T_Z5_Glyph_Scratch", Color.white) })
+            {
+                var m = GlyphMat(mat, tex, tint);
+                if (m != null) { so.FindProperty(field).objectReferenceValue = m; n++; }
+            }
+            so.ApplyModifiedProperties();
+            AssetDatabase.SaveAssets();
+            EditorSceneManager.MarkSceneDirty(dm.gameObject.scene);
+            return "문양 재질 " + n + "개";
+        }
+
+        static Transform Z5Child(Transform parent, string name)
+        {
+            var t = parent.Find(name);
+            if (t != null) return t;
+            var go = new GameObject(name);
+            Undo.RegisterCreatedObjectUndo(go, "Stage2 setup");
+            go.transform.SetParent(parent, false);
+            return go.transform;
+        }
+
+        // 기본 도형 겉모습 (충돌 없음, 그림자 없음)
+        static Transform Z5Shape(Transform parent, string name, PrimitiveType type, Vector3 pos, Vector3 scale, Material mat, Vector3 euler = default)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos; go.transform.localEulerAngles = euler; go.transform.localScale = scale;
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go.transform;
+        }
+
+        // 자식 _Look이 없을 때만 기본 도형 겉모습을 만든다
+        static bool Z5NeedsLook(Transform t, out Transform look)
+        {
+            look = t.Find("_Look");
+            if (look != null) return false;
+            look = Z5Child(t, "_Look");
+            return true;
+        }
+
         public static string SetupZ5()
         {
-            var log = new StringBuilder("Z5 미로 연결\n");
+            var log = new StringBuilder("Z5 미로 연결 (기획 v1.0)\n");
             var maze = Find("Z5_Cooperative_Maze");
             var go = maze.gameObject;
             var dm = Ensure<DoorMaze>(go);
             EnsureNetworkRoot(go, log);
             Ensure<VaroGO.Net.NetDoorMazeState>(go);
 
-            var doors = Enumerable.Range(0, DoorMazeModel.Edges).Select(i => (Object)Find("Z5_Cooperative_Maze/Door_" + i.ToString("00"))).ToList();
+            var sun = Z5Mat("M_Z5_Sun", new Color(1f, 0.78f, 0.25f), true);
+            var moon = Z5Mat("M_Z5_Moon", new Color(0.12f, 0.12f, 0.18f), false);
+            var person = Z5Mat("M_Z5_Person", new Color(0.55f, 0.8f, 1f), true);
+            var scratch = Z5Mat("M_Z5_Scratch", new Color(0.92f, 0.9f, 0.85f), true);
+            var paper = Z5Mat("M_Z5_Paper", new Color(0.62f, 0.52f, 0.34f), false);
+            var bone = Z5Mat("M_Z5_Bone", new Color(0.86f, 0.82f, 0.7f), false);
+            var gold = Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Gold.mat");
+            var portalRed = Z5Mat("M_Z5_PortalRed", new Color(1f, 0.3f, 0.3f), true);
+            var portalBlue = Z5Mat("M_Z5_PortalBlue", new Color(0.35f, 0.6f, 1f), true);
+            var portalGold = Z5Mat("M_Z5_PortalGold", new Color(1f, 0.85f, 0.4f), true);
+            var stone = Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Walls.mat");
+
+            // 문: 새 번호의 두 방 사이 가운데에 가장 가까운 Door_xx
+            var model = new DoorMazeModel(1);
+            var oldDoors = Enumerable.Range(0, DoorMazeModel.Edges).Select(i => Find("Z5_Cooperative_Maze/Door_" + i.ToString("00"))).ToList();
+            var doors = new List<Object>();
+            var map = new StringBuilder();
+            for (int e = 0; e < DoorMazeModel.Edges; e++)
+            {
+                var mid = (Z5Center(model.From[e]) + Z5Center(model.To[e])) * 0.5f;
+                var best = oldDoors.OrderBy(d => new Vector2(d.position.x - mid.x, d.position.z - mid.z).sqrMagnitude).First();
+                if (new Vector2(best.position.x - mid.x, best.position.z - mid.z).magnitude > 1f) throw new System.Exception("문 짝 없음 " + e);
+                if (doors.Contains(best)) throw new System.Exception("문 중복 " + best.name);
+                doors.Add(best);
+                map.Append(e).Append('=').Append(best.name.Substring(5)).Append(model.Color[e] < 0 ? "(벽) " : " ");
+            }
+            log.AppendLine("  문 번호: " + map);
+
             var ceilings = new List<Object>();
             var rooms = maze.Cast<Transform>().Where(t => System.Text.RegularExpressions.Regex.IsMatch(t.name, @"^Room_\d\d_")).OrderBy(t => t.name).ToList();
             if (rooms.Count != DoorMazeModel.Rooms) throw new System.Exception("방 개수 " + rooms.Count);
@@ -88,24 +211,135 @@ namespace VaroGO.Client.EditorTools
                 var c = r.Find("Ceiling_Falls_On_Trap");
                 if (c == null) throw new System.Exception("천장 없음: " + r.name);
                 ceilings.Add(c);
+                // 예전 방 이름 부조 글자(DAWN SEED 등)는 새 규칙에서 틀린 단서가 되므로 숨김
+                foreach (var tm in r.GetComponentsInChildren<TextMesh>(true))
+                {
+                    var mr = tm.GetComponent<MeshRenderer>();
+                    if (mr != null && mr.enabled) { Undo.RecordObject(mr, "Stage2 setup"); mr.enabled = false; }
+                }
+                // 예전 유물(단서용)은 숨김: 충돌도 끈다 (받침대·조명은 16방이 같아 유지)
+                var relic = r.Find("Relic");
+                if (relic != null)
+                {
+                    foreach (var col in relic.GetComponents<Collider>()) { Undo.RecordObject(col, "Stage2 setup"); col.enabled = false; }
+                    foreach (var ren in relic.GetComponents<Renderer>()) { Undo.RecordObject(ren, "Stage2 setup"); ren.enabled = false; }
+                }
             }
-            var walls = maze.Cast<Transform>().Where(t => t.name == "SquareRoom_ReinforcedWall").Select(t => (Object)t).ToList();
+
+            // 봉인 16 (방 가운데 바닥, 모두 같은 모양 → 출구가 겉으로 드러나지 않음)
+            var sealRoot = Z5Child(maze, "Z5_Seals");
+            var seals = new List<Object>();
+            for (int r = 0; r < DoorMazeModel.Rooms; r++)
+            {
+                var t = Z5Child(sealRoot, "Z5_Seal_R" + (r + 1).ToString("00"));
+                t.position = Z5Center(r);
+                if (Z5NeedsLook(t, out var look))
+                {
+                    Z5Shape(look, "Disc", PrimitiveType.Cylinder, new Vector3(0f, 0.04f, 0f), new Vector3(1.8f, 0.04f, 1.8f), stone);
+                    Z5Shape(look, "Medallion", PrimitiveType.Cylinder, new Vector3(0f, 0.09f, 0f), new Vector3(0.9f, 0.02f, 0.9f), gold);
+                }
+                seals.Add(t);
+            }
+
+            // 열쇠 6 (받침대 위로 옮겨진다)
+            var keyRoot = Z5Child(maze, "Z5_Keys");
+            var keys = new List<Object>();
+            for (int k = 0; k < 6; k++)
+            {
+                var t = Z5Child(keyRoot, "Z5_Key_" + k);
+                if (Z5NeedsLook(t, out var look))
+                {
+                    Z5Shape(look, "Ring", PrimitiveType.Cylinder, new Vector3(0f, 0.25f, 0f), new Vector3(0.36f, 0.03f, 0.36f), sun, new Vector3(90f, 0f, 0f));
+                    Z5Shape(look, "Stem", PrimitiveType.Cube, new Vector3(0f, -0.12f, 0f), new Vector3(0.08f, 0.55f, 0.06f), sun);
+                    Z5Shape(look, "Tooth", PrimitiveType.Cube, new Vector3(0.09f, -0.33f, 0f), new Vector3(0.14f, 0.07f, 0.06f), sun);
+                }
+                keys.Add(t);
+            }
+
+            // 단서판 10 (열쇠 방 북쪽 벽으로 옮겨진다. 문양은 실행 중 Glyphs로 만든다)
+            var clueRoot = Z5Child(maze, "Z5_Clues");
+            var clues = new List<Object>();
+            for (int n = 0; n < 10; n++)
+            {
+                var t = Z5Child(clueRoot, "Z5_Clue_" + n);
+                if (Z5NeedsLook(t, out var look))
+                    Z5Shape(look, "Tablet", PrimitiveType.Cube, Vector3.zero, new Vector3(1.4f, 1.6f, 0.15f), paper);
+                clues.Add(t);
+            }
+
+            // 시작 방 유골 2 (해골·갈비뼈·지도 + 레드 일기장 / 블루 해독 벽화)
+            var remains = new List<Object>();
+            for (int a = 0; a < 2; a++)
+            {
+                var t = Z5Child(maze, a == 0 ? "Z5_StartRemains_Red" : "Z5_StartRemains_Blue");
+                if (Z5NeedsLook(t, out var look))
+                {
+                    Z5Shape(look, "Skull", PrimitiveType.Sphere, new Vector3(0f, 0.22f, 0f), new Vector3(0.4f, 0.42f, 0.4f), bone);
+                    for (int i = 0; i < 4; i++) Z5Shape(look, "Rib", PrimitiveType.Cube, new Vector3(0.1f, 0.07f, 0.4f + i * 0.18f), new Vector3(0.55f, 0.07f, 0.08f), bone);
+                    Z5Shape(look, "OldMap", PrimitiveType.Cube, new Vector3(-0.9f, 0.04f, 0.4f), new Vector3(1.1f, 0.03f, 0.85f), paper);
+                    if (a == 0)
+                    {
+                        Z5Shape(look, "DiaryPageL", PrimitiveType.Cube, new Vector3(0.9f, 0.08f, 0.2f), new Vector3(0.4f, 0.06f, 0.55f), paper, new Vector3(0f, 0f, -10f));
+                        Z5Shape(look, "DiaryPageR", PrimitiveType.Cube, new Vector3(1.28f, 0.08f, 0.2f), new Vector3(0.4f, 0.06f, 0.55f), paper, new Vector3(0f, 0f, 10f));
+                    }
+                    else
+                    {
+                        Z5Shape(look, "Mural", PrimitiveType.Cube, new Vector3(1.1f, 0.85f, 0.9f), new Vector3(1.6f, 1.6f, 0.12f), stone);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            Z5Shape(look, "MuralSun", PrimitiveType.Sphere, new Vector3(0.6f + i * 0.33f, 1.25f, 0.83f), new Vector3(0.2f, 0.2f, 0.05f), sun);
+                            Z5Shape(look, "MuralPerson", PrimitiveType.Capsule, new Vector3(0.6f + i * 0.33f, 0.6f, 0.83f), new Vector3(0.13f, 0.18f, 0.05f), person);
+                        }
+                    }
+                }
+                remains.Add(t);
+            }
+
+            // 입구 포털 2 (예전 시작 방 입구 앞, 남쪽을 봄)
+            var portals = new List<Object>();
+            for (int a = 0; a < 2; a++)
+            {
+                var t = Z5Child(maze, a == 0 ? "Z5_EntryPortal_Red" : "Z5_EntryPortal_Blue");
+                t.SetPositionAndRotation(new Vector3(a == 0 ? -18f : 54f, 6f, 135.2f), Quaternion.Euler(0f, 180f, 0f));
+                if (Z5NeedsLook(t, out var look))
+                    Z5Shape(look, "Glow", PrimitiveType.Cube, new Vector3(0f, 1.6f, 0f), new Vector3(1.8f, 3f, 0.08f), a == 0 ? portalRed : portalBlue);
+                portals.Add(t);
+            }
+            var exit = Z5Child(maze, "Z5_ExitPortal");
+            if (Z5NeedsLook(exit, out var exitLook))
+                Z5Shape(exitLook, "Glow", PrimitiveType.Cube, new Vector3(0f, 1.5f, 0f), new Vector3(2f, 2.9f, 0.08f), portalGold);
+            exit.gameObject.SetActive(false);
+
+            // 예전 연결 정리: 출구 바닥 표시(정답이 드러남)·역할별 글자 단서 끔
+            foreach (var oldName in new[] { "Exit_Seal_Both_Players", "Runtime_Role_Clues" })
+            {
+                var t = maze.Find(oldName);
+                if (t != null && t.gameObject.activeSelf) { Undo.RecordObject(t.gameObject, "Stage2 setup"); t.gameObject.SetActive(false); }
+            }
 
             var so = new SerializedObject(dm);
-            so.FindProperty("originLocal").vector3Value = maze.InverseTransformPoint(new Vector3(-30f, 6f, 136f)); // 월드 (-30,6,136)
-            so.FindProperty("cell").floatValue = 24f;
-            so.FindProperty("roomWidth").floatValue = 24f;
+            so.FindProperty("originLocal").vector3Value = maze.InverseTransformPoint(Z5Origin);
+            so.FindProperty("cell").floatValue = Z5Cell;
+            so.FindProperty("roomWidth").floatValue = Z5Cell;
             SetArray(so, "doors", doors);
             SetArray(so, "ceilings", ceilings);
-            SetArray(so, "fallingWalls", walls);
             SetArray(so, "startSeals", new Object[] { Find("Z5_Cooperative_Maze/Start_Seal_0").gameObject, Find("Z5_Cooperative_Maze/Start_Seal_1").gameObject });
-            Set(so, "exitMarker", Find("Z5_Cooperative_Maze/Exit_Seal_Both_Players"));
-            Set(so, "clueRoot", Find("Z5_Cooperative_Maze/Runtime_Role_Clues"));
-            Set(so, "redDoor", Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Red.mat"));
-            Set(so, "blueDoor", Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Blue.mat"));
+            SetArray(so, "seals", seals);
+            SetArray(so, "keys", keys);
+            SetArray(so, "clues", clues);
+            SetArray(so, "startRemains", remains);
+            SetArray(so, "entryPortals", portals);
+            Set(so, "exitPortal", exit);
+            // 빛 문 겉모습이 있으면 문 위 색 문양용 발광 재질 (Stage2Dresser.DressMazeLightDoors가 만든다), 없으면 예전 문 재질
+            Set(so, "redDoor", Load<Material>("Assets/04_Resources/Material/Client/Z5_LightDoor/M_Z5_DoorRuneRed.mat") ?? Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Red.mat"));
+            Set(so, "blueDoor", Load<Material>("Assets/04_Resources/Material/Client/Z5_LightDoor/M_Z5_DoorRuneBlue.mat") ?? Load<Material>("Assets/04_Resources/Map/Stage2/Z5/Blue.mat"));
+            Set(so, "sunMat", GlyphMat("M_Z5_Glyph_Sun", "T_Z5_Glyph_Sun", Color.white) ?? sun);
+            Set(so, "moonMat", GlyphMat("M_Z5_Glyph_Moon", "T_Z5_Glyph_Moon", new Color(0.82f, 0.88f, 1f)) ?? moon);
+            Set(so, "personMat", GlyphMat("M_Z5_Glyph_Person", "T_Z5_Glyph_Person", Color.white) ?? person);
+            Set(so, "scratchMat", GlyphMat("M_Z5_Glyph_Scratch", "T_Z5_Glyph_Scratch", Color.white) ?? scratch);
             Set(so, "nextZoneSpawn", Find("Z6_Lava_IronSwings/CP_Z6_Entry/Spawn"));
             so.ApplyModifiedProperties();
-            log.AppendLine($"  문 {doors.Count}, 천장 {ceilings.Count}, 무너지는 벽 {walls.Count}");
+            log.AppendLine($"  문 {doors.Count}, 천장 {ceilings.Count}, 봉인 {seals.Count}, 열쇠 {keys.Count}, 단서판 {clues.Count}, 유골 2, 입구 포털 2, 출구 포털 1");
 
             // 안내 UI (미로 루트 아래, 화면 덮개 캔버스)
             var hudT = maze.Find("UI_DoorMazeHud");
@@ -128,6 +362,7 @@ namespace VaroGO.Client.EditorTools
             hso.ApplyModifiedProperties();
             log.AppendLine("  안내 UI 연결");
 
+            AssetDatabase.SaveAssets();
             EditorSceneManager.MarkSceneDirty(go.scene);
             return log.ToString();
         }
@@ -534,16 +769,24 @@ namespace VaroGO.Client.EditorTools
             return $"[스크립트 없음 {missingScripts}, 깨짐 {broken}, 비어 있음: {(empty.Count == 0 ? "없음" : string.Join(", ", empty.Distinct()))}]";
         }
 
-        public static string MakePrefabs()
+        // Z5 미로 프리팹 2개만 (다른 구역 프리팹을 건드리지 않는다, 2026-12-06)
+        public static string MakeZ5Prefabs() { var log = new StringBuilder("Z5 프리팹 만들기\n"); MakeZ5Prefabs(log); return log.ToString(); }
+
+        static void MakeZ5Prefabs(StringBuilder log)
         {
-            var log = new StringBuilder("프리팹 만들기\n");
-            // Z5 미로
             var maze = Find("Z5_Cooperative_Maze");
             // 벽·천장·문틀 겉모습(_Dress, 4단계 Stage2Dresser)은 맵 쪽이라 프리팹에 넣지 않는다 — 넣으면 FW01 조각 수백 개가 풀려 2천만 바이트가 넘는다
             GameObject CloneMaze() { var g = Clone(maze); foreach (var t in g.GetComponentsInChildren<Transform>(true).Where(t => t.name == "_Dress").ToList()) Object.DestroyImmediate(t.gameObject); return g; }
             Save(CloneMaze(), NetLevel + "Switches/Set_DoorMaze_4x4_Net.prefab", log);
             var mc = CloneMaze(); StripNet(mc);
             Save(mc, ClientLevel + "Switches/Set_DoorMaze_4x4.prefab", log);
+        }
+
+        public static string MakePrefabs()
+        {
+            var log = new StringBuilder("프리팹 만들기\n");
+            // Z5 미로
+            MakeZ5Prefabs(log);
 
             // Z6 철 그네 구역 전체
             var chasm = Find("Z6_Playable_ChainChasm");

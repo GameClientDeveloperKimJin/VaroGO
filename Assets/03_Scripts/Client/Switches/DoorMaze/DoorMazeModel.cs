@@ -4,151 +4,255 @@ using System.Linq;
 
 namespace VaroGO.Client
 {
-    // Stage2 Z5 거꾸로 문 미로 규칙 (Unity 없음 → 에디터에서 시드 1,000개 점검 가능).
-    // 출처: 기획자 시제품 Assets/Stage2_Z5/Z5MazeState.cs (2026-12-02, hsh000724)를 그대로 옮기고
-    //   네트워크 값에서 상태를 되살리는 Restore, 죽은 뒤 다시 뽑는 Reroll(시제품 Z5Maze.ResetRound 규칙)을 더했다.
-    // 규칙 (사용자 확정 2026-12-02: 기획자 코드대로)
-    //   - 4×4 방(방 번호 = 줄 × 4 + 칸), 문 24개. 문 색 0 = 레드, 1 = 블루. 역할 0 = 레드, 1 = 블루.
-    //   - 자기 색 닫힌 문만 열 수 있다. 문을 열면 그 색 문이 모두 열리고 반대 색 문은 모두 닫힌다.
-    //   - 문 열기 기회는 공동 1회. 연 뒤 두 사람이 각각 다른 방으로 옮기면 다시 1회.
-    //   - 함정방 3곳에 들어가면 실패(두 사람 모두 사망, 배치 다시 뽑기). 두 사람이 출구 방에 모이면 통과.
-    //   - 처음엔 레드 문이 모두 열려 있고, 두 시작 방(0, 3)은 열린 길로 합류할 수 있다. 출구는 열린 길만으로는 못 간다.
+    // Stage2 Z5 거꾸로 문 미로 배치·풀이 (Unity 없음 → 에디터에서 시드 1,000개 점검 가능).
+    // 출처: 기획자 시제품 Assets/Z5Standalone/Z5Model.cs (기획 v1.0, 2026-12-04, hsh000724)의 생성·경로 탐색을 옮기고,
+    //   막힘 감지용으로 "지금 상태에서 시작하는 탐색"을 더했다.
+    // 방 번호 (기획서 기준): 방 = 줄 × 4 + 칸. 0번 줄 = 북쪽, 0번 칸 = 서쪽. 기획서 R01 = 방 0 (북서쪽), R16 = 방 15.
+    //   게임 씬 오브젝트 이름 Room_NN_* 은 예전 번호(남쪽이 0번 줄)라 다르다: 예전 번호 = (3 - 줄) × 4 + 칸.
+    // 문 24개: 0~11 = 가로로 이웃한 방 사이(줄마다 3개), 12~23 = 세로로 이웃한 방 사이. 색 0 = 빨강, 1 = 파랑, -1 = 고정 벽.
     public sealed class DoorMazeModel
     {
-        public const int Rooms = 16, Edges = 24, TrapCount = 3;
-        public static readonly int[] StartRoom = { 0, 3 };
+        public const int Rooms = 16, Edges = 24;
+        public const int DefaultKeys = 4, DefaultTraps = 2;
+
+        // 기획 v1.0 고정 문 색 (Z5Config.horizontal / vertical). 고정 벽: R06↔R07, R09↔R10, R11↔R12, R10↔R14
+        static readonly int[] Horizontal = { 1, 1, 0, 1, -1, 0, -1, 1, -1, 1, 0, 1 };
+        static readonly int[] Vertical = { 0, 0, 0, 1, 1, 0, 1, 1, 0, -1, 0, 0 };
 
         public readonly int[] From = new int[Edges], To = new int[Edges], Color = new int[Edges];
-        public readonly bool[] Open = new bool[Edges], Trap = new bool[Rooms];
-        public readonly int[] Room = { 0, 3 };
-        public int Exit { get; private set; }
-        public int MovedMask { get; private set; }
-        public bool Credit { get; private set; } = true;
-        public bool Failed { get; private set; }
-        public bool Cleared => !Failed && Room[0] == Exit && Room[1] == Exit;
+        public readonly bool[] Trap = new bool[Rooms];
         public int Seed { get; private set; }
+        public int Exit { get; private set; }
+        public int[] Starts { get; private set; }     // [0] = 레드, [1] = 블루 시작 방
+        public int[] Traps { get; private set; }
+        public int[] Keys { get; private set; }       // 열쇠 k가 놓인 방
+        public int[] ClueRooms { get; private set; }  // 단서 n이 놓인 방 (단서 수 = 2 × (함정 수 + 1))
+        public List<int> Solution { get; private set; } // 생성 검사 경로: < 200 = 이동(역할×100+방), ≥ 200 = 문 전환(200+역할×24+문)
 
-        public DoorMazeModel(int seed)
+        public DoorMazeModel(int seed, int keys = DefaultKeys, int traps = DefaultTraps, bool redOpenFirst = true)
         {
-            Seed = seed; int n = 0;
-            for (int r = 0; r < Rooms; r++)
-            {
-                if (r % 4 < 3) { From[n] = r; To[n++] = r + 1; }
-                if (r < 12) { From[n] = r; To[n++] = r + 4; }
-            }
+            if (keys < 1 || keys > 6 || traps < 0 || traps > 4) throw new ArgumentException("열쇠 1~6, 함정 0~4만 지원");
+            Seed = seed;
+            int e = 0;
+            for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++, e++) { From[e] = r * 4 + c; To[e] = From[e] + 1; Color[e] = Horizontal[e]; }
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++, e++) { From[e] = r * 4 + c; To[e] = From[e] + 4; Color[e] = Vertical[e - 12]; }
+
             var rng = new Random(seed);
-            for (int attempt = 0; attempt < 20000; attempt++)
+            for (int attempt = 0; attempt < 500; attempt++)
             {
+                Starts = Enumerable.Range(0, Rooms).OrderBy(_ => rng.Next()).Take(2).ToArray();
+                // 시작 방과 문으로 이어진 이웃 방에는 출구·함정을 두지 않는다 (고정 벽으로 막힌 이웃은 된다)
+                var candidates = Enumerable.Range(0, Rooms).Where(n => !Starts.Contains(n) && !Starts.Any(s => DoorNeighbours(s).Contains(n))).OrderBy(_ => rng.Next()).ToArray();
+                if (candidates.Length < traps + 1) continue;
+                Exit = candidates[0];
+                Traps = candidates.Skip(1).Take(traps).ToArray();
+                Keys = Enumerable.Range(0, Rooms).Where(n => !Traps.Contains(n) && n != Exit).OrderBy(_ => rng.Next()).Take(keys).ToArray();
+                ClueRooms = Enumerable.Range(0, 2 * (traps + 1)).Select(n => Keys[n % keys]).ToArray();
                 Array.Clear(Trap, 0, Rooms);
-                foreach (int r in Enumerable.Range(1, 15).Where(r => r != 3).OrderBy(_ => rng.Next()).Take(TrapCount)) Trap[r] = true;
-                for (int e = 0; e < Edges; e++) { Color[e] = rng.Next(2); Open[e] = Color[e] == 0; }
-                Exit = Enumerable.Range(8, 8).Where(r => !Trap[r]).OrderBy(_ => rng.Next()).First();
-                // 두 시작 방은 색을 바꾸기 전에 안전하게 만날 수 있고, 출구는 문을 열어야만 갈 수 있다
-                if (Path(3, 0, true) != null && Path(0, Exit, false) != null && Path(0, Exit, true) == null) return;
+                foreach (int t in Traps) Trap[t] = true;
+                Solution = Solve(Starts[0], Starts[1], redOpenFirst ? 0 : 1, 0, 0, true);
+                if (Solution != null) return;
             }
             throw new InvalidOperationException("Z5 미로를 만들지 못했다 seed=" + seed);
         }
 
-        // 죽은 뒤 새 배치: 출구·함정·문 색이 모두 이전과 달라질 때까지 시드를 넘긴다 (시제품 ResetRound와 같은 규칙)
-        public static DoorMazeModel Reroll(DoorMazeModel old)
+        // 막힘 뒤 새 배치: 시드를 넘겨 출구나 시작 방이 이전과 달라질 때까지 (시제품 F8 = seed + 7919)
+        public static DoorMazeModel Reroll(DoorMazeModel old, int keys = DefaultKeys, int traps = DefaultTraps, bool redOpenFirst = true)
         {
             int seed = unchecked(old.Seed + 7919);
-            var next = new DoorMazeModel(seed);
-            while (next.Exit == old.Exit || next.Trap.SequenceEqual(old.Trap) || next.Color.SequenceEqual(old.Color))
-                next = new DoorMazeModel(++seed);
+            var next = new DoorMazeModel(seed, keys, traps, redOpenFirst);
+            while (next.Exit == old.Exit && next.Starts.SequenceEqual(old.Starts))
+                next = new DoorMazeModel(++seed, keys, traps, redOpenFirst);
             return next;
         }
 
-        // 네트워크로 받은 진행 상태를 덮어쓴다 (배치는 시드로 같게 만들어진다)
-        public void Restore(int openMask, bool credit, int movedMask, int roomRed, int roomBlue)
+        public IEnumerable<int> DoorNeighbours(int r)
         {
-            for (int e = 0; e < Edges; e++) Open[e] = (openMask & (1 << e)) != 0;
-            Credit = credit;
-            MovedMask = movedMask;
-            Room[0] = roomRed;
-            Room[1] = roomBlue;
-            Failed = false;
-        }
-
-        public int OpenMask
-        {
-            get { int m = 0; for (int e = 0; e < Edges; e++) if (Open[e]) m |= 1 << e; return m; }
+            for (int e = 0; e < Edges; e++)
+                if (Color[e] >= 0) { if (From[e] == r) yield return To[e]; else if (To[e] == r) yield return From[e]; }
         }
 
         public int Edge(int a, int b)
-        { for (int e = 0; e < Edges; e++) if ((From[e] == a && To[e] == b) || (To[e] == a && From[e] == b)) return e; return -1; }
-
-        public bool TryOpen(int actor, int edge)
         {
-            if (actor < 0 || actor > 1 || edge < 0 || edge >= Edges || Failed || Cleared || !Credit || Open[edge] || Color[edge] != actor) return false;
-            if (Room[actor] != From[edge] && Room[actor] != To[edge]) return false;
-            for (int e = 0; e < Edges; e++) Open[e] = Color[e] == actor;
-            Credit = false; MovedMask = 0; return true;
+            for (int e = 0; e < Edges; e++) if ((From[e] == a && To[e] == b) || (To[e] == a && From[e] == b)) return e;
+            return -1;
         }
 
-        public bool TryMove(int actor, int next)
+        public int KeyIndexIn(int room) { for (int k = 0; k < Keys.Length; k++) if (Keys[k] == room) return k; return -1; }
+
+        // 단서 n이 가리키는 방: 0·1 = 출구, 2·3 = 함정①, 4·5 = 함정② … 짝수 = 줄(태양 순서), 홀수 = 칸(인물 수)
+        public int ClueTarget(int n) => n < 2 ? Exit : Traps[(n - 2) / 2];
+        public int ClueAmount(int n) { int t = ClueTarget(n); return n % 2 == 0 ? t / 4 + 1 : t % 4 + 1; }
+        public bool ClueIsSun(int n) => n < 2;        // 황금 태양(출구) / 흠집 달(함정)
+        public int ClueScratches(int n) => n < 2 ? 0 : (n - 2) / 2 + 1;
+        public bool ClueIsRow(int n) => n % 2 == 0;
+
+        int Collect(int mask, int a, int b)
         {
-            if (actor < 0 || actor > 1 || next < 0 || next >= Rooms || Failed || Cleared) return false;
-            int e = Edge(Room[actor], next); if (e < 0 || !Open[e]) return false;
-            Room[actor] = next;
-            if (!Credit) { MovedMask |= 1 << actor; if (MovedMask == 3) { Credit = true; MovedMask = 0; } }
-            if (Trap[next]) Failed = true;
-            return true;
+            for (int k = 0; k < Keys.Length; k++) if (Keys[k] == a || Keys[k] == b) mask |= 1 << k;
+            return mask;
         }
 
-        public int[] Path(int start, int end, bool onlyOpen)
+        public static int Count(int x) { int n = 0; while (x != 0) { n += x & 1; x >>= 1; } return n; }
+
+        // 두 사람 위치·열린 색·주운 열쇠·쓴 열쇠를 함께 탐색 (시제품 Solve를 지금 상태에서 시작하게 일반화).
+        // allKeys = true: 열쇠를 다 줍고 출구에서 합류 (생성 검사). false: 출구에서 합류만 (막힘 감지).
+        // 지금 방의 열쇠는 주운 것으로 친다 (낙관적 → 막힘 오탐이 없다). 함정 방에는 들어가지 않는다.
+        int[] prevBuf, actionBuf;
+        readonly Queue<int> queue = new Queue<int>();
+
+        public List<int> Solve(int roomA, int roomB, int color, int keyMask, int spent, bool allKeys)
         {
-            var q = new Queue<int>(); var previous = Enumerable.Repeat(-1, Rooms).ToArray(); previous[start] = start; q.Enqueue(start);
-            while (q.Count > 0)
+            int bits = Keys.Length, all = (1 << bits) - 1;
+            int limit = 1 << (9 + bits + 3);
+            if (spent > 7) return null;
+            if (prevBuf == null || prevBuf.Length != limit) { prevBuf = new int[limit]; actionBuf = new int[limit]; }
+            var prev = prevBuf; var action = actionBuf;
+            for (int n = 0; n < limit; n++) prev[n] = -1;
+            queue.Clear();
+            int Pack(int a, int b, int c, int m, int u) => a | (b << 4) | (c << 8) | (m << 9) | (u << (9 + bits));
+            int start = Pack(roomA, roomB, color, Collect(keyMask & all, roomA, roomB), spent);
+            queue.Enqueue(start); prev[start] = start;
+            while (queue.Count > 0)
             {
-                int a = q.Dequeue(); if (a == end) break;
-                for (int e = 0; e < Edges; e++)
+                int s = queue.Dequeue(), a = s & 15, b = (s >> 4) & 15, c = (s >> 8) & 1, m = (s >> 9) & all, u = s >> (9 + bits);
+                if (a == Exit && b == Exit && (!allKeys || m == all))
                 {
-                    int b = From[e] == a ? To[e] : To[e] == a ? From[e] : -1;
-                    if (b < 0 || Trap[b] || previous[b] >= 0 || (onlyOpen && !Open[e])) continue;
-                    previous[b] = a; q.Enqueue(b);
+                    var route = new List<int>();
+                    while (s != start) { route.Add(action[s]); s = prev[s]; }
+                    route.Reverse();
+                    return route;
                 }
+                for (int actor = 0; actor < 2; actor++)
+                    for (int e = 0; e < Edges; e++)
+                    {
+                        int room = actor == 0 ? a : b, dest = From[e] == room ? To[e] : To[e] == room ? From[e] : -1;
+                        if (dest < 0 || Color[e] < 0) continue;
+                        int next, cmd;
+                        if (Color[e] == c)
+                        {
+                            if (Trap[dest]) continue;
+                            int na = actor == 0 ? dest : a, nb = actor == 1 ? dest : b;
+                            next = Pack(na, nb, c, Collect(m, na, nb), u); cmd = actor * 100 + dest;
+                        }
+                        else
+                        {
+                            if (u >= Count(m) || u >= 7) continue;
+                            next = Pack(a, b, 1 - c, m, u + 1); cmd = 200 + actor * 24 + e;
+                        }
+                        if (prev[next] >= 0) continue;
+                        prev[next] = s; action[next] = cmd; queue.Enqueue(next);
+                    }
             }
-            if (previous[end] < 0) return null; var path = new List<int>();
-            for (int n = end; ; n = previous[n]) { path.Add(n); if (n == start) break; }
-            path.Reverse(); return path.ToArray();
+            return null;
         }
 
-        // 기획자 Z5MazeBuilder.Audit와 같은 점검 (+ 다시 뽑기 규칙)
+        // 기획자 Z5StandaloneBuilder.Audit + Z5PlayAudit.ReferenceExample + 상태 규칙(DoorMazeAuthority) 점검
         public static string Audit(int seeds = 1000)
         {
-            int actions = 0;
+            int max = 0, stuckFound = 0;
             for (int seed = 0; seed < seeds; seed++)
             {
-                var s = new DoorMazeModel(seed);
-                if (s.Trap.Count(t => t) != TrapCount || s.Room[0] == s.Room[1]) throw new Exception("초기 배치 이상 seed=" + seed);
-                var meet = s.Path(3, 0, true); foreach (int room in meet.Skip(1)) if (!s.TryMove(1, room)) throw new Exception("합류 실패 seed=" + seed);
-                var path = s.Path(0, s.Exit, false);
-                foreach (int room in path.Skip(1))
+                var l = new DoorMazeModel(seed);
+                if (l.Color.Count(x => x == 0) != 10 || l.Color.Count(x => x == 1) != 10 || l.Color.Count(x => x < 0) != 4 || l.Solution == null)
+                    throw new Exception("배치 이상 seed=" + seed);
+                if (l.Starts[0] == l.Starts[1]) throw new Exception("시작 방 겹침 seed=" + seed);
+                foreach (int r in l.Traps.Concat(new[] { l.Exit }))
+                    if (l.Starts.Contains(r) || l.Starts.Any(s => l.DoorNeighbours(s).Contains(r))) throw new Exception("시작 방 이웃 조건 seed=" + seed);
+                if (l.Keys.Any(k => l.Trap[k] || k == l.Exit) || l.ClueRooms.Any(k => l.Trap[k])) throw new Exception("열쇠·단서 위치 seed=" + seed);
+                max = Math.Max(max, l.Solution.Count);
+
+                // 규칙 실행부로 생성 경로를 끝까지 따라간다 (열쇠 줍기·단서·봉인·포털 포함)
+                var a = new DoorMazeAuthority(seed);
+                for (int actor = 0; actor < 2; actor++) if (!a.Execute(DoorMazeCommand.Enter, actor, 0, a.Round, 0f)) throw new Exception("입장 실패 seed=" + seed);
+                float now = 0f;
+                void PickHere()
                 {
-                    int e = s.Edge(s.Room[0], room);
-                    if (!s.Open[e])
+                    for (int actor = 0; actor < 2; actor++)
                     {
-                        if (s.TryOpen(1 - s.Color[e], e)) throw new Exception("다른 역할이 열림 seed=" + seed);
-                        if (!s.TryOpen(s.Color[e], e) || s.Credit) throw new Exception("열기/기회 이상 seed=" + seed);
-                        if (Enumerable.Range(0, Edges).Any(i => s.Color[i] != s.Color[e] && s.Open[i])) throw new Exception("반대 색이 안 닫힘 seed=" + seed);
-                        if (Enumerable.Range(0, Edges).Any(i => s.Color[i] == s.Color[e] && !s.Open[i])) throw new Exception("같은 색이 안 열림 seed=" + seed);
-                        if (!s.TryMove(0, room) || s.Credit) throw new Exception("기회가 너무 일찍 회복 seed=" + seed);
-                        if (!s.TryMove(1, room) || !s.Credit) throw new Exception("기회 회복 실패 seed=" + seed); actions++;
+                        int k = l.KeyIndexIn(a.Snap.Room(actor));
+                        if (k >= 0 && (a.Snap.Keys & (1 << k)) == 0)
+                        {
+                            if (!a.Execute(DoorMazeCommand.PickKey, actor, k, a.Round, now)) throw new Exception("열쇠 실패 seed=" + seed);
+                            if (a.Execute(DoorMazeCommand.PickKey, actor, k, a.Round, now)) throw new Exception("열쇠 중복 seed=" + seed);
+                        }
+                        for (int c = 0; c < l.ClueRooms.Length; c++)
+                            if (l.ClueRooms[c] == a.Snap.Room(actor)) a.Execute(DoorMazeCommand.ReadClue, actor, c, a.Round, now);
                     }
-                    else if (!s.TryMove(0, room) || !s.TryMove(1, room)) throw new Exception("열린 길 통과 실패 seed=" + seed);
                 }
-                if (!s.Cleared || s.Failed) throw new Exception("출구 도달 실패 seed=" + seed);
-                var trap = new DoorMazeModel(seed); int t0 = Enumerable.Range(0, Rooms).First(i => trap.Trap[i]); int edge = Enumerable.Range(0, Edges).First(i => trap.From[i] == t0 || trap.To[i] == t0);
-                trap.Room[0] = trap.From[edge] == t0 ? trap.To[edge] : trap.From[edge]; trap.Open[edge] = true;
-                if (!trap.TryMove(0, t0) || !trap.Failed || trap.Cleared) throw new Exception("함정 실패 판정 이상 seed=" + seed);
-                // 다시 뽑기: 출구·함정·색이 모두 달라야 한다. 네트워크 복원 후 같은 상태여야 한다
-                var next = Reroll(s);
-                if (next.Exit == s.Exit || next.Trap.SequenceEqual(s.Trap) || next.Color.SequenceEqual(s.Color)) throw new Exception("다시 뽑기 이상 seed=" + seed);
-                var copy = new DoorMazeModel(next.Seed); copy.Restore(next.OpenMask, next.Credit, next.MovedMask, next.Room[0], next.Room[1]);
-                if (copy.Exit != next.Exit || !copy.Trap.SequenceEqual(next.Trap) || !copy.Color.SequenceEqual(next.Color) || copy.OpenMask != next.OpenMask) throw new Exception("복원 이상 seed=" + seed);
+                PickHere();
+                foreach (int cmd in l.Solution)
+                {
+                    now += 1f;
+                    if (cmd < 200)
+                    {
+                        if (!a.Execute(DoorMazeCommand.Move, cmd / 100, cmd % 100, a.Round, now)) throw new Exception("이동 실패 seed=" + seed);
+                    }
+                    else
+                    {
+                        int actor = (cmd - 200) / 24, edge = (cmd - 200) % 24, before = a.Snap.Inventory;
+                        if (!a.Execute(DoorMazeCommand.Switch, actor, edge, a.Round, now)) throw new Exception("문 전환 실패 seed=" + seed);
+                        if (a.Snap.Inventory != before - 1) throw new Exception("열쇠 소비 이상 seed=" + seed);
+                        if (a.Execute(DoorMazeCommand.Switch, actor, edge, a.Round, now)) throw new Exception("열린 문 재요청 허용 seed=" + seed);
+                        if (a.Snap.Stuck) throw new Exception("정답 경로에서 막힘 오탐 seed=" + seed);
+                    }
+                    PickHere();
+                }
+                if (a.Snap.RoomA != l.Exit || a.Snap.RoomB != l.Exit) throw new Exception("합류 실패 seed=" + seed);
+                if (a.Snap.Clues != (1 << l.ClueRooms.Length) - 1) throw new Exception("단서 누락 seed=" + seed);
+                if (!a.Execute(DoorMazeCommand.Seal, 0, 0, a.Round, now) || !a.Snap.Unlocked) throw new Exception("봉인 실패 seed=" + seed);
+                if (!a.Execute(DoorMazeCommand.Portal, 0, 0, a.Round, now) || a.Snap.Cleared) throw new Exception("포털 한 명 판정 seed=" + seed);
+                if (!a.Execute(DoorMazeCommand.Portal, 1, 0, a.Round, now) || !a.Snap.Cleared) throw new Exception("공동 통과 실패 seed=" + seed);
+
+                // 함정: 들어간 사람만 돌아오고 방·열쇠는 그대로
+                var t = new DoorMazeAuthority(seed);
+                t.Execute(DoorMazeCommand.Enter, 0, 0, t.Round, 0f); t.Execute(DoorMazeCommand.Enter, 1, 0, t.Round, 0f);
+                int trap = l.Traps[0], edgeToTrap = -1;
+                for (int e = 0; e < Edges; e++) if (l.Color[e] >= 0 && (l.From[e] == trap || l.To[e] == trap)) { edgeToTrap = e; break; }
+                if (edgeToTrap >= 0)
+                {
+                    int beside = l.From[edgeToTrap] == trap ? l.To[edgeToTrap] : l.From[edgeToTrap];
+                    t.Snap.RoomA = beside; t.Snap.Open = l.Color[edgeToTrap];
+                    int warpA = t.Snap.WarpA, warpB = t.Snap.WarpB, roomB = t.Snap.RoomB;
+                    if (!t.Execute(DoorMazeCommand.Move, 0, trap, t.Round, 0f)) throw new Exception("함정 이동 거절 seed=" + seed);
+                    if (t.Snap.RoomA != beside || t.Snap.WarpA != warpA + 1 || t.Snap.WarpB != warpB || t.Snap.RoomB != roomB) throw new Exception("함정 복귀 이상 seed=" + seed);
+                }
+                // 잘못된 방 봉인은 반응 없음
+                var w = new DoorMazeAuthority(seed);
+                w.Execute(DoorMazeCommand.Enter, 0, 0, w.Round, 0f); w.Execute(DoorMazeCommand.Enter, 1, 0, w.Round, 0f);
+                if (w.Execute(DoorMazeCommand.Seal, 0, 0, w.Round, 0f)) throw new Exception("시작 방 봉인 열림 seed=" + seed);
+
+                // 막힘 감지: 열쇠 없이 문을 바꿀 수 없는 상태로 만들어 본다 (가진 열쇠 0, 남은 열쇠 0, 출구가 닫힌 색 너머)
+                var s = new DoorMazeAuthority(seed);
+                s.Execute(DoorMazeCommand.Enter, 0, 0, s.Round, 0f); s.Execute(DoorMazeCommand.Enter, 1, 0, s.Round, 0f);
+                s.Snap.Keys = (1 << l.Keys.Length) - 1; s.Snap.Spent = l.Keys.Length;
+                bool reach = l.Solve(s.Snap.RoomA, s.Snap.RoomB, s.Snap.Open, s.Snap.Keys, s.Snap.Spent, false) != null;
+                s.CheckStuck();
+                if (s.Snap.Stuck == reach) throw new Exception("막힘 판정 불일치 seed=" + seed);
+                if (s.Snap.Stuck) stuckFound++;
+
+                // 다시 뽑기: 출구나 시작 방이 달라야 하고, 같은 시드는 같은 배치
+                var next = Reroll(l);
+                if (next.Exit == l.Exit && next.Starts.SequenceEqual(l.Starts)) throw new Exception("다시 뽑기 이상 seed=" + seed);
+                var copy = new DoorMazeModel(next.Seed);
+                if (copy.Exit != next.Exit || !copy.Traps.SequenceEqual(next.Traps) || !copy.Keys.SequenceEqual(next.Keys) || !copy.Starts.SequenceEqual(next.Starts))
+                    throw new Exception("같은 시드 배치 불일치 seed=" + seed);
             }
-            return seeds + "개 시드 통과, 공동 기회 사용 " + actions + "회 (합류·출구 경로, 역할 제한, 반대 색 닫힘, 같은 색 열림, 함정 실패, 다시 뽑기, 복원)";
+            return seeds + "개 시드 통과 (생성 조건·전체 경로 실행·열쇠 중복·열린 문 재요청·함정 복귀·잘못된 봉인·공동 통과·다시 뽑기). 최장 경로 "
+                + max + "수, 열쇠 다 쓴 상태에서 막힘 " + stuckFound + "/" + seeds + "건 감지. " + ReferenceExample();
+        }
+
+        // 기획서 예시 배치(R13/R16 시작 → R05 출구) 연결·문 색 순서 확인 (Z5PlayAudit.ReferenceExample)
+        static string ReferenceExample()
+        {
+            var l = new DoorMazeModel(1);
+            int[] ra = { 12, 8, 4, 5 }, rb = { 15, 11, 7, 6, 2, 1, 0, 4 };
+            int[] expected = { 0, 1, 1, 0, 1, 0, 0, 1, 1, 0 };
+            var actual = new List<int>();
+            for (int i = 1; i < ra.Length; i++) { int e = l.Edge(ra[i - 1], ra[i]); if (e < 0) throw new Exception("예시 A 연결 없음"); actual.Add(l.Color[e]); }
+            for (int i = 1; i < rb.Length; i++) { int e = l.Edge(rb[i - 1], rb[i]); if (e < 0) throw new Exception("예시 B 연결 없음"); actual.Add(l.Color[e]); }
+            if (!actual.SequenceEqual(expected)) throw new Exception("예시 문 색 다름: " + string.Join(",", actual));
+            return "기획서 예시 배치 문 색 일치.";
         }
     }
 }

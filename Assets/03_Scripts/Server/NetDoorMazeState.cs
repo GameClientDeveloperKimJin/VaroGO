@@ -6,9 +6,9 @@ using VaroGO.Client;
 namespace VaroGO.Net
 {
     /// <summary>
-    /// Stage2 Z5 거꾸로 문 미로 온라인 공유 상태. DoorMaze와 같은 오브젝트(씬에 놓인 NetworkObject 루트)에 붙는다.
-    /// 방장(상태 권한)이 문 열기·방 이동·입장을 판정한다(DoorMazeAuthority). 배치는 시드 하나로 모든 PC가 같게 만든다.
-    /// 함정방에 들어가면 방장이 새 배치를 뽑고 FailCount를 올린다 → 모든 PC가 붕괴 연출 후 각자 자기 캐릭터를 시작 방으로 보낸다.
+    /// Stage2 Z5 거꾸로 문 미로(기획 v1.0) 온라인 공유 상태. DoorMaze와 같은 오브젝트(씬에 놓인 NetworkObject 루트)에 붙는다.
+    /// 방장(상태 권한)이 입장·이동·문 전환·열쇠·단서·봉인·포털을 판정한다(DoorMazeAuthority). 배치는 시드 하나로 모든 PC가 같게 만든다.
+    /// 막힘(남은 열쇠로 출구에 못 모임)이면 대기 타이머 뒤 방장이 새 배치를 뽑는다. 타이머도 공유 값이라 방장이 바뀌어도 이어진다.
     /// 방장이 바뀌면 공유 값에서 판정부를 다시 만든다.
     /// </summary>
     [RequireComponent(typeof(DoorMaze))]
@@ -16,63 +16,75 @@ namespace VaroGO.Net
     {
         [Networked, OnChangedRender(nameof(OnValuesChanged))] int SeedNet { get; set; }
         [Networked, OnChangedRender(nameof(OnValuesChanged))] int RoundNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] int OpenNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] NetworkBool CreditNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] int MovedNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] int RoomsNet { get; set; } // 레드 | 블루 << 8
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] int EnteredNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] NetworkBool ClearedNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnFailChanged))] int FailNet { get; set; }
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] int RoomsNet { get; set; } // DoorMazeSnap.PackRooms
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] int FlagsNet { get; set; } // DoorMazeSnap.PackFlags
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] int WarpsNet { get; set; } // DoorMazeSnap.PackWarps
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] int KeysNet { get; set; }
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] int SpentNet { get; set; }
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] int CluesNet { get; set; }
+        [Networked] TickTimer StuckTimer { get; set; }
 
         bool spawned;
+        DoorMaze maze;
         DoorMazeAuthority authority;
+        Func<int, bool> doorwayCheck;
+        readonly DoorMazeSnap snap = new DoorMazeSnap();
 
         public bool Ready => spawned && RoundNet > 0;
         public int Round => spawned ? RoundNet : 0;
         public int Seed => spawned ? SeedNet : 0;
-        public int OpenMask => spawned ? OpenNet : 0;
-        public bool Credit => spawned && CreditNet;
-        public int MovedMask => spawned ? MovedNet : 0;
-        public int RoomRed => spawned ? RoomsNet & 0xFF : 0;
-        public int RoomBlue => spawned ? (RoomsNet >> 8) & 0xFF : 3;
-        public int EnteredMask => spawned ? EnteredNet : 0;
-        public int FailCount => spawned ? FailNet : 0;
-        public bool Cleared => spawned && ClearedNet;
+        public DoorMazeSnap Snap
+        {
+            get { if (spawned) snap.Unpack(RoomsNet, FlagsNet, WarpsNet, KeysNet, SpentNet, CluesNet); return snap; }
+        }
+        public float StuckRemaining => spawned && Runner != null && (FlagsNet & 64) != 0 ? (StuckTimer.RemainingTime(Runner) ?? 0f) : 0f;
         public event Action Changed;
-        public event Action Failed;
+
+        public void SetDoorwayCheck(Func<int, bool> check) { doorwayCheck = check; if (authority != null) authority.DoorwayBlocked = check; }
+        public void Tick() { } // 막힘 대기는 FixedUpdateNetwork에서 방장이 처리
 
         public override void Spawned()
         {
             spawned = true;
+            maze = GetComponent<DoorMaze>();
             if (HasStateAuthority && RoundNet == 0)
             {
-                authority = new DoorMazeAuthority(GetComponent<DoorMaze>().FirstSeed());
+                authority = NewAuthority(maze.FirstSeed());
                 Write();
             }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Net] Z5 미로 접속 시 라운드={RoundNet} 시드={SeedNet} 열림={OpenNet:X} 기회={CreditNet} 입장={EnteredNet} (권한={HasStateAuthority})");
+            Debug.Log($"[Net] Z5 미로 접속 시 라운드={RoundNet} 시드={SeedNet} 방={RoomsNet:X} 상태={FlagsNet:X} 열쇠={KeysNet}/{SpentNet} (권한={HasStateAuthority})");
 #endif
             Changed?.Invoke();
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) => spawned = false;
 
-        bool Valid => spawned && Object != null && Object.IsValid;
-
-        public void RequestOpen(int actor, int edge, int round) { if (Valid) RPC_Open(actor, edge, round); }
-        public void ReportRoom(int actor, int room, int round) { if (Valid) RPC_Room(actor, room, round); }
-        public void ReportEnter(int actor, int round) { if (Valid) RPC_Enter(actor, round); }
+        DoorMazeAuthority NewAuthority(int seed)
+        {
+            var a = new DoorMazeAuthority(seed, maze.KeyCount, maze.TrapCount, maze.RedOpenFirst) { SwitchCooldown = maze.SwitchCooldown, DoorwayBlocked = doorwayCheck };
+            return a;
+        }
 
         // 방장이 바뀌었거나(공유 값과 판정부가 다름) 처음이면 공유 값에서 판정부를 만든다
         DoorMazeAuthority Authority()
         {
+            var shared = Snap;
             if (authority == null || authority.Round != RoundNet || authority.Model.Seed != SeedNet
-                || authority.Model.OpenMask != OpenNet || authority.EnteredMask != EnteredNet)
+                || authority.Snap.PackRooms != shared.PackRooms || authority.Snap.PackFlags != shared.PackFlags
+                || authority.Snap.PackWarps != shared.PackWarps || authority.Snap.Keys != KeysNet || authority.Snap.Spent != SpentNet || authority.Snap.Clues != CluesNet)
             {
-                authority = new DoorMazeAuthority(SeedNet, RoundNet, OpenNet, CreditNet, MovedNet,
-                    RoomsNet & 0xFF, (RoomsNet >> 8) & 0xFF, EnteredNet, FailNet, ClearedNet);
+                authority = new DoorMazeAuthority(SeedNet, RoundNet, shared, maze.KeyCount, maze.TrapCount, maze.RedOpenFirst)
+                { SwitchCooldown = maze.SwitchCooldown, DoorwayBlocked = doorwayCheck };
             }
             return authority;
+        }
+
+        bool Valid => spawned && Object != null && Object.IsValid;
+
+        public void Request(DoorMazeCommand cmd, int actor, int index, int round)
+        {
+            if (Valid) RPC_Request((int)cmd, actor, index, round);
         }
 
         // 요청한 역할이 실제로 그 역할의 플레이어인지 확인한다 (다른 PC가 남의 역할로 보내는 것을 막음). Z2NetState와 같은 방식
@@ -84,54 +96,56 @@ namespace VaroGO.Net
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        void RPC_Open(int actor, int edge, int round, RpcInfo info = default)
+        void RPC_Request(int cmd, int actor, int index, int round, RpcInfo info = default)
         {
-            if (RoundNet == 0 || !FromRole(info, actor)) return;
-            if (Authority().Open(actor, edge, round)) Write();
+            if (RoundNet == 0 || cmd < 0 || cmd > (int)DoorMazeCommand.Portal || !FromRole(info, actor)) return;
+            var a = Authority();
+            if (a.Execute((DoorMazeCommand)cmd, actor, index, round, Runner.SimulationTime)) Write();
         }
 
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        void RPC_Room(int actor, int room, int round, RpcInfo info = default)
+        public override void FixedUpdateNetwork()
         {
-            if (RoundNet == 0 || !FromRole(info, actor)) return;
-            if (Authority().Move(actor, room, round)) Write();
-        }
-
-        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        void RPC_Enter(int actor, int round, RpcInfo info = default)
-        {
-            if (RoundNet == 0 || !FromRole(info, actor)) return;
-            if (Authority().Enter(actor, round)) Write();
+            if (!HasStateAuthority || RoundNet == 0 || (FlagsNet & 64) == 0) return;
+            if (!StuckTimer.IsRunning) { StuckTimer = TickTimer.CreateFromSeconds(Runner, maze.StuckWait); return; }
+            if (!StuckTimer.Expired(Runner)) return;
+            var a = Authority();
+            a.Restart();
+            StuckTimer = TickTimer.None;
+            Write();
         }
 
         void Write()
         {
             var a = authority;
             SeedNet = a.Model.Seed;
-            OpenNet = a.Model.OpenMask;
-            CreditNet = a.Model.Credit;
-            MovedNet = a.Model.MovedMask;
-            RoomsNet = (a.Model.Room[0] & 0xFF) | ((a.Model.Room[1] & 0xFF) << 8);
-            EnteredNet = a.EnteredMask;
-            ClearedNet = a.Cleared;
+            RoomsNet = a.Snap.PackRooms;
+            WarpsNet = a.Snap.PackWarps;
+            KeysNet = a.Snap.Keys;
+            SpentNet = a.Snap.Spent;
+            CluesNet = a.Snap.Clues;
+            FlagsNet = a.Snap.PackFlags;
+            if (a.Snap.Stuck && !StuckTimer.IsRunning) StuckTimer = TickTimer.CreateFromSeconds(Runner, maze.StuckWait);
+            if (!a.Snap.Stuck) StuckTimer = TickTimer.None;
             RoundNet = a.Round;
-            FailNet = a.FailCount;
         }
+
+#if UNITY_EDITOR
+        public bool DebugCommand(string what)
+        {
+            if (!HasStateAuthority || RoundNet == 0) return false;
+            if (!Authority().DebugApply(what)) return false;
+            Write();
+            return true;
+        }
+#endif
 
         void OnValuesChanged()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Net] Z5 미로 라운드={RoundNet} 시드={SeedNet} 열림={OpenNet:X} 기회={CreditNet} 이동={MovedNet} 방=레드{RoomsNet & 0xFF}/블루{(RoomsNet >> 8) & 0xFF} 입장={EnteredNet} 통과={ClearedNet} (권한={HasStateAuthority})");
+            var s = Snap;
+            Debug.Log($"[Net] Z5 미로 라운드={RoundNet} 시드={SeedNet} 열린색={s.Open} 열쇠={s.Inventory}(주움 {KeysNet:X}/씀 {SpentNet}) 방=레드{s.RoomA}/블루{s.RoomB} 입장={s.Entered} 봉인={s.Unlocked} 포털={s.Portal} 통과={s.Cleared} 막힘={s.Stuck} (권한={HasStateAuthority})");
 #endif
             Changed?.Invoke();
-        }
-
-        void OnFailChanged()
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Net] Z5 미로 함정 → 붕괴, 새 배치 라운드={RoundNet} (권한={HasStateAuthority})");
-#endif
-            Failed?.Invoke();
         }
     }
 }

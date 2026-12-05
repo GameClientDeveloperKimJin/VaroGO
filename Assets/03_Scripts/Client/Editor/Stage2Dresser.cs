@@ -546,6 +546,31 @@ namespace VaroGO.Client.EditorTools
             var lintels = maze.Cast<Transform>().Where(t => t.name == "SquareRoom_ReinforcedWall").ToList();
             var b = LocalBounds(MazeDoorway);
             int n = 0;
+            // 기획 v1.0 고정 벽(문 색 -1) 4곳과 예전 시작 방 입구 2곳(Start_Seal, 늘 닫힘)은 문틀 안을 벽으로 메운다 (사용자 결정 2026-12-06)
+            var dm = maze.GetComponent<DoorMaze>();
+            var fixedWalls = new HashSet<Transform>();
+            var startSeals = new List<Transform>();
+            if (dm != null)
+            {
+                var so = new SerializedObject(dm);
+                var model = new DoorMazeModel(1);
+                var arr = so.FindProperty("doors");
+                for (int e = 0; e < arr.arraySize && e < DoorMazeModel.Edges; e++)
+                    if (model.Color[e] < 0 && arr.GetArrayElementAtIndex(e).objectReferenceValue is GameObject g) fixedWalls.Add(g.transform);
+                var seals = so.FindProperty("startSeals");
+                for (int i = 0; i < seals.arraySize; i++)
+                    if (seals.GetArrayElementAtIndex(i).objectReferenceValue is GameObject g) startSeals.Add(g.transform);
+            }
+            foreach (var old in maze.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("WallFill_")).ToList()) Object.DestroyImmediate(old.gameObject);
+            foreach (var seal in startSeals)
+            {
+                var sb = seal.GetComponent<Renderer>().bounds;
+                bool thin = sb.size.x < sb.size.z;
+                var fill = Fit(WallPlain, root.Find(DressName + "/Z5"), sb.center, thin ? Quaternion.Euler(0, 90, 0) : Quaternion.identity,
+                    new Vector3(thin ? sb.size.z : sb.size.x, sb.size.y, 0.9f));
+                fill.name = "WallFill_" + seal.name;
+                Hide(seal);
+            }
             foreach (Transform d in maze)
             {
                 if (!d.name.StartsWith("Door_")) continue;
@@ -561,6 +586,8 @@ namespace VaroGO.Client.EditorTools
                 var parent = lintel != null ? MoverHolder(lintel) : null;
                 if (parent == null) { log.AppendLine("상인방 없음(문틀을 고정 위치에 둠): " + d.name); parent = root.Find(DressName + "/Z5"); }
                 Fit(MazeDoorway, parent, center, rot, size).name = "Doorway_" + d.name;
+                if (fixedWalls.Contains(d))
+                    Fit(WallPlain, parent, new Vector3(d.position.x, bottom + 1.6f, d.position.z), rot, new Vector3(2.1f, 3.25f, 0.6f)).name = "WallFill_" + d.name;
                 n++;
             }
             return n;
@@ -608,7 +635,7 @@ namespace VaroGO.Client.EditorTools
                 else if (t.name.StartsWith("Low_Research_Table_") || t.name.StartsWith("Exploration_Table_")) { kind = "Table"; FitBox("P_fwOF_Camp_Table_02", parent, bb); }
                 else if (t.name.StartsWith("Sealed_Chest_")) { kind = "Chest"; FitBox("P_FW01_Chest_A_01", parent, bb); }
                 else if (t.name == "Storage_Chest") { kind = "Chest"; FitBox("P_FW01_Chest_B_01", parent, bb); }
-                else if (t.name.StartsWith("Exploration_Screen_")) { kind = "Screen"; FitBox("P_FW01_Ruins_Wall_Half_Low_Broken_01", parent, bb); }
+                else if (t.name.StartsWith("Exploration_Screen_")) { kind = "Screen"; FitBox("P_FW01_Ruins_Wall_Half_Low_Broken_01", parent, bb).transform.position += Vector3.down * 0.18f; } // 밑이 둥글어 떠 보임 → 바닥에 묻는다 (Fable 재점검)
                 else if (t.name == "Broken_Column") { kind = "Column"; FitBox("P_FW01_Ruins_Decor_Column_3m_01", parent, bb); }
                 else if (t.name == "Relic_Pedestal") { kind = "Pedestal"; FitBox("P_fwOF_Pedestal_01", parent, bb); }
                 else if (t.name.StartsWith("Relic_Plaque_"))
@@ -649,9 +676,7 @@ namespace VaroGO.Client.EditorTools
             var toRoom = roomCenter - box.center; toRoom.y = 0;
             var front = thinZ ? new Vector3(0, 0, Mathf.Sign(toRoom.z)) : new Vector3(Mathf.Sign(toRoom.x), 0, 0);
             float depth = thinZ ? box.size.z : box.size.x, width = thinZ ? box.size.x : box.size.z;
-            // 철창살 판(프리팹은 얇은 축 x) → 앞면에 0.22m 두께로
-            var grilleRot = Quaternion.LookRotation(front, Vector3.up) * Quaternion.Euler(0, 90, 0);
-            Fit("P_FW01_Prison_Wall_2x2_01", g, box.center + front * (depth * 0.5f - 0.11f), grilleRot, new Vector3(0.22f, box.size.y, width)).name = "Grille";
+            // 철창살 판은 두지 않는다 — 사용자 결정 2026-12-06 "철창 전부 없애기" (Fable 점검: 열쇠 방 옆 격자가 철창으로 보임)
             // 뒤칸 내용물 (깊이 0.4m 안)
             var back = box.center - front * 0.12f; float floorY = box.min.y;
             var side = Vector3.Cross(Vector3.up, front);
@@ -765,10 +790,400 @@ namespace VaroGO.Client.EditorTools
             for (int i = 0; i < nx; i++)
                 for (int j = 0; j < nz; j++)
                 {
-                    // 바닥 모양 윗면이 회색 도형 윗면보다 1cm 위에 오게
-                    var top = t.TransformPoint(new Vector3((i + 0.5f) / nx - 0.5f, 0.5f, (j + 0.5f) / nz - 0.5f)) + rot * Vector3.up * 0.01f;
+                    // 바닥 모양 윗면이 회색 도형 윗면보다 1cm 위에 오게. 이웃 타일 바닥판이 같은 높이로 겹치면 줄 모양으로 깜빡이므로 엇갈려 3mm 차이 (2026-12-06)
+                    var top = t.TransformPoint(new Vector3((i + 0.5f) / nx - 0.5f, 0.5f, (j + 0.5f) / nz - 0.5f)) + rot * Vector3.up * (0.01f + ((i + j) & 1) * 0.003f);
                     Fit(curFloor, g, top - rot * Vector3.up * (fb.size.y * 0.5f), rot, new Vector3(s.x / nx, fb.size.y, s.z / nz), true);
                 }
+        }
+
+        // 이미 깔린 바닥 타일의 이음매 깜빡임 고치기 (2026-12-06): 같은 높이로 겹치는 바닥판끼리 높이를 3mm씩 다르게 (겹침 그래프 색칠)
+        [MenuItem("VaroGO/Stage2/바닥 이음매 깜빡임 고치기")]
+        public static string FixFloorSeams()
+        {
+            var dress = GameObject.Find(RootName)?.transform.Find(DressName);
+            if (dress == null) return "Stage2_Dress 없음";
+            var sb = new StringBuilder();
+            foreach (Transform zone in dress)
+            {
+                var tiles = zone.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("P_FW01_Ruins_Int_Floor") && t.GetComponent<MeshRenderer>()).ToList();
+                var bs = tiles.Select(t => t.GetComponent<MeshRenderer>().bounds).ToList();
+                bool Touch(Bounds a, Bounds b) => Mathf.Abs(a.max.y - b.max.y) < 0.002f
+                    && Mathf.Min(a.max.x, b.max.x) - Mathf.Max(a.min.x, b.min.x) > 0.01f && Mathf.Min(a.max.z, b.max.z) - Mathf.Max(a.min.z, b.min.z) > 0.01f;
+                var color = new int[tiles.Count]; int moved = 0;
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    var used = new HashSet<int>();
+                    for (int j = 0; j < i; j++) if (Touch(bs[i], bs[j])) used.Add(color[j]);
+                    int c = 0; while (used.Contains(c)) c++;
+                    color[i] = c;
+                    if (c > 0) { Undo.RecordObject(tiles[i], "Floor seams"); tiles[i].position += Vector3.up * (0.003f * c); moved++; }
+                }
+                if (moved > 0) sb.AppendLine(zone.name + ": 타일 " + tiles.Count + " 중 " + moved + "개 올림 (최대 " + (color.Max() * 3) + "mm)");
+            }
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            return sb.Length > 0 ? sb.ToString() : "겹침 없음";
+        }
+
+        // Z5 빛 문 겉모습 (사용자 결정 2026-12-06: 철창 없이 일반 문 모양의 빨강·파랑 반투명 빛 문 + 여닫이로 열림)
+        // 문마다 Door_##/_Look 아래 Gate(경첩 위치, FW01 문짝을 빛 재질로)와 Rune_F/Rune_B(문 위 양쪽 벽의 색 봉인 문양, 고정)를 둔다.
+        // 문 상자는 크기가 들어간 큐브라 _Look 크기를 되돌려 미터 단위로 쓴다. 고정 벽(색 -1)은 건너뛴다.
+        const string DoorLeaf = "P_FW01_Door_02"; // 문짝만 (원점 = 경첩, 폭은 로컬 -z, 두께 x)
+        const string DoorMatDir = "Assets/04_Resources/Material/Client/Z5_LightDoor";
+        [MenuItem("VaroGO/Stage2/Z5 빛 문 겉모습 다시 깔기")]
+        public static string DressMazeLightDoors()
+        {
+            if (Application.isPlaying) return "Play 중에는 안 됨";
+            var maze = GameObject.Find(RootName)?.transform.Find("Z5_Cooperative_Maze");
+            var dm = maze ? maze.GetComponent<DoorMaze>() : null;
+            if (dm == null) return "Z5 미로 없음";
+            var seal = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/04_Resources/Model/Z5_ExitSeal/Z5_ExitSeal_Visual.prefab");
+            var glowRed = LightDoorMat("M_Z5_LightDoorRed", new Color(1f, 0.22f, 0.16f));
+            var glowBlue = LightDoorMat("M_Z5_LightDoorBlue", new Color(0.22f, 0.5f, 1f));
+            var so = new SerializedObject(dm);
+            so.FindProperty("redDoorGlow").objectReferenceValue = glowRed;
+            so.FindProperty("blueDoorGlow").objectReferenceValue = glowBlue;
+            // 문 위 색 문양 재질: DoorMaze가 Rune 아래 렌더러에 redDoor/blueDoor를 입힌다 (문 상자·옛 색 띠는 빛 문이 있으면 숨김)
+            var sealTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/04_Resources/Model/Z5_ExitSeal/base_color.png");
+            var runeRed = RuneMat("M_Z5_DoorRuneRed", sealTex, new Color(1.9f, 0.32f, 0.25f));
+            var runeBlue = RuneMat("M_Z5_DoorRuneBlue", sealTex, new Color(0.35f, 0.8f, 2.1f));
+            var coreRed = RuneMat("M_Z5_LightDoorCoreRed", DoorTex(), new Color(0.55f, 0.07f, 0.06f));
+            var coreBlue = RuneMat("M_Z5_LightDoorCoreBlue", DoorTex(), new Color(0.06f, 0.16f, 0.55f));
+            so.FindProperty("redDoorCore").objectReferenceValue = coreRed;
+            so.FindProperty("blueDoorCore").objectReferenceValue = coreBlue;
+            so.FindProperty("redDoor").objectReferenceValue = runeRed;
+            so.FindProperty("blueDoor").objectReferenceValue = runeBlue;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            var arr = so.FindProperty("doors");
+            var model = new DoorMazeModel(1);
+            var lb = LocalBounds(DoorLeaf);
+            int n = 0;
+            for (int e = 0; e < arr.arraySize && e < DoorMazeModel.Edges; e++)
+            {
+                var o = arr.GetArrayElementAtIndex(e).objectReferenceValue;
+                var d = o is GameObject go ? go.transform : o as Transform;
+                if (d == null) continue;
+                var old = d.Find("_Look"); if (old) Object.DestroyImmediate(old.gameObject);
+                if (model.Color[e] < 0) continue;
+                var s = d.lossyScale;
+                bool thinX = s.x < s.z;
+                var normal = thinX ? Vector3.right : Vector3.forward; // 벽 두께 방향
+                var along = thinX ? Vector3.forward : Vector3.right;  // 문 폭 방향
+                float bottom = d.position.y - s.y * 0.5f, height = s.y, width = Mathf.Max(s.x, s.z);
+                var look = new GameObject("_Look").transform;
+                look.SetParent(d, false);
+                look.localScale = new Vector3(1f / d.localScale.x, 1f / d.localScale.y, 1f / d.localScale.z);
+                // 경첩: 문 폭 한쪽 끝. 문짝은 경첩에서 로컬 -z로 뻗으므로 +along 끝에 두고 -z가 -along을 향하게 돌린다
+                var gate = new GameObject("Gate").transform;
+                gate.SetParent(look, false);
+                gate.position = new Vector3(d.position.x, bottom, d.position.z) + along * (width * 0.5f - 0.02f);
+                gate.rotation = Quaternion.LookRotation(along, Vector3.up);
+                var leaf = (GameObject)PrefabUtility.InstantiatePrefab(Prefab(DoorLeaf), gate);
+                leaf.name = "Leaf";
+                // 아래 끝(들쭉날쭉한 널빤지)을 바닥 속으로 0.15m 묻어 문이 바닥에 닿아 보이게 (Fable 점검 2026-12-06)
+                leaf.transform.localPosition = new Vector3(0f, -0.15f, 0f); leaf.transform.localRotation = Quaternion.identity;
+                leaf.transform.localScale = new Vector3(0.6f, (height + 0.11f) / lb.size.y, (width - 0.06f) / lb.size.z);
+                foreach (var t in leaf.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0); // 움직이므로 정적 묶음에서 뺀다
+                foreach (var c in leaf.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                foreach (var r in leaf.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = model.Color[e] == 0 ? glowRed : glowBlue;
+                // 속판: 같은 문짝 모양을 얇게(두께 35%) 복제한 불투명 판 → 겉은 반투명 빛 문, 너머 옆방은 비치지 않는다 (사용자 2026-12-06)
+                var coreGo = (GameObject)PrefabUtility.InstantiatePrefab(Prefab(DoorLeaf), gate);
+                coreGo.name = "Core";
+                coreGo.transform.localPosition = leaf.transform.localPosition; coreGo.transform.localRotation = Quaternion.identity;
+                var ls = leaf.transform.localScale;
+                coreGo.transform.localScale = new Vector3(ls.x * 0.35f, ls.y * 0.995f, ls.z * 0.995f);
+                // 두께 방향(로컬 x) 가운데를 문짝 가운데에 맞춘다
+                coreGo.transform.localPosition += Vector3.right * (lb.center.x * (ls.x - ls.x * 0.35f));
+                foreach (var t in coreGo.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+                foreach (var c in coreGo.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                foreach (var r in coreGo.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = model.Color[e] == 0 ? coreRed : coreBlue;
+                // 문 위 색 문양: 양쪽 벽면. 빛나는 빨강·파랑(그림자 없는 재질), 벽 겉면(FW01 벽 그림 포함)에 붙인다
+                if (seal != null)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var rune = (GameObject)PrefabUtility.InstantiatePrefab(seal, look);
+                        rune.name = side < 0 ? "Rune_B" : "Rune_F";
+                        rune.transform.rotation = Quaternion.FromToRotation(Vector3.up, normal * side);
+                        // 방 안에서 보면 0.8m 위는 천장 아치 돌에 가린다 (Fable 재점검) → 문 바로 위 아치 돌 앞으로
+                        rune.transform.localScale = Vector3.one * 1.0f;
+                        var at = new Vector3(d.position.x, bottom + height + 0.45f, d.position.z);
+                        rune.transform.position = at + normal * side * (WallFace(maze, d, at, normal * side) + 0.32f);
+                        foreach (var c in rune.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                        foreach (var r in rune.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = model.Color[e] == 0 ? runeRed : runeBlue;
+                    }
+                foreach (var r in look.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                n++;
+            }
+            // 예전 방 이름 명판: 단서판 자리와 겹치고 v1.0에선 쓰지 않는다 → 렌더러만 끈다 (2026-12-06)
+            int plaques = 0;
+            foreach (var t in maze.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("Relic_Plaque_")).ToList()) { Hide(t); plaques++; }
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            return "빛 문 " + n + "개, 명판 숨김 " + plaques;
+        }
+
+        // Z5 포털 겉모습 (2026-12-06): 입구 레드·블루, 출구(금색). FW01 아치 + 반투명 빛 판(Glow) + 반짝이 효과 + 같은 색 점광원.
+        // 출구 포털은 배치마다 옮겨지므로 정적 설정을 뺀다. 판정·위치는 DoorMaze가 _Look의 부모(포털)로 정한다.
+        const string PortalArch = "P_FW01_Ruins_Decor_Arch_05";
+        [MenuItem("VaroGO/Stage2/Z5 포털 겉모습 다시 깔기")]
+        public static string DressMazePortals()
+        {
+            if (Application.isPlaying) return "Play 중에는 안 됨";
+            var maze = GameObject.Find(RootName)?.transform.Find("Z5_Cooperative_Maze");
+            if (maze == null) return "Z5 미로 없음";
+            var sparkle = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("VFX_FW01_LootSparkle_01 t:Prefab").FirstOrDefault() ?? ""));
+            var sb = new StringBuilder();
+            var archMesh = PortalArchMesh(); var swirl = PortalSwirlTex();
+            foreach (var (name, color, matName) in new[] {
+                ("Z5_EntryPortal_Red", new Color(1f, 0.25f, 0.2f), "M_Z5_PortalGlowRed"),
+                ("Z5_EntryPortal_Blue", new Color(0.25f, 0.55f, 1f), "M_Z5_PortalGlowBlue"),
+                ("Z5_ExitPortal", new Color(1f, 0.8f, 0.3f), "M_Z5_PortalGlowGold") })
+            {
+                var t = maze.Find(name); var look = t ? t.Find("_Look") : null;
+                if (look == null) { sb.AppendLine(name + " 없음"); continue; }
+                for (int i = look.childCount - 1; i >= 0; i--) { var c = look.GetChild(i); if (c.name == "Arch" || c.name == "Fx" || c.name == "PortalLight") Object.DestroyImmediate(c.gameObject); }
+                // 아치: 바닥에 세우고 앞면을 포털 앞쪽에 맞춘다 (프리팹 x = 폭, z = 두께)
+                var ab = LocalBounds(PortalArch);
+                var arch = Fit(PortalArch, look, t.position + Vector3.up * (ab.size.y * 0.5f), t.rotation, ab.size);
+                arch.name = "Arch";
+                foreach (var x in arch.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(x.gameObject, 0);
+                // 빛 판: 아치 구멍 안
+                var glow = look.Find("Glow");
+                if (glow != null)
+                {
+                    // 아치 구멍 모양 빛 면 (메시 원점 = 바닥 가운데). 소용돌이 그림 × 색, 가장자리가 밝다
+                    glow.localPosition = new Vector3(0f, 0.02f, 0f);
+                    glow.localRotation = Quaternion.identity;
+                    glow.localScale = Vector3.one;
+                    glow.GetComponent<MeshFilter>().sharedMesh = archMesh;
+                    var gm = GlowMat(matName, color);
+                    gm.SetTexture("_BaseMap", swirl);
+                    gm.SetColor("_BaseColor", new Color(color.r * 1.5f, color.g * 1.5f, color.b * 1.5f, 1f));
+                    EditorUtility.SetDirty(gm);
+                    glow.GetComponent<MeshRenderer>().sharedMaterial = gm;
+                }
+                if (sparkle != null)
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        var fx = (GameObject)PrefabUtility.InstantiatePrefab(sparkle, look);
+                        fx.name = "Fx";
+                        fx.transform.localPosition = new Vector3(0f, 1.6f, 0.25f * s);
+                        fx.transform.localScale = Vector3.one * 1.8f;
+                    }
+                var lg = new GameObject("PortalLight").AddComponent<Light>();
+                lg.transform.SetParent(look, false);
+                lg.transform.localPosition = new Vector3(0f, 1.8f, -1f);
+                lg.type = LightType.Point; lg.color = color; lg.range = 9f; lg.intensity = 4f; lg.shadows = LightShadows.None;
+                foreach (var r in look.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // 출구 포털은 방 가운데 근처라 천장 갈빗대에 아치 윗부분이 닿는다 (Fable 재점검) → 겉모습만 0.75배 (높이 약 3.4m)
+                look.localScale = name == "Z5_ExitPortal" ? Vector3.one * 0.75f : Vector3.one;
+                sb.AppendLine(name + " 아치·빛·효과");
+            }
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            return sb.ToString();
+        }
+        // Z5 방마다 따뜻한 벽 등불 2개 (기획 시제품 "Warm Wall Light" 방당 2개, Fable 점검 2026-12-06)
+        // 서쪽 벽(가운데에서 남쪽 6m)·동쪽 벽(북쪽 6m)에 FW01 벽 등불 + 촛불 효과 + 따뜻한 점광원. 16방 모두 같은 자리 → 출구가 드러나지 않음
+        [MenuItem("VaroGO/Stage2/Z5 방 벽 등불 다시 깔기")]
+        public static string DressMazeRoomLights()
+        {
+            if (Application.isPlaying) return "Play 중에는 안 됨";
+            var root = GameObject.Find(RootName)?.transform;
+            var maze = root ? root.Find("Z5_Cooperative_Maze") : null;
+            var dm = maze ? maze.GetComponent<DoorMaze>() : null;
+            if (dm == null) return "Z5 미로 없음";
+            var dress = root.Find("Stage2_Dress/Z5");
+            var old = dress.Find("RoomLights"); if (old) Object.DestroyImmediate(old.gameObject);
+            var parent = NewChild(dress, "RoomLights");
+            var flame = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("VFX_FW01_CandleFlame_01 t:Prefab").FirstOrDefault() ?? ""));
+            int n = 0; var miss = new List<string>();
+            for (int r = 0; r < 16; r++)
+            {
+                var c = dm.Center(r);
+                foreach (var (dir, off) in new[] { (Vector3.left, -6f), (Vector3.right, 6f) })
+                {
+                    var from = new Vector3(c.x, c.y + 1.5f, c.z + off);
+                    // 방 안 소품을 건너뛰고 벽(10~12.6m)에 닿는 곳
+                    var hit = Physics.RaycastAll(from, dir, 12.6f).Where(h => h.distance > 10f).OrderBy(h => h.distance).FirstOrDefault();
+                    if (hit.collider == null) { miss.Add("R" + (r + 1) + (dir.x < 0 ? "W" : "E")); continue; }
+                    float floorY = Physics.Raycast(from, Vector3.down, out var fh, 5f) ? fh.point.y : c.y;
+                    var pos = new Vector3(hit.point.x, floorY + 3.1f, hit.point.z) - dir * 0.02f;
+                    var face = WallFaceAt(root, pos, -dir);
+                    pos = new Vector3(hit.point.x, pos.y, hit.point.z) - dir * Mathf.Max(0.02f, face);
+                    var lamp = (GameObject)PrefabUtility.InstantiatePrefab(Prefab("P_FW01_Lantern_Wall_01"), parent);
+                    lamp.name = "WallLantern_R" + (r + 1) + (dir.x < 0 ? "W" : "E");
+                    lamp.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(-dir));
+                    lamp.transform.localScale = Vector3.one * 1.3f;
+                    if (flame != null)
+                    {
+                        var f = (GameObject)PrefabUtility.InstantiatePrefab(flame, lamp.transform);
+                        f.transform.localPosition = new Vector3(0f, 0.12f, 0.3f);
+                    }
+                    var lg = new GameObject("WarmLight").AddComponent<Light>();
+                    lg.transform.SetParent(lamp.transform, false);
+                    lg.transform.localPosition = new Vector3(0f, 0.2f, 0.55f);
+                    lg.type = LightType.Point; lg.color = new Color(1f, 0.68f, 0.36f); lg.intensity = 3f; lg.range = 9f; lg.shadows = LightShadows.None;
+                    foreach (var rr in lamp.GetComponentsInChildren<Renderer>(true)) rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    n++;
+                }
+            }
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            return "벽 등불 " + n + "개" + (miss.Count > 0 ? ", 벽 못 찾음: " + string.Join(",", miss) : "");
+        }
+
+        // pos에서 dir(방 안쪽) 방향으로 벽 그림(FW01)이 콜라이더보다 얼마나 튀어나왔는지: pos를 덮는 얇은 조각의 가장 바깥 면까지 거리
+        static float WallFaceAt(Transform root, Vector3 pos, Vector3 dir)
+        {
+            float best = 0f;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(false))
+            {
+                if (!r.enabled) continue;
+                var b = r.bounds;
+                float thick = Mathf.Abs(Vector3.Dot(b.size, dir));
+                if (thick > 3f || !b.Contains(pos - dir * 0.15f)) continue; // 콜라이더 면 바로 뒤(벽 속)를 덮는 조각만
+                float face = Vector3.Dot(b.center - pos, dir) + thick * 0.5f;
+                if (face > best && face < 0.8f) best = face;
+            }
+            return best;
+        }
+
+        static Vector2 PortalGlowSize = new Vector2(1.9f, 3.3f); // 아치 구멍의 곧은 부분 크기 (화면으로 맞춘 값), 위는 반원
+
+        // at에서 dir 방향으로 벽 겉면까지 거리: at을 덮는 얇은 벽 조각(콜라이더·FW01 벽 그림) 중 가장 바깥 면. 문 자신과 _Look은 뺀다
+        static float WallFace(Transform maze, Transform door, Vector3 at, Vector3 dir)
+        {
+            float best = 0.37f;
+            var root = maze.root;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>(false))
+            {
+                if (!r.enabled || r.transform.IsChildOf(door)) continue;
+                var b = r.bounds;
+                float thick = Mathf.Abs(Vector3.Dot(b.size, dir));
+                if (thick > 3f) continue; // 바닥·천장·큰 덩어리 제외
+                // dir에 수직인 두 축으로 at을 덮는가
+                var p = at - b.center; var e = b.extents;
+                bool cover = (Mathf.Abs(dir.x) > 0.5f || Mathf.Abs(p.x) < e.x) && Mathf.Abs(p.y) < e.y && (Mathf.Abs(dir.z) > 0.5f || Mathf.Abs(p.z) < e.z);
+                if (!cover) continue;
+                float face = Vector3.Dot(b.center - at, dir) + thick * 0.5f;
+                if (face > best && face < 1.5f) best = face;
+            }
+            return best;
+        }
+
+        static Texture2D DoorTex() => AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("T_FW01_Door_01_BC t:Texture2D").FirstOrDefault() ?? ""));
+
+        // 문 위 색 문양: 봉인 그림에 색을 곱한 그림자 없는 불투명 (어두운 미로에서도 빨강·파랑이 또렷이 보인다)
+        static Material RuneMat(string name, Texture2D tex, Color c)
+        {
+            Directory.CreateDirectory(DoorMatDir);
+            string path = DoorMatDir + "/" + name + ".mat";
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(unlit); AssetDatabase.CreateAsset(m, path); }
+            m.shader = unlit;
+            m.SetTexture("_BaseMap", tex);
+            m.SetColor("_BaseColor", c);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        // 포털 빛 면: 아치 구멍 모양(곧은 사각 + 위 반원) 메시와 가장자리가 밝은 소용돌이 그림 (Fable 점검 2026-12-06: 사각 판이 기본 도형처럼 보임)
+        static Mesh PortalArchMesh()
+        {
+            string path = DoorMatDir + "/Z5_PortalArch.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (mesh == null) { mesh = new Mesh { name = "Z5_PortalArch" }; AssetDatabase.CreateAsset(mesh, path); }
+            float w = PortalGlowSize.x * 0.5f, h = PortalGlowSize.y, top = h + w;
+            var outline = new List<Vector3> { new Vector3(-w, 0, 0), new Vector3(w, 0, 0), new Vector3(w, h, 0) };
+            const int seg = 24;
+            for (int i = 1; i < seg; i++) { float a = Mathf.PI * i / seg; outline.Add(new Vector3(Mathf.Cos(a) * w, h + Mathf.Sin(a) * w, 0)); }
+            outline.Add(new Vector3(-w, h, 0));
+            var verts = new List<Vector3> { new Vector3(0, h * 0.55f, 0) }; verts.AddRange(outline);
+            var uv = verts.Select(v => new Vector2(v.x / (2 * w) + 0.5f, v.y / top)).ToList();
+            var tris = new List<int>();
+            for (int i = 1; i <= outline.Count; i++) { int j = i % outline.Count + 1; tris.Add(0); tris.Add(j); tris.Add(i); }
+            mesh.Clear(); mesh.SetVertices(verts); mesh.SetUVs(0, uv); mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+            return mesh;
+        }
+
+        static Texture2D PortalSwirlTex()
+        {
+            string path = DoorMatDir + "/T_Z5_PortalSwirl.png";
+            const int W = 256, H = 512;
+            float w = PortalGlowSize.x * 0.5f, h = PortalGlowSize.y, top = h + w;
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            var px = new Color[W * H];
+            var c0 = new Vector2(0f, h * 0.55f);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    var p = new Vector2(((x + 0.5f) / W - 0.5f) * 2 * w, (y + 0.5f) / H * top);
+                    float edge = p.y < h ? Mathf.Min(w - Mathf.Abs(p.x), p.y + 1f) : w - Vector2.Distance(p, new Vector2(0, h));
+                    edge = Mathf.Max(edge, 0f);
+                    var q = p - c0; float r = q.magnitude, ang = Mathf.Atan2(q.y, q.x);
+                    float swirl = 0.5f + 0.5f * Mathf.Sin(ang * 3f + r * 5.5f);
+                    float rim = Mathf.Exp(-edge / 0.16f);
+                    float core = Mathf.Exp(-r * r / 0.5f);
+                    float v = Mathf.Clamp01(0.32f + swirl * 0.3f + rim * 0.9f + core * 0.25f);
+                    px[y * W + x] = new Color(v, v, v, Mathf.Clamp01(0.72f + rim * 0.28f));
+                }
+            tex.SetPixels(px); tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            imp.alphaIsTransparency = true; imp.wrapMode = TextureWrapMode.Clamp; imp.mipmapEnabled = true; imp.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        // 빛 문 재질: FW01 문 결 그림에 색을 곱한 그림자 없는 반투명. 깊이를 써서 문짝 안쪽 면이 겹쳐 보이지 않게 한다
+        static Material LightDoorMat(string name, Color c)
+        {
+            Directory.CreateDirectory(DoorMatDir);
+            string path = DoorMatDir + "/" + name + ".mat";
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(unlit); AssetDatabase.CreateAsset(m, path); }
+            m.shader = unlit;
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("T_FW01_Door_01_BC t:Texture2D").FirstOrDefault() ?? ""));
+            m.SetTexture("_BaseMap", tex);
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 1f);
+            m.SetFloat("_Cull", 2f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetColor("_BaseColor", new Color(c.r * 2.9f, c.g * 2.9f, c.b * 2.9f, 0.7f)); // 결 그림이 어두워 밝게 곱한다 (Fable 점검: 빛보다 색유리 같음 → 더 밝게)
+            EditorUtility.SetDirty(m);
+            AssetDatabase.SaveAssets();
+            return m;
+        }
+
+        static Material GlowMat(string name, Color c)
+        {
+            Directory.CreateDirectory(DoorMatDir);
+            string path = DoorMatDir + "/" + name + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            if (m == null) { m = new Material(unlit); AssetDatabase.CreateAsset(m, path); }
+            m.shader = unlit;
+            // 빛 판: 그림자 없는 단색 + 반투명(알파 섞기). 밝은 색이라 어두운 미로에서 빛나 보인다
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_Cull", 0f); // 양면
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetColor("_BaseColor", new Color(c.r, c.g, c.b, 0.22f)); // 너머 방이 비쳐 보이게
+            EditorUtility.SetDirty(m);
+            AssetDatabase.SaveAssets();
+            return m;
         }
 
         // 벽: 긴 쪽으로 4m 단위, 높이는 6m 넘으면 층으로 쌓는다. 두께는 회색 도형에 맞춘다(Wall_B는 두께 1.2m).

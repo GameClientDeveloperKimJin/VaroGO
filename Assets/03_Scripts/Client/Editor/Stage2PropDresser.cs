@@ -164,7 +164,7 @@ namespace VaroGO.Client.EditorTools
         const string ModelDir = "Assets/04_Resources/Model/";
         const string MatDir = "Assets/04_Resources/Material/Client/";
         const string VarcoGroup = "VARCO_S2";
-        static readonly string[] VarcoHandled = { "Relic", "Exit_Seal_Both_Players", "JointArrival_A", "JointArrival_B", "Spawn_A", "Spawn_B", "GoalMarker", "Banner", "Banner_Rod", "Diamond_Emblem" };
+        static readonly string[] VarcoHandled = { "JointArrival_A", "JointArrival_B", "Spawn_A", "Spawn_B", "GoalMarker", "Banner", "Banner_Rod", "Diamond_Emblem" };
 
         // fbx를 이미 같은 경로에 복사해 둔 뒤 부른다. tint가 있으면 색 변형 재질(이름_suffix)도 만든다.
         public static string ImportModel(string name, float emission = 0f, Color? emissionColor = null)
@@ -265,27 +265,138 @@ namespace VaroGO.Client.EditorTools
             var red = new Color(1f, 0.25f, 0.2f); var blue = new Color(0.25f, 0.5f, 1f);
             var targets = root.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && VarcoHandled.Contains(r.name)).Select(r => r.transform).ToList();
 
-            // Z5 유물: 방 이름 끝(SEED/CUP/CROWN/FLAME)으로 종류. 받침대 위(원래 도형 바닥)에 세운다. 충돌(구·캡슐)은 그대로
-            var relicSize = new Dictionary<string, (string model, float w)> { { "SEED", ("Z5_RelicSeed", 0.36f) }, { "CUP", ("Z5_RelicCup", 0.6f) }, { "CROWN", ("Z5_RelicCrown", 0.6f) }, { "FLAME", ("Z5_RelicFlame", 0.5f) } }; // 높이 약 0.7·1.0·0.38·1.1m
-            int relics = 0;
-            foreach (var t in targets.Where(t => t.name == "Relic"))
-            {
-                string kind = t.parent.name.Substring(t.parent.name.LastIndexOf('_') + 1);
-                if (!relicSize.TryGetValue(kind, out var rs) || Visual(rs.model) == null) continue;
-                var bb = t.GetComponent<Renderer>().bounds;
-                Place(Visual(rs.model), parent, bb.center, bb.min.y, Quaternion.Euler(0, 180, 0), rs.w).name = "Relic_" + t.parent.name;
-                Stage2Dresser.Hide(t); relics++;
-            }
-            sb.AppendLine("유물 " + relics);
+            // Z5 유물: 기획 v1.0에서 예전 단서(유물 이름)가 없어져 놓지 않는다 (2026-12-06). 원래 도형은 SetupZ5가 끈다.
+            // Z5 봉인 16개 (Z5_Seal_Rxx/_Look): 16방 모두 같은 VARCO 봉인 → 출구가 겉으로 드러나지 않음
+            int seals = 0;
+            if (Visual("Z5_ExitSeal") != null)
+                foreach (var look in root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "_Look" && t.parent.name.StartsWith("Z5_Seal_R")).ToList())
+                {
+                    for (int i = look.childCount - 1; i >= 0; i--) Undo.DestroyObjectImmediate(look.GetChild(i).gameObject);
+                    var go = Place(Visual("Z5_ExitSeal"), look, look.position, look.position.y + 0.01f, Quaternion.identity, 2.2f, 0.2f);
+                    go.name = "ExitSeal";
+                    foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                    seals++;
+                }
+            sb.AppendLine("Z5 봉인 " + seals);
 
-            // Z5 출구 봉인
-            foreach (var t in targets.Where(t => t.name == "Exit_Seal_Both_Players"))
+            // Z5 열쇠·단서판·해독 벽화 (2026-12-06 VARCO). 겉모습은 각 물건의 _Look 아래. 모델 앞면 = 로컬 −z
+            void Strip(GameObject go)
             {
-                if (Visual("Z5_ExitSeal") == null) break;
-                var bb = t.GetComponent<Renderer>().bounds;
-                Place(Visual("Z5_ExitSeal"), parent, bb.center, bb.min.y, Quaternion.identity, bb.size.x, 0.2f).name = "ExitSeal";
-                Stage2Dresser.Hide(t); sb.AppendLine("출구 봉인 1");
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             }
+            void Clear(Transform look, System.Func<Transform, bool> which)
+            {
+                for (int i = look.childCount - 1; i >= 0; i--) if (which(look.GetChild(i))) Undo.DestroyObjectImmediate(look.GetChild(i).gameObject);
+            }
+            int z5 = 0;
+            var looks = root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "_Look").ToList();
+            if (Visual("Z5_Key") != null)
+                foreach (var look in looks.Where(t => t.parent.name.StartsWith("Z5_Key_")))
+                {
+                    Clear(look, _ => true);
+                    // 받침대 위에 눕혀 띄운다 (고리 = 동쪽). 길이 0.8m
+                    var go = Place(Visual("Z5_Key"), look, look.position, look.position.y - 0.2f, Quaternion.Euler(0f, 90f, 0f), 0.8f);
+                    go.name = "Key"; Strip(go); z5++;
+                }
+            if (Visual("Z5_ClueTablet") != null)
+                foreach (var look in looks.Where(t => t.parent.name.StartsWith("Z5_Clue_")))
+                {
+                    Clear(look, _ => true);
+                    // 앞면이 방 쪽(로컬 −z). 문양(Glyphs, z −0.12)이 판 앞에 오도록 판을 조금 뒤로
+                    var go = Place(Visual("Z5_ClueTablet"), look, look.position + look.rotation * new Vector3(0f, 0f, 0.06f), look.position.y - 0.95f, look.rotation, 1.27f, 1.9f);
+                    go.name = "Tablet"; Strip(go); z5++;
+                }
+            if (Visual("Z5_Mural") != null)
+                foreach (var look in looks.Where(t => t.parent.name == "Z5_StartRemains_Blue"))
+                {
+                    Clear(look, t => t.name.StartsWith("Mural"));
+                    // 남쪽 벽에 등을 붙이고 북쪽(방 가운데)을 본다 (Fable 점검 2026-12-06: 방 한가운데 선 석판 → 벽화로)
+                    // 세트는 회차마다 DoorMaze가 시작 방 가운데 + remainsOffset(블루는 x 반대)으로 옮긴다 → 벽까지 거리는 그 값으로 정한다
+                    var dmSo = new SerializedObject(look.parent.parent.GetComponent<DoorMaze>());
+                    float cell = dmSo.FindProperty("cell").floatValue, inset = dmSo.FindProperty("clueWallInset").floatValue;
+                    var ro = dmSo.FindProperty("remainsOffset").vector3Value;
+                    const float muralDepth = 0.55f; // 2.2m 폭일 때 두께
+                    float backZ = -cell * 0.5f + inset - 0.08f - ro.z; // 남쪽 벽 겉면 (단서판과 같은 기준)
+                    var go = Place(Visual("Z5_Mural"), look, look.position + new Vector3(0f, 0f, backZ + muralDepth * 1.3f * 0.5f), look.position.y, Quaternion.Euler(0f, 180f, 0f), 2.8f);
+                    go.name = "Mural"; Strip(go); z5++;
+                    // 벽화 양옆 벽 등불 2개 (Fable 재점검: 벽화가 어둡다)
+                    Clear(look, t => t.name == "MuralLantern");
+                    var wl = Stage2Dresser.Prefab("P_FW01_Lantern_Wall_01");
+                    var fl = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("VFX_FW01_CandleFlame_01 t:Prefab").FirstOrDefault() ?? ""));
+                    if (wl != null)
+                        for (int s = -1; s <= 1; s += 2)
+                        {
+                            var lan = (GameObject)PrefabUtility.InstantiatePrefab(wl, look);
+                            lan.name = "MuralLantern";
+                            lan.transform.SetPositionAndRotation(look.position + new Vector3(s * 1.95f, 2.3f, backZ), Quaternion.identity); // 뒤판 = 벽, 앞(+z) = 방
+                            lan.transform.localScale = Vector3.one * 1.2f;
+                            foreach (var t in lan.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+                            if (fl != null) ((GameObject)PrefabUtility.InstantiatePrefab(fl, lan.transform)).transform.localPosition = new Vector3(0f, 0.12f, 0.3f);
+                            var lg = new GameObject("Light").AddComponent<Light>();
+                            lg.transform.SetParent(lan.transform, false); lg.transform.localPosition = new Vector3(-s * 0.3f, 0f, 0.8f);
+                            lg.type = LightType.Point; lg.color = new Color(1f, 0.72f, 0.42f); lg.intensity = 2.2f; lg.range = 4.5f; lg.shadows = LightShadows.None;
+                            Strip(lan); z5++;
+                        }
+                }
+            // 시작 방 유골 2세트 (2026-12-06): 기본 도형 → VARCO 유골·일기책 + 양피지 지도 그림 판
+            foreach (var look in looks.Where(t => t.parent.name.StartsWith("Z5_StartRemains_")))
+            {
+                bool redSide = look.parent.name.EndsWith("Red");
+                if (Visual("Z5_Remains") != null)
+                {
+                    Clear(look, t => t.name == "Skull" || t.name == "Rib" || t.name == "Remains");
+                    // 방 가운데(북쪽)를 보고 앉아 있다. 높이 약 1m
+                    // 24m 방에서 눈에 띄게 1.25배 (Fable 점검 2026-12-06)
+                    var go = Place(Visual("Z5_Remains"), look, look.TransformPoint(new Vector3(0f, 0f, 0.55f)), look.position.y, Quaternion.Euler(0f, 180f, 0f), 1.2f);
+                    go.name = "Remains"; Strip(go); z5++;
+                }
+                // 유골 곁 작은 등불: FW01 등불 + 촛불 효과 + 약한 따뜻한 빛 (시작 방을 찾기 쉽게)
+                {
+                    Clear(look, t => t.name == "RemainsLantern");
+                    var lp = Stage2Dresser.Prefab("P_FW01_Lantern_A_01");
+                    if (lp != null)
+                    {
+                        var lan = (GameObject)PrefabUtility.InstantiatePrefab(lp, look);
+                        lan.name = "RemainsLantern";
+                        lan.transform.position = look.TransformPoint(new Vector3(0.55f, 0f, 1.3f)); // 유골 뒤 오른쪽 (지도·일기와 안 겹침)
+                        lan.transform.position = new Vector3(lan.transform.position.x, look.position.y, lan.transform.position.z);
+                        lan.transform.rotation = Quaternion.Euler(0f, 25f, 0f);
+                        lan.transform.localScale = Vector3.one * 0.8f; // 유골보다 작게 (Fable 재점검)
+                        foreach (var t in lan.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+                        var flame = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("VFX_FW01_CandleFlame_01 t:Prefab").FirstOrDefault() ?? ""));
+                        if (flame != null) ((GameObject)PrefabUtility.InstantiatePrefab(flame, lan.transform)).transform.localPosition = new Vector3(0f, 0.3f, 0f);
+                        var lg = new GameObject("Light").AddComponent<Light>();
+                        lg.transform.SetParent(lan.transform, false); lg.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+                        lg.type = LightType.Point; lg.color = new Color(1f, 0.7f, 0.4f); lg.intensity = 1.8f; lg.range = 4.5f; lg.shadows = LightShadows.None;
+                        Strip(lan); z5++;
+                    }
+                }
+                if (redSide && Visual("Z5_Diary") != null)
+                {
+                    Clear(look, t => t.name.StartsWith("DiaryPage") || t.name == "Diary");
+                    var go = Place(Visual("Z5_Diary"), look, look.TransformPoint(new Vector3(1.2f, 0f, 0.25f)), look.position.y, Quaternion.Euler(0f, 195f, 0f), 0.75f);
+                    go.name = "Diary"; Strip(go); z5++;
+                }
+                var mapTex = AssetDatabase.LoadAssetAtPath<Texture2D>(MatDir + "Z5_OldMap/T_Z5_OldMap.png");
+                if (mapTex != null)
+                {
+                    Clear(look, t => t.name == "OldMap");
+                    var mapMat = MakeMat("Z5_OldMap", "M_Z5_OldMap", mapTex, null, Color.white, 0f, Color.white);
+                    // 바닥에 펼친 양피지 (그림 위쪽 = 북쪽)
+                    var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    Object.DestroyImmediate(q.GetComponent<Collider>());
+                    q.name = "OldMap";
+                    q.transform.SetParent(look, false);
+                    q.transform.position = look.TransformPoint(new Vector3(-0.95f, 0f, 0.4f)) + Vector3.up * 0.025f;
+                    q.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                    q.transform.localScale = new Vector3(0.95f, 0.95f, 1f);
+                    q.GetComponent<MeshRenderer>().sharedMaterial = mapMat;
+                    Strip(q); z5++;
+                }
+            }
+            sb.AppendLine("Z5 열쇠·단서판·벽화·유골 " + z5);
 
             // 합류·시작 발판: A = 빨강, B = 파랑 (수정이 그 색으로 빛남). 바닥에 거의 붙게 높이 0.12
             if (Visual("Z8_JointPad") != null)

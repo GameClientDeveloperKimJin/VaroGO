@@ -27,7 +27,7 @@ namespace VaroGO.Client.UI
         PartnerLostSkin skin;
         float shownSeconds = -1f;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        // 서버 끊김 처리(S2-04) 전 확인용: F9로 끊김 상태를 흉내 낸다
+        // 서버 끊김 처리(S2-04) 전 확인용: Shift+F9로 끊김 상태를 흉내 낸다
         bool fakeLost;
         float fakeLostTime;
 #endif
@@ -74,7 +74,7 @@ namespace VaroGO.Client.UI
             float seconds = lost ? session.PartnerLostSeconds : 0f;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.f9Key.wasPressedThisFrame)
+            if (keyboard != null && keyboard.f9Key.wasPressedThisFrame && keyboard.shiftKey.isPressed) // Shift+F9 (F9 단독은 Z5 단서 기록, 2026-12-06)
             {
                 fakeLost = !fakeLost;
                 fakeLostTime = Time.unscaledTime;

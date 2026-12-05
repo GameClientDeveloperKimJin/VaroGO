@@ -121,7 +121,14 @@ namespace VaroGO.Client
             try
             {
                 if (System.IO.File.Exists(MarksFile))
-                    foreach (var line in System.IO.File.ReadAllLines(MarksFile)) { var m = line.Trim(); if (m.Length > 0 && fileMarks.Add(m)) Log("표시 받음 " + m); }
+                {
+                    var lines = System.IO.File.ReadAllLines(MarksFile);
+                    // "!reset" 줄: 메인이 구역 시험을 새로 시작함 → 그 전 표시는 버린다 (2026-12-06, 이전 회차 표시로 바로 통과 처리되던 문제)
+                    int resets = 0, from = 0;
+                    for (int i = 0; i < lines.Length; i++) if (lines[i].Trim() == ResetLine) { resets++; from = i + 1; }
+                    if (resets != seenResets) { seenResets = resets; fileMarks.Clear(); marks.Clear(); Log("표시 초기화 받음"); }
+                    for (int i = from; i < lines.Length; i++) { var m = lines[i].Trim(); if (m.Length > 0 && fileMarks.Add(m)) Log("표시 받음 " + m); }
+                }
             }
             catch (System.IO.IOException) { }
         }
@@ -139,7 +146,7 @@ namespace VaroGO.Client
             if (z2 != null) sb.Append(" z2=" + z2.RedIndex + "/" + z2.BlueIndex + "/" + z2.Revision);
             if (rope != null) sb.Append(" z3=" + RopeStage(rope));
             var ms = Maze != null ? Maze.State : null;
-            if (ms != null && ms.Ready) sb.Append(" z5=" + ms.Round + "/" + ms.Seed + "/" + ms.OpenMask.ToString("X") + "/" + (ms.Credit ? 1 : 0) + "/" + ms.RoomRed + "/" + ms.RoomBlue + "/" + (ms.Cleared ? 1 : 0));
+            if (ms != null && ms.Ready) sb.Append(" z5=" + ms.Round + "/" + ms.Seed + "/" + ms.Snap.PackRooms.ToString("X") + "/" + ms.Snap.PackFlags.ToString("X") + "/" + ms.Snap.Keys + "/" + ms.Snap.Spent + "/" + ms.Snap.Clues.ToString("X"));
             var dc = FindAnyObjectByType<DebrisCourse>();
             if (dc != null && dc.State != null)
             {
@@ -321,12 +328,13 @@ namespace VaroGO.Client
             var ms = maze != null ? maze.State : null;
             if (ms != null && ms.Ready)
             {
-                string key = $"{ms.Round}/{ms.Credit}/{ms.MovedMask}/{ms.RoomRed}/{ms.RoomBlue}/{ms.EnteredMask}/{ms.Cleared}/{ms.OpenMask}";
+                var sn = ms.Snap; // 기획 v1.0 (2026-12-06)
+                string key = $"{ms.Round}/{sn.PackRooms}/{sn.PackFlags}/{sn.PackWarps}/{sn.Keys}/{sn.Spent}/{sn.Clues}";
                 if (key != lastMaze)
                 {
-                    if (lastMazeRound > 0 && ms.Round != lastMazeRound) MazeFails++;
+                    if (lastMazeRound > 0 && ms.Round != lastMazeRound) MazeFails++; // 막힘 → 새 배치
                     lastMaze = key; lastMazeRound = ms.Round;
-                    Log($"Z5 라운드={ms.Round} 기회={(ms.Credit ? 1 : 0)} 이동={ms.MovedMask} 방=레드{ms.RoomRed}/블루{ms.RoomBlue} 입장={ms.EnteredMask} 열림={ms.OpenMask:X} 통과={ms.Cleared}");
+                    Log($"Z5 라운드={ms.Round} 열린색={sn.Open} 열쇠={sn.Inventory}(주움 {sn.Keys:X}/씀 {sn.Spent}) 방=레드{sn.RoomA}/블루{sn.RoomB} 입장={sn.Entered} 순간이동={sn.WarpA}/{sn.WarpB} 단서={sn.Clues:X} 봉인={sn.Unlocked} 포털={sn.Portal} 통과={sn.Cleared} 막힘={sn.Stuck}");
                 }
             }
             if (finale == null) finale = FindAnyObjectByType<MagicStoneFinale>();
@@ -791,17 +799,24 @@ namespace VaroGO.Client
                         return other.IsIdle;
                     }
                     case "partnerLog": return owner.HasMark(cmd[i + 1] + suffix);
-                    case "maze": // maze round n | maze room red|blue n | maze credit | maze cleared | maze entered n(비트)
+                    case "maze": // maze round n | maze room red|blue n | maze keys n | maze spent n | maze open 0|1 | maze clues 비트 | maze unlocked | maze stuck | maze cleared | maze entered 비트 | maze warp red|blue n
                     {
                         var m = owner.Maze != null ? owner.Maze.State : null;
                         if (m == null || !m.Ready) return false;
+                        var sn = m.Snap;
                         switch (cmd[i + 1])
                         {
                             case "round": return m.Round >= (int)F(cmd[i + 2]);
-                            case "room": return (cmd[i + 2] == "blue" ? m.RoomBlue : m.RoomRed) == (int)F(cmd[i + 3]);
-                            case "credit": return m.Credit;
-                            case "cleared": return m.Cleared;
-                            case "entered": return (m.EnteredMask & (int)F(cmd[i + 2])) == (int)F(cmd[i + 2]);
+                            case "room": return (cmd[i + 2] == "blue" ? sn.RoomB : sn.RoomA) == (int)F(cmd[i + 3]);
+                            case "keys": return DoorMazeModel.Count(sn.Keys) >= (int)F(cmd[i + 2]);
+                            case "spent": return sn.Spent >= (int)F(cmd[i + 2]);
+                            case "open": return sn.Open == (int)F(cmd[i + 2]);
+                            case "clues": return (sn.Clues & (int)F(cmd[i + 2])) == (int)F(cmd[i + 2]);
+                            case "unlocked": return sn.Unlocked;
+                            case "stuck": return sn.Stuck;
+                            case "cleared": return sn.Cleared;
+                            case "entered": return (sn.Entered & (int)F(cmd[i + 2])) == (int)F(cmd[i + 2]);
+                            case "warp": return sn.Warp(cmd[i + 2] == "blue" ? 1 : 0) >= (int)F(cmd[i + 3]);
                         }
                         throw new Exception("모르는 maze 조건 " + cmd[i + 1]);
                     }
@@ -924,6 +939,20 @@ namespace VaroGO.Client
         // 봇끼리 맞추는 표시: "mark 이름" 명령 대신 Run 스크립트에서 Mark를 쓴다
         readonly HashSet<string> marks = new HashSet<string>();
         public bool HasMark(string m) => marks.Contains(m) || fileMarks.Contains(m);
+        const string ResetLine = "!reset";
+        int seenResets;
+        // 구역 시험을 다시 보낼 때 지난 표시를 양쪽에서 지운다 (온라인은 표시 파일에 초기화 줄을 남겨 상대도 지우게 함)
+        public static void ClearMarks()
+        {
+            if (Instance == null) return;
+            Instance.marks.Clear(); Instance.fileMarks.Clear();
+            if (Online)
+            {
+                try { System.IO.Directory.CreateDirectory(DuoDir); System.IO.File.AppendAllText(MarksFile, ResetLine + "\n"); Instance.seenResets++; }
+                catch (System.IO.IOException e) { Instance.Log("표시 초기화 쓰기 실패 " + e.Message); }
+            }
+            Instance.Log("표시 초기화");
+        }
         public static void Mark(string m)
         {
             if (Instance == null) return;
