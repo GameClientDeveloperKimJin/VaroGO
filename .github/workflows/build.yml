@@ -27,9 +27,11 @@ jobs:
     timeout-minutes: 120
     steps:
       # clean: false — Library 폴더(가져온 에셋 캐시)를 지우지 않아야 두 번째 빌드부터 빠르다
+      # lfs: true — TriForge 맵 에셋(PNG·FBX 등)은 Git LFS. 안 받으면 132바이트 포인터 파일이라 Addressables 빌드가 실패한다
       - uses: actions/checkout@v4
         with:
           clean: false
+          lfs: true
 
       - name: Unity 빌드 → Drive 업로드
         shell: powershell
