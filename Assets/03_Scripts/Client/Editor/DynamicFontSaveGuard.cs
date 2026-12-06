@@ -33,7 +33,7 @@ namespace VaroGO.Client.EditorTools
 
         static string[] OnWillSaveAssets(string[] paths)
         {
-            if (Allow) return paths;
+            if (Allow || Application.isBatchMode) return paths; // CI 빌드(batchmode)에서는 저장 목록을 건드리지 않는다 (BuildPlayer가 Unknown으로 중단됨)
             var kept = new List<string>(paths.Length);
             List<string> skipped = null;
             foreach (var p in paths)
