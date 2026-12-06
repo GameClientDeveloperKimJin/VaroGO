@@ -52,6 +52,7 @@ namespace VaroGO.Client
             duration = Mathf.Max(0.5f, seconds);
             shownAt = Time.time;
             gameObject.SetActive(true);
+            GameAudio.Play2D("ui_s1_shark_banner", 0.8f);
         }
 
         void Build()

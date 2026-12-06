@@ -13,6 +13,9 @@ MonoBehaviour:
   m_Name: RockfallConfig
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.RockfallConfig
   nextSpawnDelay: 1.5
+  streamInterval: 5
+  clearGap: 6
+  queueGap: 0.4
   telegraphDuration: 1.2
   fallSpeed: 18
   fallArc: 3
@@ -39,7 +42,6 @@ MonoBehaviour:
   knockbackUp: 4
   guardBreakStun: 1
   hitCooldown: 1
-  respawnDrop: 5
   promptDistance: 8
   activateMargin: 6
   idleTimeout: 5

@@ -50,6 +50,8 @@ namespace VaroGO.Client
         string current;
         float shownAt;
         bool visible;
+        int blipN;
+        float lastBlip;
         Vector2 targetSize;
 
         void Awake()
@@ -155,6 +157,8 @@ namespace VaroGO.Client
             {
                 int n = Mathf.FloorToInt((Time.unscaledTime - shownAt) * charsPerSecond);
                 bodyText.maxVisibleCharacters = n;
+                if (n > blipN && !done) { if (Time.unscaledTime - lastBlip > 0.08f) { lastBlip = Time.unscaledTime; GameAudio.Play2D("ui_flt_dialogue_blip", 0.35f, Random.Range(0.95f, 1.08f)); } }
+                blipN = n;
                 done = n >= (current?.Length ?? 0);
             }
             if (nextIcon != null && nextIcon.activeSelf != (visible && done)) nextIcon.SetActive(visible && done);

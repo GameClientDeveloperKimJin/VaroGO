@@ -255,7 +255,7 @@ namespace VaroGO.Client
         {
             Vector3 pos = transform.position;
             if (jumpZone != null) { Bounds b = jumpZone.bounds; pos = new Vector3(b.center.x, b.min.y + 0.3f, b.center.z); }
-            if (fireVolume > 0f) AudioSource.PlayClipAtPoint(fireClip != null ? fireClip : TempSfx.Thud, pos, fireVolume);
+            if (fireVolume > 0f) GameAudio.PlayAt("sfx_s1_seesaw_launch", pos, fireVolume, 1f, fireClip != null ? fireClip : TempSfx.Thud);
             if (fireVfx != null)
             {
                 var fx = Instantiate(fireVfx, pos, Quaternion.identity);

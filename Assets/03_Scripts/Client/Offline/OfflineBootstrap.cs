@@ -8,7 +8,7 @@ namespace VaroGO.Client
     [DefaultExecutionOrder(-1000)]
     public class OfflineBootstrap : MonoBehaviour
     {
-        [Tooltip("켜면 오프라인에서도 두 역할(F1·F2로 바꿔 가며)이 모두 밟아야 체크포인트가 저장된다 (온라인 규칙 확인용)")]
+        [Tooltip("켜면 오프라인에서도 두 역할이 모두 밟아야 체크포인트가 저장된다 (온라인 규칙 확인용)")]
         [SerializeField] bool checkpointRequireBoth;
 
         OfflineRoleProvider roleProvider;
@@ -41,24 +41,5 @@ namespace VaroGO.Client
             foreach (var driver in drivers)
                 if (driver.gameObject.scene == gameObject.scene) driver.gameObject.SetActive(false);
         }
-
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        void Update()
-        {
-            var keyboard = Keyboard.current;
-            if (keyboard == null || roleProvider == null) return;
-            if (keyboard.f1Key.wasPressedThisFrame) roleProvider.SetRole(PlayerRole.A_Red);
-            if (keyboard.f2Key.wasPressedThisFrame) roleProvider.SetRole(PlayerRole.B_Blue);
-            if (keyboard.f3Key.wasPressedThisFrame) MagicVisibility.DebugShowAll = !MagicVisibility.DebugShowAll;
-        }
-
-        void OnGUI()
-        {
-            if (GameServices.Role == null) return;
-            string label = $"ROLE: {GameServices.Role.LocalRole.ToString().ToUpperInvariant()}";
-            if (MagicVisibility.DebugShowAll) label += "  [F3: 마법 전부 표시]";
-            GUI.Label(new Rect(10, 10, 400, 24), label);
-        }
-#endif
     }
 }

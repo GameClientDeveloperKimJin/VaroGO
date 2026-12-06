@@ -54,16 +54,32 @@ namespace VaroGO.Client
                 point = h.point;
             }
             if (best == null) return;
+            if (e == PlayerEvent.Landed) best.PlayAsymmetricStep(player, point);
             if (e == PlayerEvent.Landed ? !best.onLand : !best.onJump) return;
             best.Play(point);
         }
 
+        // 비대칭 발판 효과음: 레드가 파랑·공용 발판을, 블루가 빨강·공용 발판을 밟았을 때 (자기 색 발판은 소리 없음).
+        // 밟은 사람이 누구든(내 캐릭터·상대 캐릭터) 각 PC에서 그 자리에 3D로 낸다. 이 PC에서 안 보이는 발판이어도 낸다
+        float lastStepSound = float.NegativeInfinity;
+
+        void PlayAsymmetricStep(PlayerController player, Vector3 point)
+        {
+            if (visibility == null || !isActiveAndEnabled || Time.time - lastStepSound < 0.3f) return;
+            var type = visibility.Type;
+            bool own = (player.Role == PlayerRole.A_Red && type == MagicType.Red) || (player.Role == PlayerRole.B_Blue && type == MagicType.Blue);
+            if (own || (player.Role != PlayerRole.A_Red && player.Role != PlayerRole.B_Blue)) return;
+            lastStepSound = Time.time;
+            GameAudio.PlayAt("sfx_s1_z1_magic_step", point, 0.8f, 1f, null, 4f, 30f);
+        }
+
         public void Play(Vector3 point)
         {
-            if (vfxPrefab == null || !isActiveAndEnabled) return;
+            if (!isActiveAndEnabled) return;
             if (Time.time - lastPlayed < cooldown) return;
             if (visibility != null && !MagicVisibility.DebugShowAll && !visibility.IsVisibleToLocal) return;
             lastPlayed = Time.time;
+            if (vfxPrefab == null) return;
             var fx = Instantiate(vfxPrefab, point, Quaternion.identity);
             fx.transform.localScale = vfxPrefab.transform.localScale * (vfxScale * SizeFactor());
         }

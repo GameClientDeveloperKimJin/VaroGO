@@ -35,11 +35,15 @@ namespace HiddenPath.Blockout
             }
         }
 
+        bool wasWarning, wasOn;
         ISwitchState cachedState;
         bool cachedOnline;
         bool resolved;
 
         // Resolve calls GetComponents, so cache it and only re-resolve when the online mode changes.
+        /// <summary>발판이 켜져 있는가 (소리용)</summary>
+        public bool Lit { get { var s = State(); return s != null && s.IsOn; } }
+
         ISwitchState State()
         {
             if (!resolved || cachedOnline != GameServices.IsOnline)
@@ -55,6 +59,9 @@ namespace HiddenPath.Blockout
         {
             var state = State();
             var details = state as ISwitchDetails;
+            bool soundOn = state != null && state.IsOn;
+            if (wasOn && !soundOn) GameAudio.PlayAt("sfx_s1_platform_vanish", transform.position, 0.8f, 1f, null, 5f, 35f);
+            wasOn = soundOn;
             Brightness = 1f;
             CurrentFrequency = 0f;
             RemainingSeconds = 0f;
@@ -72,6 +79,9 @@ namespace HiddenPath.Blockout
                     Brightness = Mathf.Lerp(minimumBrightness, 1f, 0.5f + 0.5f * Mathf.Cos(phase));
                 }
             }
+            bool warning = CurrentFrequency > 0f;
+            if (warning && !wasWarning) GameAudio.PlayAt("sfx_s1_platform_warn", transform.position, 0.7f, 1f, null, 5f, 35f);
+            wasWarning = warning;
             for (int i = 0; i < surfaces.Length; i++)
             {
                 var r = surfaces[i];

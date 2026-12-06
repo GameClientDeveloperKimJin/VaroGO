@@ -140,6 +140,7 @@ namespace VaroGO.Client
 
         // 상어 모양
         Transform shark, sharkTail;
+        SharkSwimDriver sharkDriver;
         Quaternion tailBase;
         int seenSeq = -1;
         SharkPhase seenPhase = SharkPhase.Idle;
@@ -282,6 +283,7 @@ namespace VaroGO.Client
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 shark = go.transform;
                 sharkTail = shark.Find("Tail");
+                sharkDriver = go.GetComponent<SharkSwimDriver>();
                 if (sharkTail != null) tailBase = sharkTail.localRotation;
                 go.SetActive(false);
             }
@@ -579,6 +581,7 @@ namespace VaroGO.Client
             if (s.Seq != seenSeq || s.Phase != seenPhase)
             {
                 OnPhaseChanged(s, target);
+                seenPhaseJustChanged = true;
                 seenSeq = s.Seq;
                 seenPhase = s.Phase;
             }
@@ -589,6 +592,7 @@ namespace VaroGO.Client
             var spot = s.Spot >= 0 && s.Spot < sp.Count ? sp[s.Spot] : transform.position;
             var tp = target != null ? target.transform.position : anchorTarget;
             Vector3 pos; Quaternion rot; float tailSpeed = 1.6f, tailAmp = 28f;
+            var pose = SharkSwimDriver.Swim; float jaw = -1f;
             bool show = true;
 
             switch (s.Phase)
@@ -603,6 +607,7 @@ namespace VaroGO.Client
                     var tangent = new Vector3(Mathf.Cos(ang), 0f, -Mathf.Sin(ang));
                     rot = Quaternion.LookRotation(tangent, Vector3.up) * Quaternion.Euler(0f, 0f, -12f);
                     tailSpeed = 2.6f;
+                    pose = SharkSwimDriver.Circle;
                     break;
                 }
                 case SharkPhase.Leap:
@@ -613,6 +618,10 @@ namespace VaroGO.Client
                     show = k < 1f;
                     if (k > 0.9f) Splash(new Vector3(pos.x, waterY, pos.z));
                     tailSpeed = 3.5f;
+                    // 물 박차고 솟구침 → 공중에서 입 벌렸다 닫기 → 머리부터 다이브
+                    if (k < 0.2f) pose = SharkSwimDriver.LeapUp;
+                    else if (k > 0.82f) pose = SharkSwimDriver.Dive;
+                    else { pose = SharkSwimDriver.LeapAir; jaw = 19f + 19f * Mathf.Sin(t * 8f); }
                     break;
                 }
                 case SharkPhase.Bitten:
@@ -622,6 +631,7 @@ namespace VaroGO.Client
                     rot = Quaternion.LookRotation(fwd, dir) * Quaternion.Euler(0f, thrash * 9f, thrash * 14f);
                     pos = BitePoint(tp, dir) - rot * Vector3.forward * (1.4f * sharkScale);
                     tailSpeed = 3.2f; tailAmp = 40f;
+                    pose = SharkSwimDriver.BiteHang;
                     break;
                 }
                 case SharkPhase.Dragged:
@@ -634,6 +644,7 @@ namespace VaroGO.Client
                     show = k < 1f && pos.y > waterY - 3f;
                     if (pos.y < waterY + 0.2f) Splash(pos);
                     tailSpeed = 3f; tailAmp = 40f;
+                    pose = SharkSwimDriver.BiteHang;
                     break;
                 }
                 case SharkPhase.Released:
@@ -645,6 +656,7 @@ namespace VaroGO.Client
                     show = k < 1f && pos.y > waterY - 3f;
                     if (pos.y < waterY + 0.2f) Splash(new Vector3(pos.x, waterY, pos.z));
                     tailSpeed = 4f; tailAmp = 35f;
+                    pose = t < 0.35f ? SharkSwimDriver.Shaken : SharkSwimDriver.Fall; // 떼어내져 튕김 → 허우적 떨어짐
                     break;
                 }
                 default:
@@ -657,7 +669,10 @@ namespace VaroGO.Client
             shark.SetPositionAndRotation(pos, rot);
             if (s.Phase == SharkPhase.Bitten) { lastSharkPos = pos; lastSharkRot = rot; }
             if (sharkTail != null) sharkTail.localRotation = tailBase * Quaternion.Euler(0f, Mathf.Sin(Time.time * tailSpeed * Mathf.PI * 2f) * tailAmp, 0f);
+            if (sharkDriver != null) { sharkDriver.SetPose(pose, seenPhaseJustChanged); sharkDriver.SetJaw(jaw); }
+            seenPhaseJustChanged = false;
         }
+        bool seenPhaseJustChanged;
 
         static Vector3 BitePoint(Vector3 playerPos, Vector3 dir) => playerPos + Vector3.up * 0.4f + dir * 0.45f; // 오른발 뒤꿈치 근처
 
@@ -673,26 +688,26 @@ namespace VaroGO.Client
                     if (playDefaultFx)
                     {
                         Spawn(splashVfx, new Vector3(spot.x, waterY, spot.z) + Dir(s.Angle) * leapDistance, new Color(0.8f, 0.9f, 1f), 2.5f);
-                        AudioSource.PlayClipAtPoint(splashClip != null ? splashClip : TempSfx.Thud, spot, 0.6f);
+                        GameAudio.PlayAt("sfx_s1_shark_leap", spot, 0.9f, 1f, splashClip != null ? splashClip : TempSfx.Thud, 6f, 50f);
                     }
                     break;
                 case SharkPhase.Bitten:
                     if (playDefaultFx)
                     {
                         Spawn(biteVfx, BitePoint(anchorTarget, Dir(s.Angle)), new Color(1f, 0.35f, 0.3f), 1.2f);
-                        AudioSource.PlayClipAtPoint(biteClip != null ? biteClip : TempSfx.Thud, anchorTarget, 1f);
+                        GameAudio.PlayAt("sfx_s1_shark_bite", anchorTarget, 1f, 1f, biteClip != null ? biteClip : TempSfx.Thud, 6f, 50f);
                     }
                     Bit?.Invoke(s.Target);
                     break;
                 case SharkPhase.Dragged:
                     foreach (var kv in holds) if (kv.Value.seq == s.Seq) anchorTarget = kv.Value.from;
+                    GameAudio.PlayAt("sfx_s1_shark_drag", anchorTarget, 0.9f, 1f, null, 6f, 50f);
                     DraggedDown?.Invoke(s.Target);
                     break;
                 case SharkPhase.Released:
                     if (playDefaultFx)
                     {
                         Spawn(biteVfx, lastSharkPos, new Color(0.9f, 0.9f, 0.8f), 1.2f);
-                        AudioSource.PlayClipAtPoint(TempSfx.Thud, lastSharkPos, 0.7f);
                     }
                     Freed?.Invoke(s.Target);
                     break;
@@ -706,7 +721,7 @@ namespace VaroGO.Client
             splashed = true;
             if (!playDefaultFx) return;
             Spawn(splashVfx, new Vector3(at.x, waterY, at.z), new Color(0.8f, 0.9f, 1f), 3f);
-            AudioSource.PlayClipAtPoint(splashClip != null ? splashClip : TempSfx.Thud, at, 0.8f);
+            GameAudio.PlayAt("sfx_s1_shark_dive", at, 0.8f, 1f, splashClip != null ? splashClip : TempSfx.Thud, 6f, 50f);
         }
 
         static void Spawn(GameObject prefab, Vector3 at, Color fallback, float size)
@@ -758,6 +773,7 @@ namespace VaroGO.Client
         {
             public Transform root, tail;
             public Quaternion tailBase;
+            public SharkSwimDriver driver;
             public Vector3 center;
             public float radius, speed, angle, dirSign, phase, relocateAt;
         }
@@ -776,7 +792,7 @@ namespace VaroGO.Client
                 go.transform.localScale = Vector3.one * (sharkScale * UnityEngine.Random.Range(0.85f, 1.15f));
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                var cs = new Circler { root = go.transform, tail = go.transform.Find("Tail"), phase = UnityEngine.Random.value * 10f };
+                var cs = new Circler { root = go.transform, tail = go.transform.Find("Tail"), phase = UnityEngine.Random.value * 10f, driver = go.GetComponent<SharkSwimDriver>() };
                 if (cs.tail != null) cs.tailBase = cs.tail.localRotation;
                 go.SetActive(false);
                 circlers.Add(cs);
@@ -806,6 +822,7 @@ namespace VaroGO.Client
                 // 원 안쪽으로 몸을 살짝 기울임
                 cs.root.SetPositionAndRotation(pos, Quaternion.LookRotation(tangent, Vector3.up) * Quaternion.Euler(0f, -swing * 5f, -10f * cs.dirSign));
                 if (cs.tail != null) cs.tail.localRotation = cs.tailBase * Quaternion.Euler(0f, swing * 28f, 0f);
+                if (cs.driver != null) { var cp = SharkSwimDriver.Circle; cp.curl *= cs.dirSign; cp.speed *= cs.speed / 5f; cs.driver.SetPose(cp); }
             }
         }
 

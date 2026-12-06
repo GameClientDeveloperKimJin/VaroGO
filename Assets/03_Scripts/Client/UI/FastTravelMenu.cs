@@ -115,7 +115,7 @@ namespace VaroGO.Client.UI
                 RefreshOptions();
                 return;
             }
-            var p = checkpoint.SpawnPoint;
+            var p = checkpoint.GetSpawnPose(GameServices.Role != null ? GameServices.Role.LocalRole : VaroGO.Shared.PlayerRole.None);
             local.Teleport(p.position, p.rotation);
             Debug.Log($"[FastTravel] {checkpoint.name} (order {checkpoint.Order})로 이동");
             Close();

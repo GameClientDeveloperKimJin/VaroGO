@@ -401,6 +401,8 @@ MonoBehaviour:
   course: {fileID: 7339093479639322404}
   range: 2.5
   orb: {fileID: 8923906902282971862}
+  promptPoint: {fileID: 0}
+  promptLabel: "\uC218\uC815\uAD6C \uB9CC\uC9C0\uAE30"
 --- !u!1 &1759074374401996502
 GameObject:
   m_ObjectHideFlags: 0
@@ -585,6 +587,7 @@ MonoBehaviour:
   maxLateralSpeed: 6
   lateralAccel: 14
   lateralDecel: 24
+  clockSmoothing: 6
   heightProfile:
     serializedVersion: 2
     m_Curve:
@@ -998,6 +1001,10 @@ MonoBehaviour:
   follow: 6
   shakeAmount: 0.5
   shakeTime: 0.4
+  respawnFade: 1
+  respawnFadeOut: 0.5
+  respawnHold: 0.25
+  respawnFadeIn: 0.6
 --- !u!1 &2606900269929313247
 GameObject:
   m_ObjectHideFlags: 0
@@ -1681,6 +1688,12 @@ MonoBehaviour:
   pieces: {fileID: 1170629988588064255}
   seatRed: {fileID: 5924459608620643179}
   seatBlue: {fileID: 298594002996659067}
+  seatSideOffset: 0.36
+  seatPieces:
+  - SeatModel_Red
+  - SeatModel_Blue
+  - Steering_Red
+  - Steering_Blue
   scatter: 5
   propellerName: Propeller
   propellerSpeed: 900

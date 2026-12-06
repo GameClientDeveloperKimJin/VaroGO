@@ -1,0 +1,278 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ba51cf842def1cd4585632becc55b9b9, type: 3}
+  m_Name: SoundBank
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.SoundBank
+  entries:
+  - name: amb_flt_calm_wind
+    clips:
+    - {fileID: 8300000, guid: 1c9063aa197b55448ac130ff19e13c35, type: 3}
+  - name: amb_flt_floating_rock
+    clips:
+    - {fileID: 8300000, guid: 5b8b06dcdd0523f4cbc5385be2ab76d6, type: 3}
+  - name: amb_flt_raft
+    clips:
+    - {fileID: 8300000, guid: a86aaf9bbecfa2b44a768163574b69a6, type: 3}
+  - name: amb_flt_storm
+    clips:
+    - {fileID: 8300000, guid: f24227579b39e5940bb4f53faf077f69, type: 3}
+  - name: amb_flt_wind
+    clips:
+    - {fileID: 8300000, guid: c17a9472e82a97c47a7d445f6908d009, type: 3}
+  - name: amb_s1_air_rush
+    clips:
+    - {fileID: 8300000, guid: cb3c1fc2d4518e743b4cff24b897c90b, type: 3}
+  - name: amb_s1_birds_insects
+    clips:
+    - {fileID: 8300000, guid: ae31df25238aa324580dbf276fffbebb, type: 3}
+  - name: amb_s1_canyon_wind
+    clips:
+    - {fileID: 8300000, guid: 0c2e50049a33af247b8c1be6796d3053, type: 3}
+  - name: amb_s1_cave_drip
+    clips:
+    - {fileID: 8300000, guid: 7a4b0f8b49f95054f8f0821fda17a9ca, type: 3}
+  - name: amb_s1_exit_portal_hum
+    clips:
+    - {fileID: 8300000, guid: efa4f70c8e078d440836ab450de8e36f, type: 3}
+  - name: amb_s1_forest_wind
+    clips:
+    - {fileID: 8300000, guid: 5f7e7677da05ed544a598d700391efbc, type: 3}
+  - name: amb_s1_platform_hum
+    clips:
+    - {fileID: 8300000, guid: 52be23e18350b7b46ad46bc7683b3848, type: 3}
+  - name: bgm_flt_calm
+    clips:
+    - {fileID: 8300000, guid: 76484921ac998a445af5023efa0af312, type: 3}
+  - name: bgm_flt_intro
+    clips:
+    - {fileID: 8300000, guid: 195ed6ab64c401e4386eb2ea0a2c3f9a, type: 3}
+  - name: bgm_flt_main
+    clips:
+    - {fileID: 8300000, guid: 2e60999e652e6174a82e4ca89151cc18, type: 3}
+  - name: bgm_flt_storm_layer
+    clips:
+    - {fileID: 8300000, guid: 466b2339f2a9e3446b126433b969fb9a, type: 3}
+  - name: bgm_s1_cave_quiet
+    clips:
+    - {fileID: 8300000, guid: 2b026247a36b29e458897aeb2a4192b3, type: 3}
+  - name: bgm_s1_danger_layer
+    clips:
+    - {fileID: 8300000, guid: 82f6da35fc516f1409eb5bd9a92ce68f, type: 3}
+  - name: bgm_s1_exit
+    clips:
+    - {fileID: 8300000, guid: 27e84c1dd0b45524a8a1b548073957d6, type: 3}
+  - name: bgm_s1_explore
+    clips:
+    - {fileID: 8300000, guid: 6f90669b91b2c9f4c9705e22cbd028a2, type: 3}
+  - name: bgm_s1_puzzle_layer
+    clips:
+    - {fileID: 8300000, guid: eac00365d765fc94c9155fdc906dfeaf, type: 3}
+  - name: sfx_flt_crash
+    clips:
+    - {fileID: 8300000, guid: 74ca7e1c99bdf2a488e8f839693692d0, type: 3}
+  - name: sfx_flt_crystal_summon
+    clips:
+    - {fileID: 8300000, guid: 403b433fbfda5514aadd4d0eabb9e46f, type: 3}
+  - name: sfx_flt_helper_appear
+    clips:
+    - {fileID: 8300000, guid: 019d5a4a5e1baea4f87ae547995b7cf5, type: 3}
+  - name: sfx_flt_hull_hit
+    clips:
+    - {fileID: 8300000, guid: 423ffc378d0a7e84787de3d047e43944, type: 3}
+  - name: sfx_flt_landing
+    clips:
+    - {fileID: 8300000, guid: dd846a7a5f25b4249bb6b7a80606cf4a, type: 3}
+  - name: sfx_flt_lightning_charge
+    clips:
+    - {fileID: 8300000, guid: 913a1d502f03f9642a6a5f71e258bc1b, type: 3}
+  - name: sfx_flt_lightning_strike
+    clips:
+    - {fileID: 8300000, guid: c3af2ad8fecfc7d419064a66a9b38b14, type: 3}
+  - name: sfx_flt_raft_assemble
+    clips:
+    - {fileID: 8300000, guid: 32f597765eec09748bba78d07ce758ed, type: 3}
+    - {fileID: 8300000, guid: 2352d5d2d7261654f8d0bb32f4076d84, type: 3}
+    - {fileID: 8300000, guid: a3f196bb09a3a3f44ae4fbb1ff693cce, type: 3}
+    - {fileID: 8300000, guid: fa31a76db024e54479c1f50a0698f7f8, type: 3}
+    - {fileID: 8300000, guid: 5077b90f0a46b9041a7a810fc17143a2, type: 3}
+  - name: sfx_flt_retry
+    clips:
+    - {fileID: 8300000, guid: f9cad0f5260d90144bc1979176b80712, type: 3}
+  - name: sfx_flt_rock_pass
+    clips:
+    - {fileID: 8300000, guid: c5a56b72b751d944e964f20c05e3e4c6, type: 3}
+  - name: sfx_flt_rock_warn
+    clips:
+    - {fileID: 8300000, guid: 193a5e8c100f0c7479dfa58f7cdacec5, type: 3}
+  - name: sfx_flt_seat_lock
+    clips:
+    - {fileID: 8300000, guid: 2da23ad630ff35d4d91eb0b1ff67d963, type: 3}
+  - name: sfx_flt_takeoff
+    clips:
+    - {fileID: 8300000, guid: fc8e5ba15ad7f4b4bbbfc558a84babfc, type: 3}
+  - name: sfx_flt_turn
+    clips:
+    - {fileID: 8300000, guid: ba2e7afd8f0af204d9499e153c029c30, type: 3}
+  - name: sfx_s1_barricade_break
+    clips:
+    - {fileID: 8300000, guid: cb23c3921031a964ea3d679d4aa8dfbe, type: 3}
+  - name: sfx_s1_branch_return
+    clips:
+    - {fileID: 8300000, guid: c8c2009bc3fc1fe43a01034d3af938d0, type: 3}
+  - name: sfx_s1_branch_slam
+    clips:
+    - {fileID: 8300000, guid: 25b8aca7923abfd4fa3bac9f0c2d731f, type: 3}
+  - name: sfx_s1_branch_warn
+    clips:
+    - {fileID: 8300000, guid: 2e8a7420b69efff46a19c20187dfa555, type: 3}
+  - name: sfx_s1_cave_bats
+    clips:
+    - {fileID: 8300000, guid: 4f07eab07c3b7dc4e9c7168e57cff56f, type: 3}
+  - name: sfx_s1_mushroom_bounce
+    clips:
+    - {fileID: 8300000, guid: 04aff1dae4a90664c94786420a9cf775, type: 3}
+  - name: sfx_s1_mushroom_launch_wrong
+    clips:
+    - {fileID: 8300000, guid: 249fc065189101f4da0079d5c2744677, type: 3}
+  - name: sfx_s1_platform_vanish
+    clips:
+    - {fileID: 8300000, guid: 15ba95ecfd051ec4bb82f77dd558c9a1, type: 3}
+  - name: sfx_s1_platform_warn
+    clips:
+    - {fileID: 8300000, guid: a238cf04e13c1244aa7d8da327cb4ceb, type: 3}
+  - name: sfx_s1_portal_activate
+    clips:
+    - {fileID: 8300000, guid: 1697895993a7d4747a9185d6823a8d6c, type: 3}
+  - name: sfx_s1_reveal_platform
+    clips:
+    - {fileID: 8300000, guid: 68854340b7386744f801591551f84d04, type: 3}
+  - name: sfx_s1_rockfall_approach
+    clips:
+    - {fileID: 8300000, guid: f9a984e28bca14e42aa794580734240f, type: 3}
+  - name: sfx_s1_rockfall_brace
+    clips:
+    - {fileID: 8300000, guid: 24ef1ca6ec718a14ab7c8c092086b2b2, type: 3}
+  - name: sfx_s1_rockfall_shake
+    clips:
+    - {fileID: 8300000, guid: 74826c86c950fd143bad2e551fd1cad3, type: 3}
+  - name: sfx_s1_rockfall_shove
+    clips:
+    - {fileID: 8300000, guid: 648b117703fda0d488debef69037087a, type: 3}
+  - name: sfx_s1_rockfall_splash
+    clips:
+    - {fileID: 8300000, guid: d54c2b7410e063a49b937929333f399b, type: 3}
+  - name: sfx_s1_seesaw_launch
+    clips:
+    - {fileID: 8300000, guid: 3b5bcf92fcaa4394490f168e7244d035, type: 3}
+  - name: sfx_s1_shark_bite
+    clips:
+    - {fileID: 8300000, guid: 3a1ccb12d53850145ac6b6874e56faec, type: 3}
+  - name: sfx_s1_shark_dive
+    clips:
+    - {fileID: 8300000, guid: ab89f11596d398a408b4b7c6f5631e8a, type: 3}
+  - name: sfx_s1_shark_drag
+    clips:
+    - {fileID: 8300000, guid: 644f1e9fc6c5456408de75ebdfee5c9f, type: 3}
+  - name: sfx_s1_shark_leap
+    clips:
+    - {fileID: 8300000, guid: 1ee352eaeec9f764f912ac671f6dc3cd, type: 3}
+  - name: sfx_s1_shark_released
+    clips:
+    - {fileID: 8300000, guid: 5b6492995aa7a524b95b18b9c53dac25, type: 3}
+  - name: sfx_s1_shark_telegraph
+    clips:
+    - {fileID: 8300000, guid: 4f29c54bcbb215047b2e73d055156075, type: 3}
+  - name: sfx_s1_stone_hit
+    clips:
+    - {fileID: 8300000, guid: 5c312ffdda76cdb44a97e6fe6478bb2b, type: 3}
+  - name: sfx_s1_stone_respawn
+    clips:
+    - {fileID: 8300000, guid: 4751983e0fae2a546b31d04080d65bb3, type: 3}
+  - name: sfx_s1_stone_stick
+    clips:
+    - {fileID: 8300000, guid: 4840cb6f120ef7440986c33297817da1, type: 3}
+  - name: sfx_s1_thorn_catch
+    clips:
+    - {fileID: 8300000, guid: 1f576dc0b10574f499669e333ee615ef, type: 3}
+  - name: sfx_s1_thorn_struggle
+    clips:
+    - {fileID: 8300000, guid: b476b300242961f4ca244a785b056df0, type: 3}
+    - {fileID: 8300000, guid: 8d05e6d20f1288544af68b68ab60801a, type: 3}
+    - {fileID: 8300000, guid: d5a8f898d3f7fa244b8a22ed03ede949, type: 3}
+  - name: sfx_s1_timed_platform_off
+    clips:
+    - {fileID: 8300000, guid: c3026a56d59d4d045a3dc7d04de289f0, type: 3}
+  - name: sfx_s1_timed_platform_on
+    clips:
+    - {fileID: 8300000, guid: 99a45b51eca676846aaa2013082e6b13, type: 3}
+  - name: sfx_s1_woodpecker_gnaw
+    clips:
+    - {fileID: 8300000, guid: 04fb3d7c386eeee45aba5fe1240beb54, type: 3}
+  - name: sfx_s1_woodpecker_warn
+    clips:
+    - {fileID: 8300000, guid: ca7500494117f934daecd7fd0ed4d092, type: 3}
+  - name: sfx_s1_z1_magic_step
+    clips:
+    - {fileID: 8300000, guid: 3085c3ecb4cdd0549951617ec54ff463, type: 3}
+  - name: sfx_s1_z3_regen
+    clips:
+    - {fileID: 8300000, guid: 9d1316b123cc6524e954e44feee43615, type: 3}
+  - name: sfx_s1_z3_route_correct
+    clips:
+    - {fileID: 8300000, guid: ff4de39429b0f2c438a1ef05a8406900, type: 3}
+  - name: sfx_s1_z3_route_wrong
+    clips:
+    - {fileID: 8300000, guid: b857c84e73257cf429b66ad82331a40d, type: 3}
+  - name: sfx_s1_zip_arrive
+    clips:
+    - {fileID: 8300000, guid: 4486f44339013ba42ac03fa11ff65339, type: 3}
+  - name: sfx_s1_zip_grab
+    clips:
+    - {fileID: 8300000, guid: 8d2f95f8e21becf43add13c740f6a3e4, type: 3}
+  - name: sfx_s1_zip_land
+    clips:
+    - {fileID: 8300000, guid: bedfe00d8d8c60b4086820882b53277c, type: 3}
+  - name: sfx_s1_zip_ride
+    clips:
+    - {fileID: 8300000, guid: 614d8e171fae7064897492827619e439, type: 3}
+  - name: sfx_s1_zip_rope_snap
+    clips:
+    - {fileID: 8300000, guid: a17625f59388573469559d0c9989beec, type: 3}
+  - name: sfx_s1_zip_swat
+    clips:
+    - {fileID: 8300000, guid: 15e5dc78bdddd1a44b3cd9f8a67c522d, type: 3}
+  - name: ui_flt_arrived
+    clips:
+    - {fileID: 8300000, guid: d9e0f2cfff92c8b4c9919bc2596c8f6c, type: 3}
+  - name: ui_flt_countdown_go
+    clips:
+    - {fileID: 8300000, guid: 71f0b86db48ce7141b3bfa73df64f1b7, type: 3}
+  - name: ui_flt_countdown_tick
+    clips:
+    - {fileID: 8300000, guid: 0f8ab07fb9470ba4186d5b3fd38ed515, type: 3}
+  - name: ui_flt_dialogue_blip
+    clips:
+    - {fileID: 8300000, guid: dcfe9c82df3b4f447b36794a737b017a, type: 3}
+    - {fileID: 8300000, guid: 55f310e7fbe34454fb0036225f50b2c8, type: 3}
+    - {fileID: 8300000, guid: 960c642972f3f1648afdcc421b229868, type: 3}
+  - name: ui_flt_durability_warn
+    clips:
+    - {fileID: 8300000, guid: f50db18ba68cf974fbacb8f989f1ed86, type: 3}
+  - name: ui_s1_role_swap
+    clips:
+    - {fileID: 8300000, guid: fff607e31007fcf458d0004d04f44d4c, type: 3}
+  - name: ui_s1_shark_banner
+    clips:
+    - {fileID: 8300000, guid: 9afbfe745301db74c9cad9c2e1e81277, type: 3}
+  - name: ui_s1_z3_clue_show
+    clips:
+    - {fileID: 8300000, guid: 9ba2927b35df5e44d963fe459c824b6e, type: 3}

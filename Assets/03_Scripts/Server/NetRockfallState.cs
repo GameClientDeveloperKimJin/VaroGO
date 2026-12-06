@@ -9,29 +9,31 @@ namespace VaroGO.Net
 {
     /// <summary>
     /// 낙석(RockfallZone) 온라인 공유 상태. RockfallZone과 같은 오브젝트(씬에 놓인 NetworkObject 루트)에 붙는다.
-    /// 한 번에 돌 1개: 번호·단계·단계 시작 시각·단계 시작 위치·버티는 사람만 동기화한다 (위치는 각 PC가 계산).
-    /// 각 PC의 버티기 요청은 RPC로 방장에게 모이고, 방장의 RockfallZone이 받아들여 단계를 바꾼다.
+    /// 돌 여러 개(칸 6개)가 동시에 굴러온다. 칸마다 번호·단계·단계 시작 시각·단계 시작 위치·버티는 사람만 동기화한다 (위치는 각 PC가 계산).
+    /// 각 PC의 버티기·밀기 요청은 RPC로 방장에게 모이고, 방장의 RockfallZone이 받아들여 단계를 바꾼다.
     /// </summary>
     [RequireComponent(typeof(RockfallZone))]
     public class NetRockfallState : NetworkBehaviour, IRockfallState
     {
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] int SeqNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] byte PhaseNet { get; set; }
-        [Networked] double StartNet { get; set; }
-        [Networked] float SNet { get; set; }
-        [Networked, OnChangedRender(nameof(OnValuesChanged))] PlayerRole HolderNet { get; set; }
+        const int Slots = 6;
+        [Networked, Capacity(Slots), OnChangedRender(nameof(OnValuesChanged))] NetworkArray<int> SeqNet => default;
+        [Networked, Capacity(Slots), OnChangedRender(nameof(OnValuesChanged))] NetworkArray<byte> PhaseNet => default;
+        [Networked, Capacity(Slots)] NetworkArray<double> StartNet => default;
+        [Networked, Capacity(Slots)] NetworkArray<float> SNet => default;
+        [Networked, Capacity(Slots), OnChangedRender(nameof(OnValuesChanged))] NetworkArray<PlayerRole> HolderNet => default;
 
         bool spawned;
-        readonly Queue<(PlayerRole, int, int)> requests = new Queue<(PlayerRole, int, int)>();
+        readonly Queue<(int, PlayerRole, int, int)> requests = new Queue<(int, PlayerRole, int, int)>();
         bool Valid => spawned && Object != null && Object.IsValid;
 
         public bool Ready => Valid;
         public bool HasAuthority => Valid && HasStateAuthority;
-        public int Seq => Valid ? SeqNet : 0;
-        public RockPhase Phase => Valid ? (RockPhase)PhaseNet : RockPhase.Idle;
-        public double PhaseStart => Valid ? StartNet : 0;
-        public float PhaseS => Valid ? SNet : 0f;
-        public PlayerRole Holder => Valid ? HolderNet : PlayerRole.None;
+        public int SlotCount => Slots;
+        public int Seq(int i) => Valid ? SeqNet[i] : 0;
+        public RockPhase Phase(int i) => Valid ? (RockPhase)PhaseNet[i] : RockPhase.Idle;
+        public double PhaseStart(int i) => Valid ? StartNet[i] : 0;
+        public float PhaseS(int i) => Valid ? SNet[i] : 0f;
+        public PlayerRole Holder(int i) => Valid ? HolderNet[i] : PlayerRole.None;
         public event Action Changed;
 
         public override void Spawned()
@@ -42,56 +44,38 @@ namespace VaroGO.Net
 
         public override void Despawned(NetworkRunner runner, bool hasState) => spawned = false;
 
-        public void RequestHold(PlayerRole role, int seq)
-        {
-            if (!Valid) return;
-            if (HasStateAuthority) requests.Enqueue((role, seq, 1));
-            else RPC_Request(role, seq, 1);
-        }
+        public void RequestHold(int slot, PlayerRole role, int seq) => Request(slot, role, seq, 1);
+        public void RequestRelease(int slot, PlayerRole role, int seq, bool guardBreak) => Request(slot, role, seq, guardBreak ? 3 : 2);
+        public void RequestPushOff(int slot, PlayerRole role, int seq, int sideSign) => Request(slot, role, seq, sideSign >= 0 ? 4 : 5);
 
-        public void RequestRelease(PlayerRole role, int seq, bool guardBreak)
+        void Request(int slot, PlayerRole role, int seq, int kind)
         {
             if (!Valid) return;
-            int kind = guardBreak ? 3 : 2;
-            if (HasStateAuthority) requests.Enqueue((role, seq, kind));
-            else RPC_Request(role, seq, kind);
-        }
-
-        public void RequestPushOff(PlayerRole role, int seq, int sideSign)
-        {
-            if (!Valid) return;
-            int kind = sideSign >= 0 ? 4 : 5;
-            if (HasStateAuthority) requests.Enqueue((role, seq, kind));
-            else RPC_Request(role, seq, kind);
+            if (HasStateAuthority) requests.Enqueue((slot, role, seq, kind));
+            else RPC_Request(slot, role, seq, kind);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        void RPC_Request(PlayerRole role, int seq, int kind) => requests.Enqueue((role, seq, kind));
+        void RPC_Request(int slot, PlayerRole role, int seq, int kind) => requests.Enqueue((slot, role, seq, kind));
 
-        public bool TakeRequest(out PlayerRole role, out int seq, out int kind)
+        public bool TakeRequest(out int slot, out PlayerRole role, out int seq, out int kind)
         {
-            if (requests.Count == 0) { role = PlayerRole.None; seq = 0; kind = 0; return false; }
-            (role, seq, kind) = requests.Dequeue();
+            if (requests.Count == 0) { slot = 0; role = PlayerRole.None; seq = 0; kind = 0; return false; }
+            (slot, role, seq, kind) = requests.Dequeue();
             return true;
         }
 
-        public void SetRock(int seq, RockPhase phase, double start, float s, PlayerRole holder)
+        public void SetRock(int i, int seq, RockPhase phase, double start, float s, PlayerRole holder)
         {
             if (!HasAuthority) return;
-            SeqNet = seq;
-            PhaseNet = (byte)phase;
-            StartNet = start;
-            SNet = s;
-            HolderNet = holder;
+            SeqNet.Set(i, seq);
+            PhaseNet.Set(i, (byte)phase);
+            StartNet.Set(i, start);
+            SNet.Set(i, s);
+            HolderNet.Set(i, holder);
             Changed?.Invoke();
         }
 
-        void OnValuesChanged()
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Net] 낙석 돌#{SeqNet} {(RockPhase)PhaseNet} s={SNet:F1} 버팀={HolderNet} (권한={HasStateAuthority})");
-#endif
-            Changed?.Invoke();
-        }
+        void OnValuesChanged() => Changed?.Invoke();
     }
 }

@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: AOC_Lobby_C2
+  m_Controller: {fileID: 9100000, guid: d1d6054666d141308264013bdf25adb8, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 7d5ec7ed66744a78bceed71f4883db73, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: fb91e22b65f8479c8921029a64f77e65, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: d234813aadda4876911faf66f4b922ae, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 75ca38f431244c7d94c2521203775bff, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 25d72f82c413dcc4e976b8ecbb92de84, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: ded196668d562714cbc0446524a33e62, type: 2}

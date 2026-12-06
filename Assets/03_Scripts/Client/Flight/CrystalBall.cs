@@ -89,7 +89,7 @@ namespace VaroGO.Client
             if (!Waiting) return;
             course.RequestSummon();
             if (orb != null) FlightFx.Burst(orb.position, new Color(0.6f, 0.9f, 1f), 4f, 0.7f);
-            AudioSource.PlayClipAtPoint(TempSfx.Chime, Camera.main != null ? Camera.main.transform.position : transform.position, 0.8f);
+            GameAudio.Play2D("sfx_flt_crystal_summon", 0.9f, 1f, TempSfx.Chime);
         }
 
         // 상호작용 표시 UI가 없을 때만 그레이박스 글자

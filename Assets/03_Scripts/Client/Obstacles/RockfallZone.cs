@@ -6,15 +6,17 @@ using VaroGO.Shared;
 
 namespace VaroGO.Client
 {
-    // 2인 협동 순차 낙석 버티기 + 옆에서 밀어 떨어뜨리기. 돌은 한 번에 1개만.
-    //   예고(산에서 자갈·먼지, 윗 지점 그림자·경로 표시, 구르는 소리) → 산에서 윗 지점으로 쿵 → 길을 따라 굴러 내려옴
-    //   → 길 끝을 넘어 출발 섬 앞 틈으로 굴러떨어져 물로 (또는 옆으로 밀려 물로 / 가드 브레이크로 부서짐) → Next Spawn Delay 뒤 다음 돌.
-    // 버티기: 돌이 다가올 때 E를 누르고 있으면(이동 불가) 돌이 닿는 순간 붙잡는다. 완전히 멈추지 않고 점점 사람을 밀고 내려간다. 최대 4초 게이지.
-    //   E를 떼거나 Space = 옆으로 비키며 놓기 → 돌은 흘러 지나감. 게이지가 다 닳으면 가드 브레이크(돌 판정 우선: 돌은 그대로 다시 굴러가고 버티던 사람은 돌에 밀려 내려감).
-    // 핵심 협동: 한 사람이 버티는 동안 파트너가 회피 지점으로 가서, 돌이 옆을 지날 때 E = 돌 옆을 밀어 반대쪽 물로 떨어뜨림.
-    // 막지 않고 맞으면 돌 앞에 붙어 조작과 상관없이 밀려 내려가다 넘어짐. 길 밖으로 떨어지면 마지막 회피 지점에서 다시.
-    // 동기화: 돌 번호·단계·단계 시작 시각·시작 위치·버티는 사람 (IRockfallState). 위치는 각 PC가 계산.
-    // 애니메이션 (없으면 건너뜀): Bool RockBlock(버티기 자세), Trigger RockBlockHit(붙잡는 순간), Bool RockPushed(밀림)
+    // 2인 협동 낙석 버티기 + 옆에서 밀어 떨어뜨리기. 돌이 여러 개(최대 칸 수) 줄지어 굴러온다 → 혼자서는 못 깬다.
+    //   아무도 안 버티면: streamInterval마다 새 돌 (예고 → 산에서 윗 지점으로 쿵 → 길을 따라 굴러 내려와 길 끝 틈으로 떨어짐).
+    //     돌 사이 틈이 회피 지점 사이를 달리는 시간보다 짧아 혼자서는 다음 회피 지점까지 못 간다.
+    //   버티기: 돌이 다가올 때 E를 누르고 있으면(이동 불가) 붙잡는다. 점점 밀고 내려감, 최대 maxHoldDuration.
+    //     누가 버티는 동안 새 돌은 안 떨어지고, 뒤에서 오던 돌은 버티는 돌 바로 뒤에 줄 선다(Queued).
+    //   옆에서 밀기(핵심 협동): 파트너가 회피 지점에서 버티는 돌 옆을 E로 밀어 물로 → 줄 선 다음 돌이 다시 굴러와 또 버티고 또 민다.
+    //     줄이 다 비면 clearGap 동안 새 돌이 안 와서 둘이 다음 회피 지점으로 올라간다.
+    //   E를 떼거나 Space = 옆으로 비키며 놓기 → 돌은 흘러 지나감(줄 선 돌도 따라 굴러옴). 게이지가 다 닳으면 가드 브레이크(돌이 이김, 사람은 밀려 내려감).
+    //   막지 않고 맞으면 돌 앞에 붙어 밀려 내려가다 넘어짐. 회피 지점 안·길 가장자리에 매달린 사람은 안 맞음.
+    // 동기화: 칸마다 돌 번호·단계·단계 시작 시각·시작 위치·버티는 사람 (IRockfallState). 위치는 각 PC가 계산.
+    // 애니메이션 (없으면 건너뜀): Bool RockBlock(버티기 자세), Trigger RockBlockHit(붙잡는 순간), Bool RockPushed(밀림), Trigger RockShove(밀기)
     public class RockfallZone : MonoBehaviour
     {
         [SerializeField] RockfallConfig config;
@@ -30,25 +32,34 @@ namespace VaroGO.Client
         [SerializeField, Min(1f)] float pathWidth = 5.4f;
 
         [Header("회피 지점")]
-        [Tooltip("경사로 옆 피할 자리들 (안에 서 있으면 안 맞음, 들르면 다시 시작 자리로 기억). 순서 상관없음")]
+        [Tooltip("경사로 옆 피할 자리들 (안에 서 있으면 안 맞음). 순서 상관없음")]
         [SerializeField] Transform[] alcoves;
         [SerializeField, Min(0.3f)] float alcoveRadius = 1.3f;
+        [Tooltip("켜면 회피 지점 하나에 한 명만 들어갈 수 있다. 이미 누가 있으면 나중에 들어온 사람은 길 쪽으로 밀려난다 (경사로 끝 밖의 출발 지점은 제외)")]
+        [SerializeField] bool alcoveOneAtATime = true;
+        [SerializeField] string alcoveFullLabel = "자리가 없다! (한 명만)";
 
         [Header("모양 · 연출 (비우면 임시)")]
         [SerializeField] GameObject rockPrefab;
         [SerializeField] Material rockMaterial;
         [SerializeField] Material shadowMaterial;
-        [Tooltip("예고 자갈·먼지 / 돌 떨어짐·부서짐 / 붙잡을 때 흙먼지 / 물보라 (선택)")]
+        [Tooltip("예고 자갈·먼지 / 돌 떨어짐 / 붙잡을 때 흙먼지 / 물보라 (선택)")]
         [SerializeField] GameObject dustVfx, debrisVfx, deflectVfx, splashVfx;
         [Tooltip("구르는 소리 / 쿵 / 붙잡는 충돌음 / 물에 빠짐 (선택, 비우면 임시음)")]
         [SerializeField] AudioClip rumbleClip, impactClip, deflectClip, splashClip;
         [Tooltip("붙잡는 순간 카메라 흔들림 (선택). 카메라에 CinemachineImpulseListener가 있어야 보인다")]
         [SerializeField] Unity.Cinemachine.CinemachineImpulseSource catchImpulse;
 
+        [Header("멀리서 보이는 미리보기 (구경용)")]
+        [Tooltip("내 캐릭터가 낙석 길에서 이 거리(m) 안이지만 아직 길에 오지 않았을 때, 멀리서 돌이 굴러떨어지는 모습만 보여 준다 (판정 없음, 내 화면만). 0 = 끔")]
+        [SerializeField, Min(0f)] float previewDistance = 180f;
+        [Tooltip("미리보기 돌 간격 (초)")]
+        [SerializeField, Min(0.5f)] float previewInterval = 3.5f;
+        [Tooltip("미리보기 소리 크기 (0 = 소리 없음)")]
+        [SerializeField, Range(0f, 1f)] float previewVolume = 0.35f;
+
         [Header("상호작용 표시")]
-        [Tooltip("돌이 다가올 때 안내 문구")]
         [SerializeField] string braceLabel = "버티기 (E 홀드)";
-        [Tooltip("회피 지점에서 돌이 옆에 왔을 때 안내 문구")]
         [SerializeField] string shoveLabel = "밀어 떨어뜨리기 (E)";
 
         // =====================================================================
@@ -57,40 +68,64 @@ namespace VaroGO.Client
         static readonly List<RockfallZone> all = new List<RockfallZone>();
         public static IReadOnlyList<RockfallZone> All => all;
         public static bool HasUi { get; set; }
-        public bool Active => S != null && S.Phase != RockPhase.Idle;
-        public RockPhase CurrentPhase => S != null ? S.Phase : RockPhase.Idle;
+        public bool Active { get { var s = S; if (s == null) return false; for (int i = 0; i < s.SlotCount; i++) if (Busy(s.Phase(i))) return true; return false; } }
+        public RockPhase CurrentPhase { get { int f = FocusSlot(); return f >= 0 ? S.Phase(f) : RockPhase.Idle; } }
         public int AlcoveCount => order.Length;
         public Vector3 AlcovePosition(int i) => i >= 0 && i < order.Length ? alcoves[order[i]].position : transform.position;
         public int LocalAlcove { get { foreach (var p in PlayerController.All) if (p != null && p.IsLocal) return AlcoveOf(p); return -1; } }
         /// <summary>내가 버티기 자세(대기·붙잡는 중)인지</summary>
         public bool LocalBlocking { get { foreach (var kv in guards) if (kv.Key != null && kv.Key.IsLocal) return true; return false; } }
         /// <summary>내가 돌을 붙잡고 버티는 중인지 (게이지 소모 중)</summary>
-        public bool LocalHolding { get { foreach (var p in PlayerController.All) if (p != null && p.IsLocal && S != null && S.Phase == RockPhase.Held && S.Holder == RoleOf(p)) return true; return false; } }
-        /// <summary>남은 버티기 게이지 (1→0). 버티는 사람이 없으면 1</summary>
-        public float HoldGauge01 => S != null && S.Phase == RockPhase.Held ? Mathf.Clamp01(1f - (float)(Now - S.PhaseStart) / Mathf.Max(0.1f, Cfg.maxHoldDuration)) : 1f;
+        public bool LocalHolding { get { foreach (var p in PlayerController.All) if (p != null && p.IsLocal && HeldSlotOf(RoleOf(p)) >= 0) return true; return false; } }
+        /// <summary>남은 버티기 게이지 (1→0). 내가 버티면 내 돌, 아니면 누군가 버티는 돌. 없으면 1</summary>
+        public float HoldGauge01
+        {
+            get
+            {
+                int k = -1;
+                foreach (var p in PlayerController.All) if (p != null && p.IsLocal) { k = HeldSlotOf(RoleOf(p)); break; }
+                if (k < 0) k = AnyHeldSlot();
+                return k >= 0 ? Gauge(k) : 1f;
+            }
+        }
         public float LocalBlockRemaining01 => LocalHolding ? HoldGauge01 : (LocalBlocking ? 1f : 0f);
         /// <summary>게이지가 경고 비율 아래 (돌이 크게 떨리는 중)</summary>
-        public bool HoldWarning => S != null && S.Phase == RockPhase.Held && HoldGauge01 <= Cfg.holdWarnRatio;
+        public bool HoldWarning => AnyHeldSlot() >= 0 && HoldGauge01 <= Cfg.holdWarnRatio;
         /// <summary>그 역할이 지금 돌을 버티는 중</summary>
-        public bool IsBracing(PlayerRole role) => S != null && S.Phase == RockPhase.Held && S.Holder == role;
+        public bool IsBracing(PlayerRole role) => HeldSlotOf(role) >= 0;
         /// <summary>돌이 내 앞으로 다가와 '버티기' 안내가 떠 있음</summary>
         public bool LocalBraceAvailable { get { foreach (var kv in approaching) if (kv.Key != null && kv.Key.IsLocal && kv.Value) return true; return false; } }
         /// <summary>돌이 내 옆에 와서 '밀어 떨어뜨리기 (E)' 안내가 떠 있음</summary>
         public bool LocalShoveAvailable { get { foreach (var kv in shoveReady) if (kv.Key != null && kv.Key.IsLocal && kv.Value) return true; return false; } }
-        /// <summary>돌이 옆으로 밀려 물로 떨어지는 중</summary>
-        public bool PushedOff => S != null && (S.Phase == RockPhase.PushedRight || S.Phase == RockPhase.PushedLeft);
+        /// <summary>돌이 옆으로 밀려 물로 떨어지는 중 (하나라도)</summary>
+        public bool PushedOff { get { var s = S; if (s == null) return false; for (int i = 0; i < s.SlotCount; i++) if (s.Phase(i) == RockPhase.PushedRight || s.Phase(i) == RockPhase.PushedLeft) return true; return false; } }
+        /// <summary>예고 중인 돌이 있으면 떨어질 자리와 남은 시간</summary>
         public bool NextTelegraph(out Vector3 at, out float timeToImpact)
         {
             at = Vector3.zero; timeToImpact = 0f;
-            if (S == null || S.Phase != RockPhase.Telegraph) return false;
-            at = TopImpact;
-            timeToImpact = Mathf.Max(0f, Cfg.telegraphDuration - (float)(Now - S.PhaseStart)) + FallDuration;
+            var s = S; if (s == null) return false;
+            float best = float.MaxValue; bool any = false;
+            for (int i = 0; i < s.SlotCount; i++)
+            {
+                if (s.Phase(i) != RockPhase.Telegraph) continue;
+                float tti = Mathf.Max(0f, Cfg.telegraphDuration - (float)(Now - s.PhaseStart(i))) + FallDuration;
+                if (tti < best) { best = tti; any = true; }
+            }
+            if (!any) return false;
+            at = TopImpact; timeToImpact = best;
             return true;
         }
         public event Action<PlayerController> PlayerHit;
         public event Action<PlayerController> GuardBroken;
         /// <summary>돌이 옆으로 밀려 떨어지기 시작 (모든 PC). 인자 = 민 사람 역할</summary>
         public event Action<PlayerRole> RockShoved;
+        /// <summary>낙석 칸의 단계가 바뀐 순간 (모든 PC, 연출용). (칸 번호, 새 단계, 이전 단계)</summary>
+        public event Action<int, RockPhase, RockPhase> SlotPhaseChanged;
+        /// <summary>돌이 떨어져 나오는 산 자리 / 돌이 처음 떨어지는 경사로 윗 지점 / 산→윗 지점 낙하 시간(초) / 예고 시간(초)</summary>
+        public Vector3 SourcePosition => SourcePos;
+        public Vector3 ImpactPosition => TopImpact;
+        public float FallSeconds => FallDuration;
+        public float TelegraphSeconds => Cfg.telegraphDuration;
 
         // =====================================================================
         // 상태
@@ -137,6 +172,7 @@ namespace VaroGO.Client
         Vector3 SourcePos => source != null ? source.position : TopPos + Vector3.up * 20f - Side * 15f;
         float FallDuration => Vector3.Distance(SourcePos, TopImpact) / Mathf.Max(1f, Cfg.fallSpeed);
         float DropS => L; // 길 끝까지 굴러간 뒤 앞의 틈으로 떨어짐
+        float Spacing => Cfg.rockRadius * 2f + Mathf.Max(0f, Cfg.queueGap); // 줄 선 돌 중심 사이 거리
         // 버티는 동안 점점 밀고 내려감. 버티는 사람이 길 끝 밖으로 밀려나지 않게 한도
         float HeldCap => L - Cfg.rockRadius - 1.2f;
         float HeldS(float s0, float t)
@@ -145,10 +181,13 @@ namespace VaroGO.Client
             return Mathf.Min(Mathf.Max(s0, HeldCap), s0 + Cfg.holdCreepSpeed * t + 0.5f * Cfg.holdCreepAccel * t * t);
         }
 
+        static bool Busy(RockPhase ph) => ph != RockPhase.Idle && ph != RockPhase.Wait && ph != RockPhase.Shattered;
+        static bool Blocking(RockPhase ph) => ph == RockPhase.Held || ph == RockPhase.Queued;
+
         int[] order = new int[0];
 
         // 내 캐릭터 상태
-        sealed class Guard { public float since, lat; public bool holding; public Transform carrier; }
+        sealed class Guard { public float since, lat; public bool holding; public int slot = -1, seq; public Transform carrier; }
         readonly Dictionary<PlayerController, Guard> guards = new Dictionary<PlayerController, Guard>();
         readonly Dictionary<PlayerController, bool> approaching = new Dictionary<PlayerController, bool>();
         readonly Dictionary<PlayerController, bool> shoveReady = new Dictionary<PlayerController, bool>();
@@ -158,22 +197,27 @@ namespace VaroGO.Client
         readonly Dictionary<PlayerController, float> stunUntil = new Dictionary<PlayerController, float>();
         readonly Dictionary<PlayerController, Animator> animators = new Dictionary<PlayerController, Animator>();
         readonly Dictionary<PlayerController, bool> animBlock = new Dictionary<PlayerController, bool>();
-        sealed class Push { public int seq; public float until, lat; public Transform carrier; }
+        sealed class Push { public int slot, seq; public float until, lat; public Transform carrier; }
         readonly Dictionary<PlayerController, Push> pushes = new Dictionary<PlayerController, Push>();
         float lastSeenPlayers;
         float hitStopUntil = -1f;
         GUIStyle style;
+
+        // 권한 PC: 돌 흐름
+        double lastSpawnAt = double.NegativeInfinity;
+        double gapUntil = double.NegativeInfinity;
+        int seqCounter;
 
         static readonly int RockBlockHash = Animator.StringToHash("RockBlock");
         static readonly int RockBlockHitHash = Animator.StringToHash("RockBlockHit");
         static readonly int RockPushedHash = Animator.StringToHash("RockPushed");
         static readonly int RockShoveHash = Animator.StringToHash("RockShove");
 
-        // 그리기
-        Transform rockView, shadowView;
-        int seenSeq = -1;
-        RockPhase seenPhase = RockPhase.Idle;
-        Vector3 lastRockPos;
+        // 그리기 (칸마다)
+        Transform[] rockViews, shadowViews;
+        int[] seenSeq;
+        RockPhase[] seenPhase;
+        Vector3[] lastRockPos;
 
         void Awake() => SortAlcoves();
         void OnEnable() => all.Add(this);
@@ -198,16 +242,44 @@ namespace VaroGO.Client
             order = idx.ToArray();
         }
 
+        // ---------- 칸 조회 ----------
+        int HeldSlotOf(PlayerRole role)
+        {
+            var s = S; if (s == null || role == PlayerRole.None) return -1;
+            for (int i = 0; i < s.SlotCount; i++) if (s.Phase(i) == RockPhase.Held && s.Holder(i) == role) return i;
+            return -1;
+        }
+
+        public int AnyHeldSlot()
+        {
+            var s = S; if (s == null) return -1;
+            for (int i = 0; i < s.SlotCount; i++) if (s.Phase(i) == RockPhase.Held && s.Holder(i) != PlayerRole.None) return i;
+            return -1;
+        }
+
+        float Gauge(int k) => Mathf.Clamp01(1f - (float)(Now - S.PhaseStart(k)) / Mathf.Max(0.1f, Cfg.maxHoldDuration));
+
+        // UI가 볼 대표 돌: 버티는 돌 > 굴러오는 돌 > 떨어지는 돌 > 예고 > 밀려 떨어짐 > 틈으로 떨어짐
+        int FocusSlot()
+        {
+            var s = S; if (s == null) return -1;
+            RockPhase[] prio = { RockPhase.Held, RockPhase.Moving, RockPhase.Queued, RockPhase.Falling, RockPhase.Telegraph, RockPhase.PushedRight, RockPhase.PushedLeft, RockPhase.Dropping };
+            foreach (var ph in prio) for (int i = 0; i < s.SlotCount; i++) if (s.Phase(i) == ph) return i;
+            return -1;
+        }
+
         // =====================================================================
         // 돌 위치 (모든 PC 같은 계산)
         // =====================================================================
-        bool RockNow(double now, out Vector3 pos, out float s, out RockPhase ph)
+        bool RockNow(int i, double now, out Vector3 pos, out float s, out RockPhase ph) => RockNow(i, now, out pos, out s, out ph, 0);
+
+        bool RockNow(int i, double now, out Vector3 pos, out float s, out RockPhase ph, int depth)
         {
             pos = Vector3.zero; s = 0f;
             var st = S;
-            ph = st != null ? st.Phase : RockPhase.Idle;
+            ph = st != null ? st.Phase(i) : RockPhase.Idle;
             if (st == null) return false;
-            float t = (float)(now - st.PhaseStart);
+            float t = (float)(now - st.PhaseStart(i));
             switch (ph)
             {
                 case RockPhase.Falling:
@@ -218,27 +290,40 @@ namespace VaroGO.Client
                     return true;
                 }
                 case RockPhase.Moving:
-                    s = Mathf.Min(DropS, st.PhaseS + Cfg.rockMoveSpeed * Mathf.Max(0f, t));
+                    s = Mathf.Min(DropS, st.PhaseS(i) + Cfg.rockMoveSpeed * Mathf.Max(0f, t));
                     pos = LanePoint(s);
                     return true;
                 case RockPhase.Held:
                 {
-                    s = HeldS(st.PhaseS, t);
+                    s = HeldS(st.PhaseS(i), t);
                     pos = LanePoint(s);
-                    // 버티는 중 미세하게 떨림, 게이지가 경고 아래면 크게
-                    float amp = HoldWarning ? 0.12f : 0.03f;
-                    pos += Side * (Mathf.Sin(Time.time * 37f) * amp) + Vector3.up * (Mathf.Sin(Time.time * 29f) * amp * 0.5f);
+                    if (st.Holder(i) != PlayerRole.None)
+                    {
+                        // 버티는 중 미세하게 떨림, 게이지가 경고 아래면 크게
+                        float amp = Gauge(i) <= Cfg.holdWarnRatio ? 0.12f : 0.03f;
+                        pos += Side * (Mathf.Sin(Time.time * 37f) * amp) + Vector3.up * (Mathf.Sin(Time.time * 29f) * amp * 0.5f);
+                    }
+                    return true;
+                }
+                case RockPhase.Queued:
+                {
+                    // 앞 돌(PhaseS = 칸 번호) 바로 뒤에 줄 섬
+                    int lead = Mathf.Clamp(Mathf.RoundToInt(st.PhaseS(i)), 0, st.SlotCount - 1);
+                    float ls = LandS + Spacing;
+                    if (lead != i && depth < st.SlotCount && RockNow(lead, now, out _, out float leadS, out _, depth + 1)) ls = leadS;
+                    s = Mathf.Max(LandS, ls - Spacing);
+                    pos = LanePoint(s);
                     return true;
                 }
                 case RockPhase.Dropping:
                 {
-                    // 길 끝을 넘어 같은 방향으로 굴러 나가며 틈으로 떨어짐. 앞으로는 틈 폭 안에서 서서히 멈추고(섬에 안 걸림) 아래로는 중력
+                    // 길 끝을 넘어 같은 방향으로 굴러 나가며 틈으로 떨어짐
                     t = Mathf.Max(0f, t);
-                    var edge = LanePoint(st.PhaseS);
+                    var edge = LanePoint(st.PhaseS(i));
                     float reach = Mathf.Max(0.1f, Cfg.endDropForward);
                     float fwd = reach * (1f - Mathf.Exp(-Cfg.rockMoveSpeed * t / reach));
                     pos = edge + DownFlat * fwd + Vector3.down * (4.9f * t * t);
-                    s = st.PhaseS + fwd;
+                    s = st.PhaseS(i) + fwd;
                     return pos.y > Cfg.waterY;
                 }
                 case RockPhase.PushedRight:
@@ -249,8 +334,8 @@ namespace VaroGO.Client
                     float sign = ph == RockPhase.PushedRight ? 1f : -1f;
                     float v = Mathf.Max(0.5f, Cfg.pushOffSpeed);
                     float tf = Mathf.Max(0f, t - pathWidth * 0.5f / v);
-                    pos = LanePoint(st.PhaseS) + Side * (sign * v * t) + Down * (Cfg.pushOffForward * t) + Vector3.down * (4.9f * tf * tf);
-                    s = st.PhaseS + Cfg.pushOffForward * t;
+                    pos = LanePoint(st.PhaseS(i)) + Side * (sign * v * t) + Down * (Cfg.pushOffForward * t) + Vector3.down * (4.9f * tf * tf);
+                    s = st.PhaseS(i) + Cfg.pushOffForward * t;
                     return pos.y > Cfg.waterY;
                 }
                 default:
@@ -270,13 +355,102 @@ namespace VaroGO.Client
             if (s.HasAuthority) UpdateAuthority(s, now);
             UpdateLocalPlayers(s, now);
             UpdateAnimators(s);
-            UpdateRockView(s, now);
+            UpdateRockViews(s, now);
+            UpdatePreview(s);
         }
 
-        // ---------- 권한 PC: 돌 1개의 흐름 ----------
+        // ---------- 멀리서 보이는 미리보기 (구경용, 내 화면만) ----------
+        // 실제 낙석은 사람이 길 근처에 와야 시작된다. 그 전에는 멀리서 보는 사람에게 "저 구간은 돌이 떨어진다"를 보여 주려고
+        // 돌이 산에서 떨어져 길을 굴러 내려가 틈으로 떨어지는 모습만 같은 계산으로 그린다. 동기화·판정 없음.
+        readonly List<float> previewStarts = new List<float>();
+        readonly List<Transform> previewViews = new List<Transform>();
+        float nextPreviewAt;
+
+        void UpdatePreview(IRockfallState s)
+        {
+            bool want = false;
+            if (previewDistance > 0f && !Active)
+            {
+                foreach (var p in PlayerController.All)
+                {
+                    if (p == null || !p.IsLocal) continue;
+                    var pos = p.transform.position;
+                    float ps = Mathf.Clamp(SOf(pos), 0f, L);
+                    want = Vector3.Distance(pos, TopPos + Down * ps) <= previewDistance && !NearPath(pos, Cfg.activateMargin + 4f);
+                    break;
+                }
+            }
+            if (!want) { previewStarts.Clear(); nextPreviewAt = Time.time + 0.5f; foreach (var v in previewViews) if (v != null && v.gameObject.activeSelf) v.gameObject.SetActive(false); return; }
+
+            if (Time.time >= nextPreviewAt)
+            {
+                previewStarts.Add(Time.time);
+                nextPreviewAt = Time.time + previewInterval;
+                if (previewVolume > 0f) PlayAt(rumbleClip, "sfx_s1_rockfall_approach", TopPos, previewVolume);
+            }
+            float roll = (DropS - LandS) / Mathf.Max(0.1f, Cfg.rockMoveSpeed);
+            float total = FallDuration + roll + 2.5f;
+            for (int i = previewStarts.Count - 1; i >= 0; i--) if (Time.time - previewStarts[i] > total) previewStarts.RemoveAt(i);
+            while (previewViews.Count < previewStarts.Count) previewViews.Add(MakeRockView("PreviewRock_" + previewViews.Count));
+            for (int i = 0; i < previewViews.Count; i++)
+            {
+                var v = previewViews[i];
+                bool on = i < previewStarts.Count;
+                if (v.gameObject.activeSelf != on) v.gameObject.SetActive(on);
+                if (!on) continue;
+                float t = Time.time - previewStarts[i];
+                Vector3 pos; bool rolling = false;
+                if (t < FallDuration)
+                {
+                    float u = t / Mathf.Max(0.01f, FallDuration);
+                    pos = Vector3.Lerp(SourcePos, TopImpact, u) + Vector3.up * (Cfg.fallArc * 4f * u * (1f - u));
+                }
+                else if (t < FallDuration + roll) { pos = LanePoint(LandS + Cfg.rockMoveSpeed * (t - FallDuration)); rolling = true; }
+                else
+                {
+                    float td = t - FallDuration - roll;
+                    float reach = Mathf.Max(0.1f, Cfg.endDropForward);
+                    pos = LanePoint(DropS) + DownFlat * (reach * (1f - Mathf.Exp(-Cfg.rockMoveSpeed * td / reach))) + Vector3.down * (4.9f * td * td);
+                    rolling = true;
+                    if (pos.y < Cfg.waterY) { v.gameObject.SetActive(false); continue; }
+                }
+                var prev = v.position;
+                v.position = pos;
+                if (rolling)
+                {
+                    var d = pos - prev; d.y = 0f; float moved = d.magnitude;
+                    if (moved > 1e-4f && moved < 5f) v.Rotate(Vector3.Cross(Vector3.up, d / moved), moved / Mathf.Max(0.1f, Cfg.rockRadius) * Mathf.Rad2Deg, Space.World);
+                }
+            }
+        }
+
+        Transform MakeRockView(string name)
+        {
+            GameObject go;
+            if (rockPrefab != null) go = Instantiate(rockPrefab, transform);
+            else
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                go.transform.SetParent(transform, false);
+                go.transform.localScale = Vector3.one * Cfg.rockRadius * 2f;
+                if (rockMaterial != null) go.GetComponent<Renderer>().sharedMaterial = rockMaterial;
+            }
+            foreach (var col in go.GetComponentsInChildren<Collider>()) Destroy(col);
+            go.name = name;
+            if (go.transform.childCount >= 2)
+            {
+                int pick = previewViews.Count % go.transform.childCount;
+                for (int i = 0; i < go.transform.childCount; i++) go.transform.GetChild(i).gameObject.SetActive(i == pick);
+            }
+            go.SetActive(false);
+            return go.transform;
+        }
+
+        // ---------- 권한 PC: 돌 여러 개의 흐름 ----------
         void UpdateAuthority(IRockfallState s, double now)
         {
             var c = Cfg;
+            int n = s.SlotCount;
             bool anyone = false;
             foreach (var p in PlayerController.All)
             {
@@ -284,56 +458,101 @@ namespace VaroGO.Client
                 if (NearPath(p.transform.position, c.activateMargin)) { anyone = true; break; }
             }
             if (anyone) lastSeenPlayers = Time.time;
+            for (int i = 0; i < n; i++) seqCounter = Mathf.Max(seqCounter, s.Seq(i));
 
-            // 요청 처리 (붙잡기 / 놓기 / 가드 브레이크 / 옆에서 밀기). 동시에 오면 먼저 도착한 사람만
-            while (s.TakeRequest(out var role, out int seq, out int kind))
+            // 요청 처리. 동시에 오면 먼저 도착한 사람만
+            while (s.TakeRequest(out int k, out var role, out int seq, out int kind))
             {
-                if (seq != s.Seq) continue;
-                RockNow(now, out _, out float rs, out _);
-                if (kind == 1 && s.Phase == RockPhase.Moving && s.Holder == PlayerRole.None)
-                    s.SetRock(s.Seq, RockPhase.Held, now, rs, role);                 // 붙잡음 (점점 밀고 내려감)
-                else if (kind == 2 && s.Phase == RockPhase.Held && s.Holder == role)
-                    s.SetRock(s.Seq, RockPhase.Moving, now, rs, PlayerRole.None);    // 흘려보냄
-                else if (kind == 3 && s.Phase == RockPhase.Held && s.Holder == role)
-                    s.SetRock(s.Seq, RockPhase.Moving, now, rs, PlayerRole.None);    // 가드 브레이크: 돌이 이긴다 — 그대로 다시 굴러가며 사람을 밀어냄
-                else if ((kind == 4 || kind == 5) && s.Phase == RockPhase.Held && s.Holder != PlayerRole.None && s.Holder != role)
-                    s.SetRock(s.Seq, kind == 4 ? RockPhase.PushedRight : RockPhase.PushedLeft, now, rs, role); // 옆으로 밀려 물로
+                if (k < 0 || k >= n || seq != s.Seq(k)) continue;
+                RockNow(k, now, out _, out float rs, out _);
+                var ph = s.Phase(k);
+                if (kind == 1 && ph == RockPhase.Moving && HeldSlotOf(role) < 0)
+                    s.SetRock(k, seq, RockPhase.Held, now, rs, role);                 // 붙잡음 (점점 밀고 내려감)
+                else if ((kind == 2 || kind == 3) && ph == RockPhase.Held && s.Holder(k) == role)
+                    s.SetRock(k, seq, RockPhase.Moving, now, rs, PlayerRole.None);    // 놓기 / 가드 브레이크: 다시 굴러감
+                else if ((kind == 4 || kind == 5) && ph == RockPhase.Held && s.Holder(k) != PlayerRole.None && s.Holder(k) != role)
+                { s.SetRock(k, seq, kind == 4 ? RockPhase.PushedRight : RockPhase.PushedLeft, now, rs, role); gapUntil = now + c.clearGap; } // 옆으로 밀려 물로 → 잠깐 새 돌 없음 (둘이 올라갈 틈)
             }
 
-            float t = (float)(now - s.PhaseStart);
-            switch (s.Phase)
+            bool block = false, entering = false;
+            for (int i = 0; i < n; i++)
             {
-                case RockPhase.Idle:
-                    if (anyone) s.SetRock(s.Seq + 1, RockPhase.Telegraph, now + 0.5, 0f, PlayerRole.None);
-                    return;
-                case RockPhase.Wait:
-                    if (t >= c.nextSpawnDelay) s.SetRock(s.Seq + 1, RockPhase.Telegraph, now, 0f, PlayerRole.None);
-                    break;
-                case RockPhase.Telegraph:
-                    if (t >= c.telegraphDuration) s.SetRock(s.Seq, RockPhase.Falling, now, LandS, PlayerRole.None);
-                    break;
-                case RockPhase.Falling:
-                    if (t >= FallDuration) s.SetRock(s.Seq, RockPhase.Moving, now, LandS, PlayerRole.None);
-                    break;
-                case RockPhase.Moving:
-                    if (s.PhaseS + c.rockMoveSpeed * t >= DropS) s.SetRock(s.Seq, RockPhase.Dropping, now, DropS, PlayerRole.None);
-                    break;
-                case RockPhase.Held:
-                    // 버티던 PC가 끊겨 놓기를 못 보내도 한계 시간이 지나면 다시 굴러간다
-                    if (t > c.maxHoldDuration + 0.5f) { RockNow(now, out _, out float hs, out _); s.SetRock(s.Seq, RockPhase.Moving, now, hs, PlayerRole.None); }
-                    break;
-                case RockPhase.Dropping:
-                case RockPhase.PushedRight:
-                case RockPhase.PushedLeft:
-                    if (t > 6f || !RockNow(now, out _, out _, out _)) s.SetRock(s.Seq, RockPhase.Wait, now, 0f, PlayerRole.None);
-                    break;
-                case RockPhase.Shattered:
-                    if (t > 0.3f) s.SetRock(s.Seq, RockPhase.Wait, now, 0f, PlayerRole.None);
-                    break;
+                var ph = s.Phase(i);
+                float t = (float)(now - s.PhaseStart(i));
+                switch (ph)
+                {
+                    case RockPhase.Telegraph:
+                        entering = true;
+                        if (t >= c.telegraphDuration) s.SetRock(i, s.Seq(i), RockPhase.Falling, now, LandS, PlayerRole.None);
+                        break;
+                    case RockPhase.Falling:
+                        entering = true;
+                        if (t >= FallDuration) s.SetRock(i, s.Seq(i), RockPhase.Moving, now, LandS, PlayerRole.None);
+                        break;
+                    case RockPhase.Moving:
+                    {
+                        float ms = s.PhaseS(i) + c.rockMoveSpeed * t;
+                        if (ms >= DropS) { s.SetRock(i, s.Seq(i), RockPhase.Dropping, now, DropS, PlayerRole.None); break; }
+                        // 앞에 멈춘 돌(버티는 돌·줄 선 돌)에 닿으면 그 뒤에 줄 선다
+                        int lead = BlockerAhead(s, i, ms, now, out float leadS);
+                        if (lead >= 0 && ms + Spacing >= leadS) s.SetRock(i, s.Seq(i), RockPhase.Queued, now, lead, PlayerRole.None);
+                        break;
+                    }
+                    case RockPhase.Queued:
+                    {
+                        block = true;
+                        int lead = Mathf.Clamp(Mathf.RoundToInt(s.PhaseS(i)), 0, n - 1);
+                        if (!Blocking(s.Phase(lead)) || lead == i)
+                        {
+                            // 앞 돌이 사라지거나 다시 굴러감 → 나도 다시 굴러감
+                            RockNow(i, now, out _, out float qs, out _);
+                            s.SetRock(i, s.Seq(i), RockPhase.Moving, now, qs, PlayerRole.None);
+                        }
+                        break;
+                    }
+                    case RockPhase.Held:
+                        block = true;
+                        // 버티던 PC가 끊겨 놓기를 못 보내도 한계 시간이 지나면 다시 굴러간다
+                        if (t > c.maxHoldDuration + 0.5f) { RockNow(i, now, out _, out float hs, out _); s.SetRock(i, s.Seq(i), RockPhase.Moving, now, hs, PlayerRole.None); }
+                        break;
+                    case RockPhase.Dropping:
+                    case RockPhase.PushedRight:
+                    case RockPhase.PushedLeft:
+                        if (t > 6f || !RockNow(i, now, out _, out _, out _)) s.SetRock(i, s.Seq(i), RockPhase.Wait, now, 0f, PlayerRole.None);
+                        break;
+                    case RockPhase.Shattered:
+                        s.SetRock(i, s.Seq(i), RockPhase.Wait, now, 0f, PlayerRole.None);
+                        break;
+                }
             }
-            // 아무도 없으면 멈춤 (돌 처리가 끝난 대기·예고 중에만)
-            if (!anyone && Time.time - lastSeenPlayers > c.idleTimeout && (s.Phase == RockPhase.Wait || s.Phase == RockPhase.Telegraph))
-                s.SetRock(s.Seq, RockPhase.Idle, now, 0f, PlayerRole.None);
+
+            // 쉬는 틈은 파트너가 밀어 떨어뜨렸을 때만 생긴다 (위 요청 처리). 혼자 버티다 놓거나 가드 브레이크로 풀리면 쉬지 않는다 (혼자 악용 방지)
+
+            // 새 돌: 근처에 사람이 있고, 아무도 안 버티고, 들어오는 돌이 없고, 간격이 지났을 때
+            if (!anyone && Time.time - lastSeenPlayers > c.idleTimeout) return;
+            if (block || entering || now < gapUntil || now - lastSpawnAt < c.streamInterval) return;
+            for (int i = 0; i < n; i++)
+            {
+                if (Busy(s.Phase(i))) continue;
+                if (!anyone) return;
+                s.SetRock(i, ++seqCounter, RockPhase.Telegraph, now, 0f, PlayerRole.None);
+                lastSpawnAt = now;
+                return;
+            }
+        }
+
+        // 내 앞(아래쪽, s가 더 큰 쪽)에서 가장 가까운 멈춘 돌
+        int BlockerAhead(IRockfallState s, int self, float selfS, double now, out float leadS)
+        {
+            int best = -1; leadS = float.MaxValue;
+            for (int j = 0; j < s.SlotCount; j++)
+            {
+                if (j == self || !Blocking(s.Phase(j))) continue;
+                if (!RockNow(j, now, out _, out float js, out _)) continue;
+                if (js <= selfS) continue;
+                if (js < leadS) { leadS = js; best = j; }
+            }
+            return best;
         }
 
         bool NearPath(Vector3 world, float margin)
@@ -350,6 +569,50 @@ namespace VaroGO.Client
             var r = p.Role;
             if (r == PlayerRole.None && !GameServices.IsOnline) r = PlayerRole.A_Red;
             return r;
+        }
+
+        // 회피 지점 한 명 제한: 내 캐릭터가 막 들어온 회피 지점에 다른 사람이 이미 있으면 길 쪽으로 밀어낸다 (각 PC가 자기 캐릭터만)
+        readonly Dictionary<PlayerController, int> inAlcove = new Dictionary<PlayerController, int>();
+        readonly Dictionary<PlayerController, float> fullMsgUntil = new Dictionary<PlayerController, float>();
+
+        int GateAlcove(PlayerController p, int k)
+        {
+            inAlcove.TryGetValue(p, out int was);
+            if (!inAlcove.ContainsKey(p)) was = -1;
+            if (k < 0 || !alcoveOneAtATime || was == k || p.IsSeated || p.IsDead) { inAlcove[p] = k; return k; }
+            // 경사로 끝 밖(출발 지점)은 두 사람이 같이 서는 자리라 제한 없음
+            if (SOf(alcoves[order[k]].position) > L - 0.5f) { inAlcove[p] = k; return k; }
+            bool taken = false;
+            foreach (var o in PlayerController.All)
+            {
+                if (o == null || o == p || o.IsDead) continue;
+                if (AlcoveIndexAt(o.transform.position) == k) { taken = true; break; }
+            }
+            if (!taken) { inAlcove[p] = k; return k; }
+            // 이미 누가 있음 → 회피 지점 가장자리 바깥, 길 쪽으로 밀어냄
+            var c = alcoves[order[k]].position;
+            var onPath = TopPos + Down * SOf(c);
+            var toPath = onPath - c; toPath.y = 0f;
+            if (toPath.sqrMagnitude < 1e-4f) { toPath = p.transform.position - c; toPath.y = 0f; }
+            toPath = toPath.sqrMagnitude > 1e-4f ? toPath.normalized : -Side;
+            var outPos = c + toPath * (alcoveRadius + 0.5f);
+            outPos.y = p.transform.position.y;
+            p.Teleport(outPos, p.transform.rotation);
+            fullMsgUntil[p] = Time.time + 1.2f;
+            inAlcove[p] = -1;
+            return -1;
+        }
+
+        int AlcoveIndexAt(Vector3 pos)
+        {
+            for (int i = 0; i < order.Length; i++)
+            {
+                var d = pos - alcoves[order[i]].position;
+                if (Mathf.Abs(d.y) > 1.8f) continue;
+                d.y = 0f;
+                if (d.magnitude <= alcoveRadius) return i;
+            }
+            return -1;
         }
 
         int AlcoveOf(PlayerController p)
@@ -375,10 +638,8 @@ namespace VaroGO.Client
             return ps - rockS - Cfg.rockRadius;
         }
 
-        // 막지 않은 사람이 돌에 맞았는가.
-        // 굴러가는 중에는 돌이 길 폭 전체 + 길 밖 edgeHitMargin까지 막는다고 본다:
-        // 길 밖 허공으로 점프해 돌을 흘려보낸 뒤 길로 돌아오는 회피를 막기 위해 (돌 판정 우선)
-        bool RockHits(PlayerController p, Vector3 pos, Vector3 rockPos, float rockS, RockPhase ph)
+        // 막지 않은 사람이 돌에 맞았는가. 굴러가는 중에는 길 폭 전체 + 길 밖 edgeHitMargin까지 막는다 (돌 판정 우선)
+        bool RockHits(Vector3 pos, Vector3 rockPos, float rockS, RockPhase ph)
         {
             var c = Cfg;
             if (ph != RockPhase.Moving)
@@ -390,7 +651,7 @@ namespace VaroGO.Client
             return h > -2.5f && h < c.rockRadius * 2f + 0.5f;
         }
 
-        // 돌 옆에 나란히 서 있어 밀 수 있는지 (앞·뒤가 아니라 옆). sign = 미는 방향 (+1 = +Side 쪽)
+        // 돌 옆에 나란히 서 있어 밀 수 있는지. sign = 미는 방향 (+1 = +Side 쪽)
         bool CanShove(PlayerController p, Vector3 rockPos, float rockS, out int sign)
         {
             var c = Cfg;
@@ -402,41 +663,62 @@ namespace VaroGO.Client
             return Mathf.Abs(pos.y - (rockPos.y - c.rockRadius)) < 3f;
         }
 
+        // 내 앞에서 굴러오는 돌 중 가장 가까운 것 (버티기 대상)
+        int NearestIncoming(IRockfallState s, PlayerController p, double now, out float gap, out float rockS)
+        {
+            int best = -1; gap = float.MaxValue; rockS = 0f;
+            for (int i = 0; i < s.SlotCount; i++)
+            {
+                if (s.Phase(i) != RockPhase.Moving) continue;
+                if (!RockNow(i, now, out _, out float rs, out _)) continue;
+                float g = GapToRock(p, rs);
+                if (g < -0.5f || g >= gap) continue;
+                gap = g; best = i; rockS = rs;
+            }
+            return best;
+        }
+
         void UpdateLocalPlayers(IRockfallState s, double now)
         {
             var c = Cfg;
-            bool hasRock = RockNow(now, out var rockPos, out float rockS, out var ph);
-
+            int n = s.SlotCount;
             foreach (var p in PlayerController.All)
             {
                 if (p == null || !p.IsLocal) continue;
-                int k = AlcoveOf(p);
+                int k = GateAlcove(p, AlcoveOf(p));
+                if (fullMsgUntil.TryGetValue(p, out float fm) && Time.time < fm) InteractPrompt.Show(p, p.transform.position + Vector3.up * 2.3f, alcoveFullLabel);
                 var rdr = p.GetComponent<PlayerInputReader>();
                 bool eNow = rdr != null && rdr.InteractHeld && !PlayerInputReader.Blocked;
                 prevInteract.TryGetValue(p, out bool ePrev);
                 prevInteract[p] = eNow;
+                var role = RoleOf(p);
 
-                // 가드 브레이크 경직 풀기
                 if (stunUntil.TryGetValue(p, out float su) && Time.time >= su) stunUntil.Remove(p);
 
-                if (pushes.ContainsKey(p)) { UpdatePush(p, now); continue; }
-                if (guards.ContainsKey(p)) { UpdateGuard(p, s, now, hasRock, rockS, ph); continue; }
+                if (pushes.ContainsKey(p)) { UpdatePush(p, s, now); continue; }
+                if (guards.ContainsKey(p)) { UpdateGuard(p, s, now); continue; }
 
                 var pos = p.transform.position;
+                bool free = !p.IsDead && !p.IsSeated && !p.IsHanging && !stunUntil.ContainsKey(p);
 
-                // 파트너가 버티고 있는 돌 옆(회피 지점)에서만 '밀어 떨어뜨리기 (E)'. 누르는 순간 반대쪽 물로 밀어냄
-                bool canShove = hasRock && ph == RockPhase.Held && s.Holder != PlayerRole.None && s.Holder != RoleOf(p)
-                                && !p.IsDead && !p.IsSeated && !p.IsHanging && !stunUntil.ContainsKey(p) && CanShove(p, rockPos, rockS, out int shoveSign);
-                shoveReady[p] = canShove;
-                if (canShove)
+                // 파트너가 버티고 있는 돌 옆(회피 지점)에서만 '밀어 떨어뜨리기 (E)'
+                int shoveSlot = -1; int shoveSign = 0; Vector3 shovePos = Vector3.zero;
+                if (free)
+                    for (int i = 0; i < n && shoveSlot < 0; i++)
+                    {
+                        if (s.Phase(i) != RockPhase.Held || s.Holder(i) == PlayerRole.None || s.Holder(i) == role) continue;
+                        if (!RockNow(i, now, out var rp, out float rs, out _)) continue;
+                        if (CanShove(p, rp, rs, out int sg)) { shoveSlot = i; shoveSign = sg; shovePos = rp; }
+                    }
+                shoveReady[p] = shoveSlot >= 0;
+                if (shoveSlot >= 0)
                 {
                     InteractPrompt.Show(p, p.transform.position + Vector3.up * 2.3f, shoveLabel);
                     if (eNow && !ePrev && Time.time >= shoveSentUntil)
                     {
-                        CanShove(p, rockPos, rockS, out shoveSign);
                         shoveSentUntil = Time.time + 0.5f;
-                        s.RequestPushOff(RoleOf(p), s.Seq, shoveSign);
-                        var face = rockPos - pos; face.y = 0f;
+                        s.RequestPushOff(shoveSlot, role, s.Seq(shoveSlot), shoveSign);
+                        var face = shovePos - pos; face.y = 0f;
                         if (face.sqrMagnitude > 0.01f) p.Teleport(pos, Quaternion.LookRotation(face.normalized, Vector3.up));
                         FireTrigger(p, RockShoveHash);
                     }
@@ -446,27 +728,33 @@ namespace VaroGO.Client
 
                 // 돌이 다가오면 '버티기 (E 홀드)' 안내. E를 누르고 있으면 버티기 자세
                 bool near = false;
-                if (hasRock && ph == RockPhase.Moving && k < 0 && !p.IsDead && !p.IsSeated && !p.IsHanging && !stunUntil.ContainsKey(p))
+                if (k < 0 && free && HeldSlotOf(role) < 0)
                 {
-                    float gap = GapToRock(p, rockS);
-                    near = gap > -0.5f && gap <= c.promptDistance;
+                    NearestIncoming(s, p, now, out float gap, out _);
+                    near = gap <= c.promptDistance;
                 }
                 approaching[p] = near;
                 if (near)
                 {
                     InteractPrompt.Show(p, p.transform.position + Vector3.up * 2.3f, braceLabel);
-                    var reader = p.GetComponent<PlayerInputReader>();
-                    if (reader != null && reader.InteractHeld && !PlayerInputReader.Blocked) { StartGuard(p); continue; }
+                    if (eNow) { StartGuard(p); continue; }
                 }
 
-                // 맞음 (막지 않음). 회피 지점 안·잠깐 무적이면 안 맞는다
-                if (!hasRock || (ph != RockPhase.Moving && ph != RockPhase.Falling) || k >= 0 || p.IsDead || p.IsSeated || p.IsHanging) continue; // 길 가장자리에 매달린 사람은 돌이 위로 지나감 (매달림 유지)
+                // 맞음 (막지 않음). 회피 지점 안·잠깐 무적·매달림이면 안 맞는다
+                if (k >= 0 || p.IsDead || p.IsSeated || p.IsHanging) continue;
                 if (hitUntil.TryGetValue(p, out float hu) && Time.time < hu) continue;
-                if (!RockHits(p, pos, rockPos, rockS, ph)) continue;
-                hitUntil[p] = Time.time + c.hitCooldown;
-                StartPush(p, s.Seq);
-                AudioSource.PlayClipAtPoint(impactClip != null ? impactClip : TempSfx.Thud, rockPos, 0.9f);
-                PlayerHit?.Invoke(p);
+                for (int i = 0; i < n; i++)
+                {
+                    var ph = s.Phase(i);
+                    if (ph != RockPhase.Moving && ph != RockPhase.Falling) continue;
+                    if (!RockNow(i, now, out var rp, out float rs, out _)) continue;
+                    if (!RockHits(pos, rp, rs, ph)) continue;
+                    hitUntil[p] = Time.time + c.hitCooldown;
+                    StartPush(p, i, s.Seq(i));
+                    PlayAt(impactClip, "sfx_s1_stone_hit", rp, 0.9f);
+                    PlayerHit?.Invoke(p);
+                    break;
+                }
             }
         }
 
@@ -479,7 +767,7 @@ namespace VaroGO.Client
             SetAnimBool(p, RockBlockHash, true);
         }
 
-        void UpdateGuard(PlayerController p, IRockfallState s, double now, bool hasRock, float rockS, RockPhase ph)
+        void UpdateGuard(PlayerController p, IRockfallState s, double now)
         {
             var g = guards[p];
             var c = Cfg;
@@ -487,25 +775,27 @@ namespace VaroGO.Client
             var reader = p.GetComponent<PlayerInputReader>();
             bool held = reader != null && reader.InteractHeld;
             bool dodge = (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) || (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame);
-            bool iHold = s.Phase == RockPhase.Held && s.Holder == role;
 
             if (!g.holding)
             {
-                // 대기 자세: 돌이 닿을 거리에 오면 붙잡기 요청
+                // 대기 자세: 가장 가까운 굴러오는 돌이 닿을 거리에 오면 붙잡기 요청
                 if (!held || p.IsDead) { EndGuard(p, false, false); return; }
-                if (hasRock && ph == RockPhase.Moving && GapToRock(p, rockS) <= c.blockCatchRadius)
+                int k = NearestIncoming(s, p, now, out float gap, out _);
+                if (k >= 0 && gap <= c.blockCatchRadius)
                 {
-                    s.RequestHold(role, s.Seq);
+                    g.slot = k; g.seq = s.Seq(k);
+                    s.RequestHold(k, role, g.seq);
                     g.holding = true;
                     g.since = Time.time;
                 }
-                else if (!hasRock || ph != RockPhase.Moving) { if (Time.time - g.since > 1.5f) EndGuard(p, false, false); }
+                else if (k < 0 || gap > c.promptDistance + 2f) { if (Time.time - g.since > 1.5f) EndGuard(p, false, false); }
                 return;
             }
 
-            // 붙잡음: 권한 PC가 받아들이면 돌 앞에 붙어 버팀
+            bool iHold = g.slot >= 0 && s.Seq(g.slot) == g.seq && s.Phase(g.slot) == RockPhase.Held && s.Holder(g.slot) == role;
             if (iHold)
             {
+                RockNow(g.slot, now, out _, out float rockS, out _);
                 if (g.carrier == null)
                 {
                     g.carrier = new GameObject("RockHold_" + p.name).transform;
@@ -516,21 +806,21 @@ namespace VaroGO.Client
                     p.SetSeat(g.carrier, false);
                     FireTrigger(p, RockBlockHitHash);
                     hitStopUntil = Time.time + c.catchHitStop;
-                    Spawn(deflectVfx, LanePoint(s.PhaseS) + DownFlat * c.rockRadius, new Color(0.6f, 0.5f, 0.4f), 2f);
-                    AudioSource.PlayClipAtPoint(deflectClip != null ? deflectClip : TempSfx.Thud, p.transform.position, 1f);
+                    Spawn(deflectVfx, LanePoint(s.PhaseS(g.slot)) + DownFlat * c.rockRadius, new Color(0.6f, 0.5f, 0.4f), 2f);
+                    PlayAt(deflectClip, "sfx_s1_rockfall_shove", p.transform.position, 1f);
                     if (catchImpulse != null) catchImpulse.GenerateImpulse();
                 }
                 // 돌이 점점 밀고 내려감 → 버티는 사람도 같이 밀려남
                 if (Time.time >= hitStopUntil) g.carrier.position = TopPos + Down * (rockS + c.rockRadius + 0.3f) + Side * g.lat;
-                float left = c.maxHoldDuration - (float)(now - s.PhaseStart);
-                if (left <= 0f) { int seq = s.Seq; s.RequestRelease(role, seq, true); EndGuard(p, false, true); StartPush(p, seq); return; } // 가드 브레이크 → 돌에 밀려남
-                if (!held || dodge || p.IsDead) { s.RequestRelease(role, s.Seq, false); EndGuard(p, true, false); return; } // 놓기 → 비킴
+                float left = c.maxHoldDuration - (float)(now - s.PhaseStart(g.slot));
+                if (left <= 0f) { int slot = g.slot, seq = g.seq; s.RequestRelease(slot, role, seq, true); EndGuard(p, false, true); StartPush(p, slot, seq); return; } // 가드 브레이크
+                if (!held || dodge || p.IsDead) { s.RequestRelease(g.slot, role, g.seq, false); EndGuard(p, true, false); return; } // 놓기 → 비킴
                 return;
             }
-            // 버티던 돌이 파트너에게 밀려 떨어짐(또는 다른 이유로 끝남) → 바로 자세 풀기
+            // 버티던 돌이 파트너에게 밀려 떨어짐(또는 다른 이유로 끝남) → 바로 자세 풀기 (E를 계속 누르고 있으면 다음 돌을 또 버틸 수 있다)
             if (g.carrier != null) { EndGuard(p, false, false); return; }
             // 아직 응답 전이거나 거절됨(다른 사람이 먼저 붙잡음)
-            if (Time.time - g.since > 0.5f && (s.Phase != RockPhase.Moving || s.Holder != PlayerRole.None)) { EndGuard(p, false, false); return; }
+            if (Time.time - g.since > 0.5f) { EndGuard(p, false, false); return; }
             if (!held) EndGuard(p, false, false);
         }
 
@@ -547,39 +837,37 @@ namespace VaroGO.Client
             var c = Cfg;
             if (dodge)
             {
-                // 가까운 가장자리 쪽으로 짧게 비킴 + 잠깐 안 맞음 → 돌이 흘러 지나감
                 float dir = LatOf(p.transform.position) >= 0f ? 1f : -1f;
                 p.Teleport(p.transform.position + Side * (dir * c.releaseDodge), Quaternion.LookRotation(-DownFlat, Vector3.up));
                 hitUntil[p] = Time.time + c.releaseImmunity;
             }
             else if (guardBreak)
             {
-                // 돌 판정이 우선: 돌은 부서지지 않고 다시 굴러가며, 버티던 사람은 돌 앞에 붙어 조작과 상관없이 밀려 내려간다
-                // (밀림은 호출한 쪽에서 StartPush. 밀림이 끝나면 넘어지며 튕겨 나감)
                 hitUntil[p] = Time.time + c.pushTime + c.hitCooldown;
-                stunUntil[p] = Time.time + c.pushTime + c.guardBreakStun; // 이 동안 버티기 안내·자세 안 됨
+                stunUntil[p] = Time.time + c.pushTime + c.guardBreakStun;
                 GuardBroken?.Invoke(p);
             }
         }
 
         // ---------- 밀림 (막지 않고 맞음) ----------
-        void StartPush(PlayerController p, int seq)
+        void StartPush(PlayerController p, int slot, int seq)
         {
             var carrier = new GameObject("RockPush_" + p.name).transform;
             carrier.SetParent(transform, true);
             carrier.position = p.transform.position;
             carrier.rotation = Quaternion.LookRotation(-DownFlat, Vector3.up);
-            pushes[p] = new Push { seq = seq, until = Time.time + Cfg.pushTime, lat = Mathf.Clamp(LatOf(p.transform.position), -pathWidth * 0.5f + 0.4f, pathWidth * 0.5f - 0.4f), carrier = carrier };
+            pushes[p] = new Push { slot = slot, seq = seq, until = Time.time + Cfg.pushTime, lat = Mathf.Clamp(LatOf(p.transform.position), -pathWidth * 0.5f + 0.4f, pathWidth * 0.5f - 0.4f), carrier = carrier };
             p.SetSeat(carrier, false);
             SetAnimBool(p, RockPushedHash, true);
         }
 
-        void UpdatePush(PlayerController p, double now)
+        void UpdatePush(PlayerController p, IRockfallState s, double now)
         {
             var push = pushes[p];
-            bool has = RockNow(now, out _, out float rs, out var ph);
-            bool end = Time.time >= push.until || p.IsDead || p.Seat != push.carrier || S.Seq != push.seq || !has || ph == RockPhase.Dropping || ph == RockPhase.Shattered || ph == RockPhase.PushedRight || ph == RockPhase.PushedLeft;
-            if (has && (ph == RockPhase.Moving || ph == RockPhase.Held || ph == RockPhase.Falling))
+            bool has = RockNow(push.slot, now, out _, out float rs, out var ph);
+            bool end = Time.time >= push.until || p.IsDead || p.Seat != push.carrier || s.Seq(push.slot) != push.seq || !has
+                       || ph == RockPhase.Dropping || ph == RockPhase.PushedRight || ph == RockPhase.PushedLeft;
+            if (has && (ph == RockPhase.Moving || ph == RockPhase.Held || ph == RockPhase.Queued || ph == RockPhase.Falling))
             {
                 float ps = Mathf.Min(L, rs + Cfg.rockRadius + 0.25f);
                 push.carrier.position = TopPos + Down * ps + Side * push.lat;
@@ -599,7 +887,7 @@ namespace VaroGO.Client
                 {
                     p.SetSeat(null);
                     p.Teleport(p.transform.position, push.carrier.rotation);
-                    // 돌 판정 우선: 돌이 그대로 지나가므로 가까운 가장자리 쪽 옆으로 튕겨 나간다 (길 밖 = 물 → 마지막 회피 지점에서 다시)
+                    // 돌 판정 우선: 돌이 그대로 지나가므로 가까운 가장자리 쪽 옆으로 튕겨 나간다
                     if (tumble)
                     {
                         float dir = push.lat >= 0f ? 1f : -1f;
@@ -641,7 +929,7 @@ namespace VaroGO.Client
             foreach (var p in PlayerController.All)
             {
                 if (p == null || p.IsLocal) continue;
-                bool blocking = s.Phase == RockPhase.Held && s.Holder == p.Role;
+                bool blocking = HeldSlotOf(p.Role) >= 0;
                 animBlock.TryGetValue(p, out bool prev);
                 if (prev == blocking) continue;
                 animBlock[p] = blocking;
@@ -651,127 +939,158 @@ namespace VaroGO.Client
         }
 
         // =====================================================================
-        // 돌 그리기 · 연출
+        // 돌 그리기 · 연출 (칸마다)
         // =====================================================================
-        void UpdateRockView(IRockfallState s, double now)
+        void UpdateRockViews(IRockfallState s, double now)
         {
-            EnsureViews();
-            // 단계가 바뀐 순간 연출 (모든 PC)
-            if (s.Seq != seenSeq || s.Phase != seenPhase)
+            EnsureViews(s.SlotCount);
+            bool stop = Time.time < hitStopUntil; // 붙잡는 순간 멈칫
+            for (int i = 0; i < s.SlotCount; i++)
             {
-                switch (s.Phase)
+                var ph = s.Phase(i);
+                if (s.Seq(i) != seenSeq[i] || ph != seenPhase[i])
                 {
-                    case RockPhase.Telegraph:
-                        Spawn(dustVfx, SourcePos, new Color(0.55f, 0.5f, 0.45f), 2.5f);
-                        AudioSource.PlayClipAtPoint(rumbleClip != null ? rumbleClip : TempSfx.Thud, TopPos, 0.6f);
-                        break;
-                    case RockPhase.Moving:
-                        if (seenPhase == RockPhase.Falling)
-                        {
-                            Spawn(debrisVfx, TopImpact, new Color(0.5f, 0.45f, 0.4f), 2.5f);
-                            AudioSource.PlayClipAtPoint(impactClip != null ? impactClip : TempSfx.Thud, TopImpact, 0.9f);
-                        }
-                        break;
-                    case RockPhase.Shattered:
-                        Spawn(debrisVfx, lastRockPos, new Color(0.5f, 0.45f, 0.4f), Cfg.rockRadius * 2f);
-                        AudioSource.PlayClipAtPoint(impactClip != null ? impactClip : TempSfx.Thud, lastRockPos, 1f);
-                        break;
-                    case RockPhase.PushedRight:
-                    case RockPhase.PushedLeft:
-                    {
-                        // 옆에서 밀어냄: 민 쪽에 흙먼지 + 충돌음, 상대 캐릭터면 미는 동작
-                        float sign = s.Phase == RockPhase.PushedRight ? 1f : -1f;
-                        Spawn(deflectVfx, lastRockPos - Side * (sign * Cfg.rockRadius), new Color(0.6f, 0.5f, 0.4f), 2f);
-                        AudioSource.PlayClipAtPoint(deflectClip != null ? deflectClip : TempSfx.Thud, lastRockPos, 1f);
-                        foreach (var p in PlayerController.All)
-                            if (p != null && !p.IsLocal && p.Role == s.Holder) FireTrigger(p, RockShoveHash);
-                        RockShoved?.Invoke(s.Holder);
-                        break;
-                    }
-                    case RockPhase.Wait:
-                        if (seenPhase == RockPhase.Dropping || seenPhase == RockPhase.PushedRight || seenPhase == RockPhase.PushedLeft)
-                        {
-                            var splash = new Vector3(lastRockPos.x, Cfg.waterY + 0.2f, lastRockPos.z);
-                            Spawn(splashVfx, splash, new Color(0.75f, 0.9f, 1f), Cfg.rockRadius * 2.5f);
-                            AudioSource.PlayClipAtPoint(splashClip != null ? splashClip : TempSfx.Thud, splash, 0.8f);
-                        }
-                        break;
+                    OnSlotChanged(s, i, ph);
+                    if (s.Seq(i) != seenSeq[i]) PickVariant(i, s.Seq(i));
+                    seenSeq[i] = s.Seq(i);
+                    seenPhase[i] = ph;
                 }
-                if (s.Seq != seenSeq) PickVariant(s.Seq);
-                seenSeq = s.Seq;
-                seenPhase = s.Phase;
-            }
 
-            // 예고: 윗 지점 그림자가 커지고 길 위에 경로 표시
-            bool tele = s.Phase == RockPhase.Telegraph || s.Phase == RockPhase.Falling;
-            shadowView.gameObject.SetActive(tele);
-            if (tele)
-            {
-                float total = Cfg.telegraphDuration + FallDuration;
-                float k = s.Phase == RockPhase.Telegraph ? (float)(now - s.PhaseStart) / total : (Cfg.telegraphDuration + (float)(now - s.PhaseStart)) / total;
-                float d = Mathf.Lerp(0.4f, Cfg.rockRadius * 2.2f, Mathf.Clamp01(k));
-                var ip = TopImpact;
-                shadowView.position = new Vector3(ip.x, SurfaceY(LandS) + 0.05f, ip.z);
-                shadowView.localScale = new Vector3(d, 0.01f, d);
-            }
+                // 예고: 윗 지점 그림자가 커짐
+                bool tele = ph == RockPhase.Telegraph || ph == RockPhase.Falling;
+                var sh = shadowViews[i];
+                if (sh.gameObject.activeSelf != tele) sh.gameObject.SetActive(tele);
+                if (tele)
+                {
+                    float total = Cfg.telegraphDuration + FallDuration;
+                    float tt = (float)(now - s.PhaseStart(i));
+                    float k = ph == RockPhase.Telegraph ? tt / total : (Cfg.telegraphDuration + tt) / total;
+                    float d = Mathf.Lerp(0.4f, Cfg.rockRadius * 2.2f, Mathf.Clamp01(k));
+                    var ip = TopImpact;
+                    sh.position = new Vector3(ip.x, SurfaceY(LandS) + 0.05f, ip.z);
+                    sh.localScale = new Vector3(d, 0.01f, d);
+                }
 
-            if (Time.time < hitStopUntil) return; // 붙잡는 순간 멈칫
-            bool show = RockNow(now, out var pos, out _, out var ph);
-            rockView.gameObject.SetActive(show);
-            if (!show) return;
-            var prev = rockView.position;
-            rockView.position = pos;
-            lastRockPos = pos;
-            if (ph == RockPhase.Moving || ph == RockPhase.Dropping || ph == RockPhase.PushedRight || ph == RockPhase.PushedLeft)
-            {
-                // 움직인 방향으로 구름 (옆으로 밀리면 옆으로 구름)
-                var d = pos - prev; d.y = 0f;
-                float moved = d.magnitude;
-                if (moved > 1e-4f && moved < 5f) rockView.Rotate(Vector3.Cross(Vector3.up, d / moved), moved / Mathf.Max(0.1f, Cfg.rockRadius) * Mathf.Rad2Deg, Space.World);
+                if (stop) continue;
+                var view = rockViews[i];
+                bool show = RockNow(i, now, out var pos, out _, out _);
+                if (view.gameObject.activeSelf != show) view.gameObject.SetActive(show);
+                if (!show) continue;
+                var prev = view.position;
+                view.position = pos;
+                lastRockPos[i] = pos;
+                if (ph == RockPhase.Moving || ph == RockPhase.Dropping || ph == RockPhase.PushedRight || ph == RockPhase.PushedLeft)
+                {
+                    var d = pos - prev; d.y = 0f;
+                    float moved = d.magnitude;
+                    if (moved > 1e-4f && moved < 5f) view.Rotate(Vector3.Cross(Vector3.up, d / moved), moved / Mathf.Max(0.1f, Cfg.rockRadius) * Mathf.Rad2Deg, Space.World);
+                }
+                else if (ph == RockPhase.Falling) view.Rotate(Vector3.right, 360f * Time.deltaTime, Space.Self);
             }
-            else if (ph == RockPhase.Falling) rockView.Rotate(Vector3.right, 360f * Time.deltaTime, Space.Self);
         }
 
-        void EnsureViews()
+        // 인스펙터에 지정한 클립이 있으면 그걸, 없으면 06_Sound 파일(없으면 임시음)
+        static void PlayAt(AudioClip custom, string soundName, Vector3 at, float volume)
         {
-            if (rockView != null) return;
-            GameObject go;
-            if (rockPrefab != null) go = Instantiate(rockPrefab, transform);
-            else
-            {
-                go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.transform.SetParent(transform, false);
-                go.transform.localScale = Vector3.one * Cfg.rockRadius * 2f;
-                if (rockMaterial != null) go.GetComponent<Renderer>().sharedMaterial = rockMaterial;
-            }
-            foreach (var col in go.GetComponentsInChildren<Collider>()) Destroy(col);
-            go.name = "Rock";
-            go.SetActive(false);
-            rockView = go.transform;
+            // 낙석은 산 위에서 떨어지므로 멀리서도 들려야 한다 (선형 감쇠: 12m까지 최대, 140m에서 0)
+            if (custom != null) GameAudio.PlayAt(soundName, at, volume, 1f, custom, 12f, 140f);
+            else GameAudio.PlayAt(soundName, at, volume, 1f, TempSfx.Thud, 12f, 140f);
+        }
 
-            var sh = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(sh.GetComponent<Collider>());
-            sh.name = "RockShadow";
-            sh.transform.SetParent(transform, false);
-            var r = sh.GetComponent<Renderer>();
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            if (shadowMaterial != null) r.sharedMaterial = shadowMaterial;
-            else
+        // 칸의 단계가 바뀐 순간 연출 (모든 PC)
+        void OnSlotChanged(IRockfallState s, int i, RockPhase ph)
+        {
+            var before = seenPhase[i];
+            SlotPhaseChanged?.Invoke(i, ph, before);
+            switch (ph)
             {
-                var s2 = Shader.Find("Universal Render Pipeline/Unlit");
-                if (s2 != null) { r.material = new Material(s2); r.material.SetColor("_BaseColor", new Color(0.25f, 0.05f, 0.05f)); }
+                case RockPhase.Telegraph:
+                    Spawn(dustVfx, SourcePos, new Color(0.55f, 0.5f, 0.45f), 2.5f);
+                    PlayAt(rumbleClip, "sfx_s1_rockfall_approach", TopPos, 0.6f);
+                    break;
+                case RockPhase.Moving:
+                    if (before == RockPhase.Falling)
+                    {
+                        Spawn(debrisVfx, TopImpact, new Color(0.5f, 0.45f, 0.4f), 2.5f);
+                        PlayAt(impactClip, "sfx_s1_stone_hit", TopImpact, 0.9f);
+                    }
+                    break;
+                case RockPhase.Queued:
+                    // 앞 돌에 부딪혀 멈춤: 작게 쿵
+                    PlayAt(impactClip, "sfx_s1_stone_hit", lastRockPos[i], 0.5f);
+                    break;
+                case RockPhase.PushedRight:
+                case RockPhase.PushedLeft:
+                {
+                    float sign = ph == RockPhase.PushedRight ? 1f : -1f;
+                    Spawn(deflectVfx, lastRockPos[i] - Side * (sign * Cfg.rockRadius), new Color(0.6f, 0.5f, 0.4f), 2f);
+                    PlayAt(deflectClip, "sfx_s1_rockfall_shove", lastRockPos[i], 1f);
+                    foreach (var p in PlayerController.All)
+                        if (p != null && !p.IsLocal && p.Role == s.Holder(i)) FireTrigger(p, RockShoveHash);
+                    RockShoved?.Invoke(s.Holder(i));
+                    break;
+                }
+                case RockPhase.Wait:
+                    if (before == RockPhase.Dropping || before == RockPhase.PushedRight || before == RockPhase.PushedLeft)
+                    {
+                        var splash = new Vector3(lastRockPos[i].x, Cfg.waterY + 0.2f, lastRockPos[i].z);
+                        Spawn(splashVfx, splash, new Color(0.75f, 0.9f, 1f), Cfg.rockRadius * 2.5f);
+                        PlayAt(splashClip, "sfx_s1_rockfall_splash", splash, 0.8f);
+                    }
+                    break;
             }
-            sh.SetActive(false);
-            shadowView = sh.transform;
+        }
+
+        void EnsureViews(int n)
+        {
+            if (rockViews != null && rockViews.Length == n) return;
+            rockViews = new Transform[n];
+            shadowViews = new Transform[n];
+            seenSeq = new int[n];
+            seenPhase = new RockPhase[n];
+            lastRockPos = new Vector3[n];
+            for (int i = 0; i < n; i++)
+            {
+                seenSeq[i] = -1;
+                GameObject go;
+                if (rockPrefab != null) go = Instantiate(rockPrefab, transform);
+                else
+                {
+                    go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    go.transform.SetParent(transform, false);
+                    go.transform.localScale = Vector3.one * Cfg.rockRadius * 2f;
+                    if (rockMaterial != null) go.GetComponent<Renderer>().sharedMaterial = rockMaterial;
+                }
+                foreach (var col in go.GetComponentsInChildren<Collider>()) Destroy(col);
+                go.name = "Rock_" + i;
+                go.SetActive(false);
+                rockViews[i] = go.transform;
+
+                var sh = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                Destroy(sh.GetComponent<Collider>());
+                sh.name = "RockShadow_" + i;
+                sh.transform.SetParent(transform, false);
+                var r = sh.GetComponent<Renderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (shadowMaterial != null) r.sharedMaterial = shadowMaterial;
+                else
+                {
+                    var s2 = Shader.Find("Universal Render Pipeline/Unlit");
+                    if (s2 != null) { r.material = new Material(s2); r.material.SetColor("_BaseColor", new Color(0.25f, 0.05f, 0.05f)); }
+                }
+                sh.SetActive(false);
+                shadowViews[i] = sh.transform;
+            }
         }
 
         // 돌 모델에 자식 모양이 여러 개(Rock_A·B·C 등) 있으면 돌 번호마다 하나만 켠다 (모든 PC 같은 모양)
-        void PickVariant(int seq)
+        void PickVariant(int slot, int seq)
         {
-            if (rockView == null || rockView.childCount < 2) return;
-            int pick = ((seq % rockView.childCount) + rockView.childCount) % rockView.childCount;
-            for (int i = 0; i < rockView.childCount; i++) rockView.GetChild(i).gameObject.SetActive(i == pick);
-            rockView.rotation = Quaternion.Euler(seq * 47f, seq * 113f, 0f);
+            var v = rockViews[slot];
+            if (v == null || v.childCount < 2) return;
+            int pick = ((seq % v.childCount) + v.childCount) % v.childCount;
+            for (int i = 0; i < v.childCount; i++) v.GetChild(i).gameObject.SetActive(i == pick);
+            v.rotation = Quaternion.Euler(seq * 47f, seq * 113f, 0f);
         }
 
         static void Spawn(GameObject prefab, Vector3 at, Color fallback, float size)
@@ -817,7 +1136,6 @@ namespace VaroGO.Client
             Gizmos.color = new Color(0.6f, 0.4f, 0.3f);
             Gizmos.DrawWireSphere(SourcePos, 1.5f);
             Gizmos.DrawLine(SourcePos, a + Down * LandS);
-            // 길 끝을 넘어 돌이 떨어지는 틈 (중심이 여기까지 나감)
             var dp = b + DownFlat * Cfg.endDropForward + Vector3.up * Cfg.rockRadius;
             Gizmos.color = new Color(0.3f, 0.6f, 1f);
             Gizmos.DrawWireSphere(dp, Cfg.rockRadius);

@@ -20,6 +20,7 @@ namespace VaroGO.Client
         Renderer[] renderers;
         Collider[] colliders;
         bool on;
+        bool started;
 
         void Awake()
         {
@@ -47,6 +48,9 @@ namespace VaroGO.Client
 
         void OnChanged(bool isOn)
         {
+            if (started && on != isOn)
+                GameAudio.PlayAt(isOn ? "sfx_s1_timed_platform_on" : "sfx_s1_timed_platform_off", transform.position, 0.8f, 1f, null, 5f, 35f);
+            started = true;
             on = isOn;
             foreach (var c in colliders) c.enabled = isOn;
             SetRenderers(isOn);

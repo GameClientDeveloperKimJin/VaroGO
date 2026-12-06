@@ -42,6 +42,11 @@ namespace VaroGO.Client
             impactDistance = LocalAnchor.z;
         }
 
+        bool warnSound;
+        GameAudio.AudioLoop humLoop;
+
+        void OnDisable() { humLoop?.Stop(0.3f); humLoop = null; }
+
         public override void Tick(bool flying, float distance)
         {
             // 비행 중에만 다가온다. 비행 전·실패 뒤에는 처음 자리(만나는 지점 + 출발 거리 기준 오프셋)
@@ -52,11 +57,17 @@ namespace VaroGO.Client
                 // 경고: warnTime 전부터 지나갈 때까지 (이미 부딪혔으면 끔)
                 bool warn = flying && untilImpact < warnTime && untilImpact > -0.3f && !HitThisAttempt;
                 if (warning.gameObject.activeSelf != warn) warning.gameObject.SetActive(warn);
+                if (warn && !warnSound) GameAudio.Play2D("sfx_flt_rock_warn", 0.7f);
+                warnSound = warn;
                 if (warn) SetWarnProgress(1f - Mathf.Clamp01(untilImpact / warnTime));
             }
             if (visual == null) return;
             bool show = approachOffset < appearDistance;
             if (visual.gameObject.activeSelf != show) visual.gameObject.SetActive(show);
+            // 떠다니는 바위 고유의 3D 소리: 보이는 동안 바위 위치에서 계속
+            bool hum = flying && show && !HitThisAttempt;
+            if (hum && (humLoop == null || !humLoop.IsPlaying)) { var v = visual; humLoop = GameAudio.Loop("amb_flt_floating_rock", AudioKind.Sfx, 0.6f, 0.8f, true, () => v != null ? v.position : Vector3.zero, 4f, 45f); }
+            else if (!hum && humLoop != null) { humLoop.Stop(0.5f); humLoop = null; }
             Vector3 fwd = Course != null ? Course.transform.forward : Vector3.forward;
             visual.position = transform.TransformPoint(visualBase) + fwd * approachOffset
                               + Vector3.up * (Mathf.Sin(Time.time * 0.8f + phaseOffset) * bobAmount);

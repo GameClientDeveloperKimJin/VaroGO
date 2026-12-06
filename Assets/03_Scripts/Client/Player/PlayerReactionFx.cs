@@ -68,24 +68,25 @@ namespace VaroGO.Client
             {
                 case PlayerEvent.KnockbackHeavy:
                     flying = true;
-                    Play(screamClip);
+                    Play("sfx_com_hurt_scream", screamClip);
                     break;
                 case PlayerEvent.KnockbackLight:
-                    Play(lightHitClip);
+                    Play("sfx_com_hurt_oof", lightHitClip);
                     break;
                 case PlayerEvent.Landed:
                     if (landFx == null || !landFx.Active) Emit(dust, transform.position, flying ? bigDustCount : dustCount);
-                    if (flying) Play(heavyLandClip);
+                    if (flying) Play("sfx_com_land_heavy", heavyLandClip);
                     flying = false;
                     break;
                 case PlayerEvent.Died:
                     flying = false;
                     if (audioSource != null) audioSource.Stop(); // 떨어지며 비명이 계속 나지 않게
+                    if (GameAudio.Has("sfx_com_death")) GameAudio.PlayAt("sfx_com_death", transform.position, volume, 1f, null, 5f, 40f);
                     break;
                 case PlayerEvent.Respawned:
                     if (deathFx == null || !deathFx.PlaysRespawnSparkle)
                         Emit(respawnSparkle, transform.position + Vector3.up * sparkleHeight, sparkleCount);
-                    Play(respawnClip);
+                    Play("sfx_com_respawn", respawnClip);
                     break;
             }
         }
@@ -95,6 +96,13 @@ namespace VaroGO.Client
             if (ps == null || count <= 0) return;
             var emit = new ParticleSystem.EmitParams { position = position, applyShapeToPosition = true };
             ps.Emit(emit, count);
+        }
+
+        // 06_Sound에 sfx_com_* 파일이 있으면 그것을(3D, 그 캐릭터 위치), 없으면 임시 합성음을 낸다
+        void Play(string soundName, AudioClip fallback)
+        {
+            if (GameAudio.Has(soundName)) GameAudio.PlayAt(soundName, transform.position, volume, 1f, null, 5f, 40f);
+            else Play(fallback);
         }
 
         void Play(AudioClip clip)

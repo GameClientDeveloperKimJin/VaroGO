@@ -21,6 +21,32 @@ namespace HiddenPath.Blockout
         [Min(0f)] public float bounceHeight = 10f;
         [Min(0.1f)] public float bounceDuration = 1.8f;
 
+        // 누가 맞는 길을 골랐을 때 (fork, branch). 고른 사람 PC는 바로, 상대 PC는 공유 진행도가 늘어날 때 불린다.
+        // 연출(동굴 동물 길잡이 등)용. 판정에는 영향 없음
+        public event System.Action<int, int> CorrectChosen;
+        int announcedCleared;   // CorrectChosen을 이미 알린 문제 수 (이번 라운드)
+        int announcedRound = -1;
+
+        void RaiseCorrect(int fork, int branch)
+        {
+            GameAudio.PlayAt("sfx_s1_z3_route_correct", Camera.main != null ? Camera.main.transform.position : transform.position, 0.8f, 1f, null, 20f, 80f);
+            CorrectChosen?.Invoke(fork, branch);
+        }
+
+        void AnnounceCleared()
+        {
+            if (RoundVersion != announcedRound)
+            {
+                if (announcedRound >= 0) GameAudio.Play2D("sfx_s1_z3_regen", 0.8f);
+                announcedRound = RoundVersion; announcedCleared = 0;
+            }
+            while (announcedCleared < ClearedForks && announcedCleared < ForkCount)
+            {
+                int f = announcedCleared++;
+                RaiseCorrect(f, Answer(f));
+            }
+        }
+
         int localRound;
         int localCleared;
         public int RoundVersion => Net != null ? Net.RoundVersion : localRound;
@@ -85,7 +111,7 @@ namespace HiddenPath.Blockout
             netResolvedOnline = false;
         }
 
-        void OnNetChanged() => RefreshClues();
+        void OnNetChanged() { RefreshClues(); AnnounceCleared(); }
 
         // 상대가 틀렸다: 같은 붕괴 발판 연출 (내가 그 발판으로 떨어지는 중이면 이미 재생 중)
         void OnNetFailed()
@@ -168,6 +194,9 @@ namespace HiddenPath.Blockout
                 var n = Net;
                 if (n != null) n.RequestAdvance(fork, n.RoundVersion);
                 else if (fork == localCleared) localCleared++;
+                // 고른 사람 화면은 바로 알린다 (온라인은 공유 값이 늘어날 때 AnnounceCleared가 중복 없이 처리)
+                if (RoundVersion != announcedRound) { announcedRound = RoundVersion; announcedCleared = 0; }
+                if (fork == announcedCleared) { announcedCleared++; RaiseCorrect(fork, branch); }
                 return true;
             }
             RequestFail(fork, branch);
@@ -216,6 +245,7 @@ namespace HiddenPath.Blockout
         {
             StopFloor();
             floor = trap;
+            GameAudio.PlayAt("sfx_s1_z3_route_wrong", trap.position, 1f, 1f, null, 8f, 50f);
             floorElapsed = 0f;
             floorPosition = floor.position;
             floorRotation = floor.rotation;
@@ -252,7 +282,10 @@ namespace HiddenPath.Blockout
             if (entered != null && (entered.IsDead || !entered.IsLocal)) entered = null;
             if (passenger == null) return;
             if (passenger.IsDead || passenger.Seat != carrier) { Release(); return; }
-            var destination = startCheckpoint != null ? startCheckpoint.SpawnPoint : forkReturns[0];
+            // 체크포인트면 돌 위치가 아니라 돌 옆 빈자리 (돌에 끼지 않게)
+            Pose destination = startCheckpoint != null
+                ? startCheckpoint.GetSpawnPose(GameServices.Role != null ? GameServices.Role.LocalRole : PlayerRole.None)
+                : new Pose(forkReturns[0].position, forkReturns[0].rotation);
             if (parkUntil >= 0f)
             {
                 // 목적지에 앉힌 채 기다렸다가 내려 준다 (그동안 좌석이 네트워크 위치를 목적지로 옮긴다)

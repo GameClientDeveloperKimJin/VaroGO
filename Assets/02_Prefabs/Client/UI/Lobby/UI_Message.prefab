@@ -148,6 +148,7 @@ GameObject:
   - component: {fileID: 6983149332519866789}
   - component: {fileID: 353067554487746772}
   - component: {fileID: 6863227390507131337}
+  - component: {fileID: 3772693469770428205}
   m_Layer: 0
   m_Name: Toast
   m_TagString: Untagged
@@ -213,6 +214,26 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &3772693469770428205
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2625106584948502689}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 383cacb3cfa26dd45bdf57e3dba1df0c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.UIPanelFx
+  mode: 3
+  window: {fileID: 0}
+  duration: 0.28
+  staggerDelay: 0.07
+  staggerOffset: {x: -60, y: 0}
+  popFromScale: 0.82
+  firstPlayDelay: 0
+  holdFirstPlay: 0
 --- !u!1 &2701660278598176077
 GameObject:
   m_ObjectHideFlags: 0
@@ -225,6 +246,8 @@ GameObject:
   - component: {fileID: 2963144762120998653}
   - component: {fileID: 4335783980853960070}
   - component: {fileID: 5858379647708231282}
+  - component: {fileID: 7302919677514341556}
+  - component: {fileID: 6346102639516877038}
   m_Layer: 0
   m_Name: UI_Message
   m_TagString: Untagged
@@ -317,6 +340,31 @@ MonoBehaviour:
   m_BlockingMask:
     serializedVersion: 2
     m_Bits: 4294967295
+--- !u!114 &7302919677514341556
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2701660278598176077}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10d42ca52ec583b438fa57ccf5ef0189, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Net.Lobby.LobbyMessageView
+--- !u!114 &6346102639516877038
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2701660278598176077}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4dd0ce213b302eb498382f2970a01e2a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.UIFxAuto
+  rescanInterval: 0.5
 --- !u!1 &2903927045287014251
 GameObject:
   m_ObjectHideFlags: 0
@@ -661,6 +709,7 @@ GameObject:
   - component: {fileID: 8516353140958164957}
   - component: {fileID: 8929757246208600676}
   - component: {fileID: 4119898580928360457}
+  - component: {fileID: 7787147185325897297}
   m_Layer: 0
   m_Name: MessagePopup
   m_TagString: Untagged
@@ -726,6 +775,26 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &7787147185325897297
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5128203498339393959}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 383cacb3cfa26dd45bdf57e3dba1df0c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.UIPanelFx
+  mode: 0
+  window: {fileID: 0}
+  duration: 0.28
+  staggerDelay: 0.07
+  staggerOffset: {x: -60, y: 0}
+  popFromScale: 0.82
+  firstPlayDelay: 0
+  holdFirstPlay: 0
 --- !u!1 &5877462980590865900
 GameObject:
   m_ObjectHideFlags: 0
@@ -1047,6 +1116,7 @@ GameObject:
   - component: {fileID: 3113093851330189048}
   - component: {fileID: 2237703699012722902}
   - component: {fileID: 4093338900813376829}
+  - component: {fileID: 27992933088700367}
   m_Layer: 0
   m_Name: LoadingOverlay
   m_TagString: Untagged
@@ -1112,6 +1182,26 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &27992933088700367
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8554657793897852258}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 383cacb3cfa26dd45bdf57e3dba1df0c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.UIPanelFx
+  mode: 2
+  window: {fileID: 0}
+  duration: 0.28
+  staggerDelay: 0.07
+  staggerOffset: {x: -60, y: 0}
+  popFromScale: 0.82
+  firstPlayDelay: 0
+  holdFirstPlay: 0
 --- !u!1 &8884386273728287854
 GameObject:
   m_ObjectHideFlags: 0

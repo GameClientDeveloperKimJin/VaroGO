@@ -74,13 +74,16 @@ namespace VaroGO.Client
         {
             if (course == null) course = FindAnyObjectByType<FlightCourse>();
             BuildArtHud();
+            arrivalUi = FlightArrivalTitleUI.Create(course, arrivalTitleTime); // 도착 타이틀 아트 (2026-12-04, UI 세션). 없으면 null → 예전 OnGUI 문구
         }
 
         bool hudSpawned;
+        FlightArrivalTitleUI arrivalUi;
 
         void OnDestroy()
         {
             if (hudSpawned && hudRoot != null) Destroy(hudRoot);
+            if (arrivalUi != null) Destroy(arrivalUi.gameObject);
         }
 
         void BuildArtHud()
@@ -208,6 +211,7 @@ namespace VaroGO.Client
             if (state != DurabilityState)
             {
                 DurabilityState = state;
+                if (state == 2) GameAudio.Play2D("ui_flt_durability_warn", 0.8f);
                 DurabilityStateChanged?.Invoke(state);
             }
         }
@@ -331,13 +335,13 @@ namespace VaroGO.Client
                 GUI.color = Color.white;
                 // 가운데 실패 문구("번개에 맞았어요!"/"뗏목이 부서졌어요!" + "N초 뒤 다시")는 뺌 (KJ 2026-11-19). 화면 어두워짐만
             }
-            else if (phase == FlightPhase.Arrived && t < arrivalTitleTime)
+            else if (phase == FlightPhase.Arrived && t < arrivalTitleTime && arrivalUi == null)
             {
                 float a = Mathf.Clamp01(t * 2f) * Mathf.Clamp01((arrivalTitleTime - t) * 2f);
                 Shadow(new Rect(0, h * 0.3f, w, 80), "STAGE 2", big, new Color(1f, 1f, 1f, a));
                 Shadow(new Rect(0, h * 0.3f + 72, w, 40), "새로운 땅에 도착했어요", mid, new Color(1f, 0.95f, 0.75f, a));
             }
-            if (phase == FlightPhase.Arrived && course.HasNextScene && t > arrivalTitleTime * 0.5f)
+            if (phase == FlightPhase.Arrived && course.HasNextScene && t > arrivalTitleTime * 0.5f && arrivalUi == null)
             {
                 string msg = course.LoadingNext ? "스테이지 2로 이동 중…" : $"{Mathf.CeilToInt(Mathf.Max(0f, course.NextSceneDelay - t))}초 뒤 스테이지 2로";
                 Shadow(new Rect(0, h * 0.3f + 120, w, 30), msg, small, Color.white);

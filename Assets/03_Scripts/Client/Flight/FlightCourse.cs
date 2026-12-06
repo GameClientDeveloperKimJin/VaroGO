@@ -62,7 +62,7 @@ namespace VaroGO.Client
         [Tooltip("출발점부터 착륙 시작까지 거리 (m)")]
         [SerializeField, Min(10f)] float flightLength = 520f;
         [Tooltip("좌우로 갈 수 있는 폭의 절반 (m)")]
-        [SerializeField, Min(1f)] float halfWidth = 6f;
+        [SerializeField, Min(1f)] float halfWidth = 9f;
         [Tooltip("좌우 최고 속도 (m/초)")]
         [SerializeField, Min(0.5f)] float maxLateralSpeed = 6f;
         [Tooltip("A/D를 누를 때 좌우로 빨라지는 정도")]
@@ -477,7 +477,7 @@ namespace VaroGO.Client
                     lastFlyDistance = Mathf.Clamp(Mathf.Max(lastFlyDistance, 0f), 0f, flightLength);
                     failStartLocal = new Vector3(displayLateral, HeightAt(lastFlyDistance), lastFlyDistance);
                     FlightFx.Burst(RaftWorld(failStartLocal), new Color(0.5f, 0.8f, 1f), 6f, 0.8f);
-                    PlaySfx(TempSfx.Scream, RaftWorld(failStartLocal));
+                    GameAudio.Play2D("sfx_flt_crash", 1f, 1f, TempSfx.Scream);
                 }
                 if (phase == FlightPhase.Countdown)
                 {
@@ -485,7 +485,7 @@ namespace VaroGO.Client
                     displayLateral = 0f; displayLatVel = 0f;
                     lastFlyDistance = 0f;
                 }
-                if (phase == FlightPhase.Arrived && lastPhase >= 0) PlaySfx(TempSfx.Fanfare, transform.position);
+                if (phase == FlightPhase.Arrived && lastPhase >= 0) GameAudio.Play2D("ui_flt_arrived", 0.9f, 1f, TempSfx.Fanfare);
                 if (phase != FlightPhase.Arrived) dismounted = false;
                 lastPhase = phase;
                 PhaseChanged?.Invoke(phase);
@@ -495,8 +495,7 @@ namespace VaroGO.Client
             {
                 hitFlashUntil = Time.time + hitProtection;
                 var p = raft != null ? raft.transform.position : transform.position;
-                PlaySfx(TempSfx.Thud, p);
-                PlaySfx(TempSfx.Oof, p);
+                if (!GameAudio.Play2D("sfx_flt_hull_hit", 1f)) { PlaySfx(TempSfx.Thud, p); PlaySfx(TempSfx.Oof, p); }
                 FlightFx.Burst(p, new Color(0.6f, 0.4f, 1f), 5f, 0.6f);
                 Hit?.Invoke(durability);
             }
@@ -668,6 +667,7 @@ namespace VaroGO.Client
         {
             if (seatT == null) return;
             p.SetSeat(seatT);
+            GameAudio.PlayAt("sfx_flt_seat_lock", seatT.position, 0.8f, 1f, null, 6f, 40f);
             var role = p.Role;
             if (p.IsLocal || !GameServices.IsOnline) state.ReportBoarded(role, true);
         }

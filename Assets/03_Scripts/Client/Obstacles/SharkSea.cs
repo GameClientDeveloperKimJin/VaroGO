@@ -60,6 +60,7 @@ namespace VaroGO.Client
         {
             public Transform root, tail;
             public Quaternion tailBase;
+            public SharkSwimDriver driver;
             public Vector3 a, b;      // 길 시작·끝 (물 높이 기준 XZ)
             public float length, speed, dist, restUntil, phase;
             public bool swimming;
@@ -99,7 +100,7 @@ namespace VaroGO.Client
                 go.transform.localScale = Vector3.one * sharkScale;
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                var s = new Shark { root = go.transform, tail = go.transform.Find("Tail"), phase = Random.value * 10f };
+                var s = new Shark { root = go.transform, tail = go.transform.Find("Tail"), phase = Random.value * 10f, driver = go.GetComponent<SharkSwimDriver>() };
                 if (s.tail != null) s.tailBase = s.tail.localRotation;
                 s.restUntil = Time.time + Random.Range(0f, restRange.y + 2f) + i * 0.7f;
                 go.SetActive(false);
@@ -172,6 +173,7 @@ namespace VaroGO.Client
         {
             public Transform root, tail;
             public Quaternion tailBase;
+            public SharkSwimDriver driver;
             public float next = -1f, start = -1f, duration, apexY, spin;
             public Vector3 a, b;
             public bool splashEnd;
@@ -187,7 +189,7 @@ namespace VaroGO.Client
                 go.transform.localScale = Vector3.one * scareScale;
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                var sc = new Scare { root = go.transform, tail = go.transform.Find("Tail") };
+                var sc = new Scare { root = go.transform, tail = go.transform.Find("Tail"), driver = go.GetComponent<SharkSwimDriver>() };
                 if (sc.tail != null) sc.tailBase = sc.tail.localRotation;
                 go.SetActive(false);
                 scares.Add(sc);
@@ -212,6 +214,13 @@ namespace VaroGO.Client
                     // 공중에서 몸을 비틀며 (가끔 한 바퀴 구르기)
                     sc.root.SetPositionAndRotation(pos, Quaternion.LookRotation(vel.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, Mathf.Sin(t * 9f) * 10f + sc.spin * k));
                     if (sc.tail != null) sc.tail.localRotation = sc.tailBase * Quaternion.Euler(0f, Mathf.Sin(t * 22f) * 35f, 0f);
+                    if (sc.driver != null)
+                    {
+                        // 물 박차고 솟구침 → 공중 입 벌렸다 닫기 → 머리부터 다이브
+                        if (k < 0.22f) { sc.driver.SetPose(SharkSwimDriver.LeapUp); sc.driver.SetJaw(-1f); }
+                        else if (k > 0.8f) { sc.driver.SetPose(SharkSwimDriver.Dive); sc.driver.SetJaw(-1f); }
+                        else { sc.driver.SetPose(SharkSwimDriver.LeapAir); sc.driver.SetJaw(19f + 19f * Mathf.Sin(t * 7f)); }
+                    }
                     if (!sc.splashEnd && k > 0.93f) { sc.splashEnd = true; FlightFx.Burst(new Vector3(pos.x, waterY, pos.z), new Color(0.8f, 0.9f, 1f), 3.5f, 0.6f); }
                     continue;
                 }
@@ -221,6 +230,7 @@ namespace VaroGO.Client
                 if (!PickScare(sc, me.transform.position)) { sc.next = t + 0.8f; continue; }
                 sc.start = t;
                 sc.splashEnd = false;
+                if (sc.driver != null) sc.driver.SetPose(SharkSwimDriver.LeapUp, true);
                 sc.root.gameObject.SetActive(true);
                 FlightFx.Burst(new Vector3(sc.a.x, waterY, sc.a.z), new Color(0.8f, 0.9f, 1f), 3f, 0.6f);
             }
@@ -279,6 +289,11 @@ namespace VaroGO.Client
             float swing = Mathf.Sin((t + s.phase) * tailFrequency * Mathf.PI * 2f * (s.speed / 8f));
             s.root.SetPositionAndRotation(pos, Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(pitch, -swing * bodyYaw, 0f));
             if (s.tail != null) s.tail.localRotation = s.tailBase * Quaternion.Euler(0f, swing * tailSwing, 0f);
+            if (s.driver != null)
+            {
+                var pose = SharkSwimDriver.Swim; pose.speed *= s.speed / 8f;
+                s.driver.SetPose(pose);
+            }
         }
 
         // 내 캐릭터 옆 바다를 가로지르는 길 하나. 섬·절벽과 겹치거나 바다 밖이면 다시 뽑는다

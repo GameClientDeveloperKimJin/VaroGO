@@ -28,7 +28,15 @@ namespace VaroGO.Client
             if (squashVisual != null) baseScale = squashVisual.localScale;
         }
 
-        public void PlayBounce() => squashStart = Time.time;
+        /// <summary>버섯이 튕겨 올렸을 때 (이 PC에서 보이는 모든 튕김). 소리·연출용</summary>
+        public static event System.Action<JumpMushroom> Bounced;
+
+        public void PlayBounce()
+        {
+            squashStart = Time.time;
+            GameAudio.PlayAt("sfx_s1_mushroom_bounce", transform.position, 0.9f, 1f, null, 5f, 35f);
+            Bounced?.Invoke(this);
+        }
 
         // 원격 플레이어가 밟은 버섯은 이 PC에서 판정하지 않으므로, 날아간 위치 근처의 가장 가까운 버섯을 찌그러뜨린다
         static readonly System.Collections.Generic.List<JumpMushroom> all = new System.Collections.Generic.List<JumpMushroom>();

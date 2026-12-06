@@ -9,10 +9,11 @@ namespace VaroGO.Client
 {
     /// <summary>
     /// 줄 활강 2인 협동 주행 화면 (2026-12-02). 내가 타고 있고(LocalRiding) 출발~피격 단계(Sliding/Damaged)일 때만 뜬다.
-    ///   · 역할 배지 + 조작 안내: 조타수 [W] 부스트 [S] 브레이크 (지금 Throttle 키 강조) / 방어수 [E][Space] 쳐내기 (쿨타임 어둡게 차오름)
+    ///   · 흔들기 판 (두 사람 모두, 2026-12-04 규칙 변경, 조타수·W/S 판은 폐지): [A] 흔들림 게이지 [D] — 같은 방향 A/D 길게 눌러 밧줄 흔들기.
+    ///     게이지 = Swing01 (피할 수 있는 선 눈금 DodgeThreshold, 딱따구리 방향 쪽 칸 강조), 아래 줄 = 빨강/파랑이 지금 누르는 방향 (서로 다르면 경고색)
     ///   · 체력 하트 (피격 순간 흔들림 + 붉은 테두리 번쩍)
-    ///   · 딱따구리 경고: 예고 = 숨은 자리 쪽 "!" (화면 밖이면 가장자리 + 화살표), 임박 = 월드 링 (숫자 없음) (방어수는 더 크게)
-    ///   · "격퇴!" 팝 ("쾅!"·"추락!" 문구는 KJ 지시로 없앰)
+    ///   · 딱따구리 경고: 예고 = 숨은 자리 쪽 "!" (화면 밖이면 가장자리 + 화살표), 임박 = 월드 링 (숫자 없음) + "왼쪽으로 흔들어요!" 한 줄
+    ///   · "피했다!" / "털어냈다!" 팝 ("쾅!"·"추락!" 문구는 KJ 지시로 없앰)
     /// 그림은 임시: 하트는 코드로 만든 도형, 키·알약·링은 구출/상호작용 그림 재사용. 전용 그림이 오면 교체.
     /// PlayerController가 로컬 플레이어마다 하나 만든다 (PlayerTuning.zipRideUi). 연출(톡 튀는 모션)은 연출 세션 몫.
     /// </summary>
@@ -24,17 +25,18 @@ namespace VaroGO.Client
         [Header("기준 해상도 1920×1080")]
         [SerializeField] float pillHeight = 56f;
         [SerializeField] float panelBottom = 60f;
-        [Tooltip("조타수·방어수를 한 화면에 같이 보일 때(오프라인 혼자) 두 판의 가운데 간격 절반")]
-        [SerializeField] float panelSplit = 300f;
         [SerializeField] float bigKey = 84f;
+        [SerializeField] float gaugeWidth = 340f, gaugeHeight = 30f;
         [SerializeField] float heartSize = 52f, heartGap = 8f, heartTop = 60f;
         [SerializeField] float markerSize = 88f;
-        [Tooltip("방어수에게는 딱따구리 표시를 이 배율로 아주 크게")]
-        [SerializeField] float defenderMarkScale = 1.7f;
-        [Tooltip("조타수만일 때는 딱따구리 표시를 작게")]
-        [SerializeField] float driverMarkScale = 0.65f;
-        [SerializeField] string driverWarnText = "딱따구리 출현! 방어수에게 알려요";
-        [SerializeField] string driverGnawText = "밧줄이 갉아먹히는 중!";
+        [Tooltip("딱따구리 표시 크기 배율 (두 사람 모두)")]
+        [SerializeField] float hazardMarkScale = 1.4f;
+        [SerializeField] string dodgeLeftText = "◀ 왼쪽으로 흔들어요!";
+        [SerializeField] string dodgeRightText = "오른쪽으로 흔들어요! ▶";
+        [SerializeField] string dodgeAnyText = "크게 흔들어요!";
+        [SerializeField] string gnawText = "크게 흔들어 털어내요!";
+        [SerializeField] string dodgedPopText = "피했다!", shakenOffPopText = "털어냈다!";
+        [SerializeField] string leftArrow = "◀", rightArrow = "▶";
         [SerializeField] float edgeMargin = 90f;
         [SerializeField] int sortingOrder = 53;
 
@@ -46,13 +48,16 @@ namespace VaroGO.Client
         [SerializeField] Color heartFull = new Color32(235, 72, 72, 255);
         [SerializeField] Color heartEmpty = new Color32(60, 40, 40, 170);
         [SerializeField] Color dangerColor = new Color32(255, 110, 90, 255);
+        [SerializeField] Color redRoleColor = new Color32(255, 120, 100, 255);
+        [SerializeField] Color blueRoleColor = new Color32(110, 170, 255, 255);
+        [SerializeField] Color goodColor = new Color32(150, 235, 130, 255);
 
         PlayerController owner;
         Canvas canvas;
-        RectTransform driverPanel, defenderPanel, heartRoot, speedFill;
-        TMP_Text driverHint;
-        Image speedFillImg;
-        Image keyW, keyS, keyE, cooldownOverlay, flash;
+        RectTransform swingPanel, heartRoot, gaugeMarker, zoneL, zoneR;
+        TMP_Text hintText, leanText;
+        Image zoneLImg, zoneRImg, markerImg;
+        Image keyA, keyD, flash;
         readonly List<Image> hearts = new List<Image>();
         readonly List<HazardMark> hazards = new List<HazardMark>();
         readonly List<Pop> pops = new List<Pop>();
@@ -75,8 +80,7 @@ namespace VaroGO.Client
         public void Bind(PlayerController p) => owner = p;
 
         // 연출 세션용 읽기 전용 공개 값 (위치는 매 프레임 덮어씀 → 크기·알파만 건드릴 것)
-        public RectTransform DriverPanel => driverPanel;     // W/S 키 + 속도 바
-        public RectTransform DefenderPanel => defenderPanel; // E/Space + 쿨다운
+        public RectTransform SwingPanel => swingPanel;       // A/D 키 + 흔들림 게이지 (두 사람 모두)
         public RectTransform HeartRoot => heartRoot;
         /// <summary>"격퇴!" 팝이 뜬 순간 (팝 RectTransform). 팝 자체 크기·알파 모션은 이 파일이 이미 매 프레임 쓴다.</summary>
         public event Action<RectTransform> PopShown;
@@ -86,7 +90,7 @@ namespace VaroGO.Client
         void OnDisable()
         {
             foreach (var kv in subs)
-                if (kv.Key != null) { kv.Key.Repelled -= kv.Value[0]; }
+                if (kv.Key != null) { kv.Key.Repelled -= kv.Value[0]; kv.Key.Dodged -= kv.Value[1]; }
             subs.Clear();
         }
 
@@ -109,9 +113,8 @@ namespace VaroGO.Client
             else
             {
                 lastHealth = -1;
-                driverPanel.gameObject.SetActive(false);
-                defenderPanel.gameObject.SetActive(false);
-                driverHint.gameObject.SetActive(false);
+                swingPanel.gameObject.SetActive(false);
+                hintText.gameObject.SetActive(false);
             }
             UpdateHazards(on ? z : null);
             UpdateFlash();
@@ -123,9 +126,11 @@ namespace VaroGO.Client
         void Subscribe(ZipRope r)
         {
             if (subs.ContainsKey(r)) return;
-            Action<int> rep = i => PopAtHazard(r, i, "격퇴!", new Color32(150, 235, 130, 255));
+            Action<int> rep = i => PopAtHazard(r, i, shakenOffPopText, goodColor);
+            Action<int> dodge = i => PopAtHazard(r, i, dodgedPopText, goodColor);
             r.Repelled += rep;
-            subs[r] = new[] { rep };
+            r.Dodged += dodge;
+            subs[r] = new[] { rep, dodge };
         }
 
         void PopAtHazard(ZipRope r, int i, string text, Color c)
@@ -175,43 +180,67 @@ namespace VaroGO.Client
 
         // ---------- 배지 · 체력 ----------
 
-        // 조타수 판 / 방어수 판을 역할에 맞는 것만 보인다. 오프라인 혼자(둘 다)면 좌우로 나란히
+        // 흔들기 판 (두 사람 모두, 가운데 아래)
         void UpdatePanels(ZipRope z)
         {
             var role = z.LocalRole;
-            bool drv = z.IsDriver(role), def = z.IsDefender(role);
-            driverPanel.gameObject.SetActive(drv);
-            defenderPanel.gameObject.SetActive(def);
-            driverPanel.anchoredPosition = new Vector2(def ? -panelSplit : 0f, panelBottom);
-            defenderPanel.anchoredPosition = new Vector2(drv ? panelSplit : 0f, panelBottom);
-            if (drv)
-            {
-                int t = z.Throttle;
-                Strength(keyW, t > 0);
-                Strength(keyS, t < 0);
-                float sp = z.Speed01;
-                speedFill.anchorMax = new Vector2(Mathf.Clamp01(sp), 1f);
-                speedFillImg.color = Color.Lerp(new Color32(255, 240, 200, 255), new Color32(255, 140, 50, 255), sp);
-            }
-            if (def) cooldownOverlay.fillAmount = z.RepelCooldown01;
+            swingPanel.gameObject.SetActive(true);
+            swingPanel.anchoredPosition = new Vector2(0f, panelBottom);
 
-            // 조타수만일 때: 딱따구리 안내 한 줄 (출현 = 방어수에게 알리기, 갉아먹는 중 = 작게)
-            bool hint = false, gnawing = false;
-            if (drv && !def)
-                for (int i = 0; i < z.HazardCount; i++)
+            // 딱따구리가 오는 동안: 어느 쪽으로 흔들어야 하는지 (예고·날아옴), 앉아 갉는 중이면 크게 흔들기
+            bool needL = false, needR = false, gnawing = false, warning = false;
+            int hintSide = 0;
+            for (int i = 0; i < z.HazardCount; i++)
+            {
+                var ph = z.GetHazard(i, out _, out _);
+                if (ph == ZipHazardPhase.Gnawing) { gnawing = true; needL = needR = true; }
+                else if (ph == ZipHazardPhase.Warning || ph == ZipHazardPhase.Active)
                 {
-                    var ph = z.GetHazard(i, out _, out _);
-                    if (ph == ZipHazardPhase.Gnawing) { hint = true; gnawing = true; break; }
-                    if (ph == ZipHazardPhase.Warning || ph == ZipHazardPhase.Active) hint = true;
+                    int side = z.DodgeSide(i);
+                    if (!warning) hintSide = side;
+                    warning = true;
+                    if (side <= 0) needL = true;
+                    if (side >= 0) needR = true;
                 }
+            }
+
+            // 게이지: 가운데 0, 양쪽 DodgeThreshold 바깥이 "피할 수 있는 칸"
+            float thr = Mathf.Clamp(z.DodgeThreshold, 0.05f, 0.95f);
+            float edgeL = (1f - thr) * 0.5f, edgeR = (1f + thr) * 0.5f;
+            zoneL.anchorMax = new Vector2(edgeL, 1f);
+            zoneR.anchorMin = new Vector2(edgeR, 0f);
+            float sw = z.Swing01;
+            float mx = Mathf.Clamp01(0.5f + sw * 0.5f);
+            gaugeMarker.anchorMin = new Vector2(mx, 0f);
+            gaugeMarker.anchorMax = new Vector2(mx, 1f);
+            bool inL = sw <= -thr, inR = sw >= thr;
+            float pulse = 0.35f + 0.2f * Mathf.Sin(Time.time * 10f);
+            zoneLImg.color = needL ? (inL ? new Color(goodColor.r, goodColor.g, goodColor.b, 0.7f) : new Color(dangerColor.r, dangerColor.g, dangerColor.b, pulse + 0.1f)) : new Color(1f, 1f, 1f, 0.12f);
+            zoneRImg.color = needR ? (inR ? new Color(goodColor.r, goodColor.g, goodColor.b, 0.7f) : new Color(dangerColor.r, dangerColor.g, dangerColor.b, pulse + 0.1f)) : new Color(1f, 1f, 1f, 0.12f);
+            markerImg.color = (needL && inL) || (needR && inR) ? goodColor : Color.white;
+
+            // A/D 키: 내가 누르는 쪽 강조
+            int myLean = z.LeanOf(role);
+            Strength(keyA, myLean < 0);
+            Strength(keyD, myLean > 0);
+
+            // 두 사람 방향 (서로 다르게 누르면 경고색 = 상쇄)
+            int red = z.LeanOf(PlayerRole.A_Red), blue = z.LeanOf(PlayerRole.B_Blue);
+            string ls = "<color=#" + ColorUtility.ToHtmlStringRGB(redRoleColor) + ">빨강 " + Arrow(red) + "</color>    <color=#" + ColorUtility.ToHtmlStringRGB(blueRoleColor) + ">파랑 " + Arrow(blue) + "</color>";
+            if (red != 0 && blue != 0 && red != blue) ls += "   <color=#" + ColorUtility.ToHtmlStringRGB(dangerColor) + ">서로 달라요!</color>";
+            if (leanText.text != ls) leanText.text = ls;
+
+            // 한 줄 안내
+            bool hint = warning || gnawing;
             if (hint)
             {
-                string t = gnawing ? driverGnawText : driverWarnText;
-                if (driverHint.text != t) driverHint.text = t;
-                driverHint.fontSize = gnawing ? 30f : 38f;
+                string t = gnawing ? gnawText : hintSide < 0 ? dodgeLeftText : hintSide > 0 ? dodgeRightText : dodgeAnyText;
+                if (hintText.text != t) hintText.text = t;
             }
-            driverHint.gameObject.SetActive(hint);
+            hintText.gameObject.SetActive(hint);
         }
+
+        string Arrow(int lean) => lean < 0 ? leftArrow : lean > 0 ? rightArrow : "·";
 
         static void Strength(Image key, bool active)
         {
@@ -254,9 +283,7 @@ namespace VaroGO.Client
             var cam = Camera.main;
             int count = z != null && cam != null ? Mathf.Min(z.HazardCount, ZipHazard.Max) : 0;
             float s = Scale;
-            bool defender = z != null && z.IsDefender(z.LocalRole);
-            // 방어수는 아주 크게, 조타수만이면 작게
-            float scale = defender ? defenderMarkScale : driverMarkScale;
+            float scale = hazardMarkScale;
             for (int i = 0; i < Mathf.Max(count, hazards.Count); i++)
             {
                 if (i >= hazards.Count) hazards.Add(NewHazard());
@@ -418,61 +445,62 @@ namespace VaroGO.Client
             return Img(rt, heartSprite);
         }
 
-        // 조타수 판: 역할 이름 + 큰 W 부스트·S 브레이크 + 속도 게이지. 방어수 판: 역할 이름 + 큰 E·Space 쳐내기(쿨타임)
-        // 그림이 아직 없어 역할 아이콘(핸들·방패)은 비워 둠 — 오면 RoleName 옆에 붙인다
+        // 흔들기 판: 큰 A·D + 흔들림 게이지 + 두 사람 방향 (조타수 판은 2026-12-04 조타수 폐지로 삭제)
         void BuildBadge()
         {
-            // 조타수
-            driverPanel = Panel("DriverPanel", "조타수", out var driverBody);
-            var driverKeys = Row("Keys", driverBody);
-            keyW = BigKey(driverKeys, "W", 0f);
-            BigLabel(driverKeys, "부스트");
-            Spacer(driverKeys, 20f);
-            keyS = BigKey(driverKeys, "S", 0f);
-            BigLabel(driverKeys, "브레이크");
-            // 속도 게이지 (왼쪽부터 차오름, 빠를수록 주황)
-            var bar = NewRect("SpeedBar", driverBody);
-            var barLe = bar.gameObject.AddComponent<LayoutElement>();
-            barLe.preferredWidth = 400f;
-            barLe.preferredHeight = 20f;
-            barLe.minHeight = 20f;
-            var barBg = bar.gameObject.AddComponent<Image>();
-            barBg.color = new Color(0f, 0f, 0f, 0.45f);
-            barBg.raycastTarget = false;
-            speedFill = NewRect("Fill", bar);
-            speedFill.anchorMin = Vector2.zero;
-            speedFill.anchorMax = new Vector2(0f, 1f);
-            speedFill.offsetMin = new Vector2(3f, 3f);
-            speedFill.offsetMax = new Vector2(-3f, -3f);
-            speedFillImg = speedFill.gameObject.AddComponent<Image>();
-            speedFillImg.raycastTarget = false;
+            // 흔들기 판 (두 사람 모두): [A] 게이지 [D] + 빨강/파랑 방향 한 줄
+            if (!string.IsNullOrEmpty(leftArrow) && font != null && !font.HasCharacter(leftArrow[0], true, true)) leftArrow = "<";
+            if (!string.IsNullOrEmpty(rightArrow) && font != null && !font.HasCharacter(rightArrow[0], true, true)) rightArrow = ">";
+            if (font != null)
+            {
+                if (!string.IsNullOrEmpty(dodgeLeftText) && !font.HasCharacter(dodgeLeftText[0], true, true)) dodgeLeftText = dodgeLeftText.Replace("◀ ", "");
+                if (!string.IsNullOrEmpty(dodgeRightText) && !font.HasCharacter('▶', true, true)) dodgeRightText = dodgeRightText.Replace(" ▶", "");
+            }
+            swingPanel = Panel("SwingPanel", "흔들기", out var swingBody);
+            var swingRow = Row("Gauge", swingBody);
+            keyA = BigKey(swingRow, "A", 0f);
+            var gauge = NewRect("SwingGauge", swingRow);
+            var gle = gauge.gameObject.AddComponent<LayoutElement>();
+            gle.preferredWidth = gaugeWidth;
+            gle.preferredHeight = gaugeHeight;
+            var gbg = gauge.gameObject.AddComponent<Image>();
+            gbg.color = new Color(0f, 0f, 0f, 0.5f);
+            gbg.raycastTarget = false;
+            zoneL = NewRect("ZoneL", gauge);
+            zoneL.anchorMin = Vector2.zero; zoneL.anchorMax = new Vector2(0.2f, 1f);
+            zoneL.offsetMin = new Vector2(3f, 3f); zoneL.offsetMax = new Vector2(0f, -3f);
+            zoneLImg = zoneL.gameObject.AddComponent<Image>();
+            zoneLImg.raycastTarget = false;
+            zoneR = NewRect("ZoneR", gauge);
+            zoneR.anchorMin = new Vector2(0.8f, 0f); zoneR.anchorMax = Vector2.one;
+            zoneR.offsetMin = new Vector2(0f, 3f); zoneR.offsetMax = new Vector2(-3f, -3f);
+            zoneRImg = zoneR.gameObject.AddComponent<Image>();
+            zoneRImg.raycastTarget = false;
+            var center = NewRect("Center", gauge);
+            center.anchorMin = new Vector2(0.5f, 0f); center.anchorMax = new Vector2(0.5f, 1f);
+            center.sizeDelta = new Vector2(3f, -6f);
+            var cimg = center.gameObject.AddComponent<Image>();
+            cimg.color = new Color(1f, 1f, 1f, 0.35f);
+            cimg.raycastTarget = false;
+            gaugeMarker = NewRect("Marker", gauge);
+            gaugeMarker.anchorMin = new Vector2(0.5f, 0f); gaugeMarker.anchorMax = new Vector2(0.5f, 1f);
+            gaugeMarker.sizeDelta = new Vector2(14f, 8f);
+            markerImg = gaugeMarker.gameObject.AddComponent<Image>();
+            markerImg.raycastTarget = false;
+            keyD = BigKey(swingRow, "D", 0f);
+            var leanRt = NewRect("Lean", swingBody);
+            leanRt.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
+            leanText = Text(leanRt, "", 32f, textColor);
+            leanText.richText = true;
 
-            // 방어수
-            defenderPanel = Panel("DefenderPanel", "방어수", out var defBody);
-            var defKeys = Row("Keys", defBody);
-            keyE = BigKey(defKeys, "E", 0f);
-            BigKey(defKeys, "Space", bigKey * 1.9f);
-            BigLabel(defKeys, "쳐내기");
-            // 쿨타임: E 키 위에 어두운 부채꼴이 차 있다가 줄어든다
-            var cd = NewRect("Cooldown", keyE.rectTransform);
-            Stretch(cd);
-            cooldownOverlay = cd.gameObject.AddComponent<Image>();
-            cooldownOverlay.sprite = keySprite;
-            cooldownOverlay.color = new Color(0f, 0f, 0f, 0.6f);
-            cooldownOverlay.type = Image.Type.Filled;
-            cooldownOverlay.fillMethod = Image.FillMethod.Radial360;
-            cooldownOverlay.fillOrigin = (int)Image.Origin360.Top;
-            cooldownOverlay.fillAmount = 0f;
-            cooldownOverlay.raycastTarget = false;
-
-            // 조타수 안내 한 줄 (딱따구리가 올 때)
-            var hint = NewRect("DriverHint", (RectTransform)transform);
+            // 딱따구리 안내 한 줄 (두 사람 모두)
+            var hint = NewRect("DodgeHint", (RectTransform)transform);
             hint.anchorMin = hint.anchorMax = new Vector2(0.5f, 0f);
             hint.pivot = new Vector2(0.5f, 0f);
             hint.anchoredPosition = new Vector2(0f, panelBottom + 250f);
             hint.sizeDelta = new Vector2(900f, 60f);
-            driverHint = Text(hint, driverWarnText, 38f, dangerColor);
-            driverHint.fontStyle = FontStyles.Bold;
+            hintText = Text(hint, dodgeAnyText, 40f, dangerColor);
+            hintText.fontStyle = FontStyles.Bold;
             hint.gameObject.SetActive(false);
         }
 

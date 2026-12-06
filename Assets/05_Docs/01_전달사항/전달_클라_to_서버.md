@@ -32,6 +32,36 @@
 
 ---
 
+## C-1204-2 · 알림: 스테이지 로딩 화면 두 PC 동기화 — NetSession 준비 표시 (서버 파일, KJ 허락)
+
+| 항목 | 내용 |
+| --- | --- |
+| 날짜 | 2026-12-04 |
+| 상태 | 미확인 |
+| 파일 | `Server/NetSession.cs`, `Server/NetBootstrap.cs` (수정) |
+
+- **무엇을**: ① `NetSession`: `[Networked] CourseReady`(PlayerRef→bool, Capacity 4), `AllCourseReady`, `LocalCourseReady`, `RequestCourseReady()`(RPC → 상태 권한), `ResetCourseReady()`(상태 권한). 나간 사람 항목은 `RemoveGone`에서 지운다. ② `NetBootstrap`: `LoadCourse()`의 `MarkInCourse(true)` 앞, `LoadStage()`의 `Runner.LoadScene` 앞에 `ResetCourseReady()` 호출.
+- **왜**: 스테이지 씬 진입 때 에셋 로드·스폰으로 생기는 렉을 로딩 화면으로 가리고, 한쪽이 먼저 움직이지 않게 두 PC가 같이 걷히도록(KJ 지시). 클라 `CourseLoadingCover`(`Client/Loading`)가 각 PC에서 준비(로더 완료·내 플레이어 생성·프레임 안정)가 끝나면 `RequestCourseReady()`를 보내고, `AllCourseReady`가 되면 같이 걷는다. 상한 25초.
+- **영향**: NetSession 네트워크 변수 1개 추가(프리팹 재임포트). 파트너가 안 올 때도 25초 뒤엔 걷는다.
+- **서버가 할 일**: 확인. 온라인 2인으로 스테이지1·2 진입 시 양쪽이 같이 걷히는지, 한쪽 접속 지연 시 상대가 "파트너를 기다리는 중..."으로 대기하는지 본다.
+
+---
+
+## C-1204-1 · 알림: 대기실 게임 시작 연출 지연 + 방장 문구 제거 (서버 파일, KJ 허락)
+
+| 항목 | 내용 |
+| --- | --- |
+| 날짜 | 2026-12-04 |
+| 상태 | 미확인 |
+| 파일 | `Server/NetBootstrap.cs`, `Server/NetSession.cs`, `Server/Lobby/RoomStageView.cs` (수정) |
+
+- **무엇을**: ① `NetBootstrap.StartGame`: 역할 확정 뒤 `LoadCourse()`를 바로 부르지 않고 `StartDelaySeconds`(기본 2초) 뒤에 부른다(`DelayedLoadCourse`). 대기 중 파트너가 나가거나 준비가 풀리면 취소하고 대기실 유지. 지연 중엔 `CanStartGame`이 false(중복 클릭 방지). ② `NetSession`: `[Networked] StartingNet` + `Starting`/`SetStarting()` 추가(방장이 연출 구간 동안 켬). ③ `RoomStageView`: 이름표에서 `· 방장` 문구 제거(방장은 왕관 아이콘으로 표시).
+- **왜**: 모닥불에 앉은 캐릭터가 일어나는 애니메이션을 두 PC에서 보여 준 뒤 스테이지1로 넘기기 위해(KJ 지시). 클라 `RoomStageCharacters`가 `NetSession.Starting`을 보고 Animator `StandUp` 트리거를 건다.
+- **영향**: 시작 버튼 후 코스 로딩이 `StartDelaySeconds`만큼 늦다. 일어나기 클립 길이에 맞춰 이 값을 조절한다(0이면 예전처럼 바로). `NetSession` 네트워크 변수가 하나 늘어 NetSession 프리팹 재임포트 필요.
+- **서버가 할 일**: 확인. 온라인 2인 테스트에서 양쪽 화면이 같이 일어나고 같이 넘어가는지 본다.
+
+---
+
 ## C-1129-1 · 알림: MPPM 가상 플레이어 "Failed to load NetworkProjectConfigAsset" 수정 (서버 파일, KJ 허락)
 
 | 항목 | 내용 |
