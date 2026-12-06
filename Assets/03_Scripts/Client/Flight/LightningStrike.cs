@@ -62,19 +62,22 @@ namespace VaroGO.Client
             Tick(false, 0f);
         }
 
+        bool warnSound;
+
         public override void Tick(bool flying, float distance)
         {
             float untilImpact = Course != null ? Course.TimeToReach(impactDistance - distance) : 999f;
             bool warn = flying && untilImpact < warnTime && untilImpact > 0f;
             striking = flying && untilImpact <= 0f && untilImpact > -boltTime;
+            if (warn && !warnSound) GameAudio.Play2D("sfx_flt_lightning_charge", 0.8f);
+            warnSound = warn;
 
             if (striking && !struckThisAttempt)
             {
                 struckThisAttempt = true;
                 Struck?.Invoke(transform.position);
                 FlightFx.Burst(transform.position, new Color(0.75f, 0.85f, 1f), radius * 3f, 0.5f);
-                var cam = Camera.main;
-                AudioSource.PlayClipAtPoint(TempSfx.Thud, cam != null ? cam.transform.position : transform.position, 1f);
+                GameAudio.Play2D("sfx_flt_lightning_strike", 1f, 1f, TempSfx.Thud);
             }
 
             if (warning != null)

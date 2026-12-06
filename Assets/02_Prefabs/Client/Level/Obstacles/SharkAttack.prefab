@@ -101,6 +101,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.SharkAttackFx
   ringMaterial: {fileID: 2100000, guid: ed9b5d9c13003fb4e82d8f290ac16a63, type: 2}
   splashMaterial: {fileID: 2100000, guid: 8c99403892d346fdba001b591917cd19, type: 2}
+  splashBigPrefab: {fileID: 5095403023052887602, guid: d872ab4b24724009a59b93c6aa2a960d, type: 3}
+  splashSmallPrefab: {fileID: 5095403023052887602, guid: 371800fa88064408927e66114b90845e, type: 3}
+  wakePrefab: {fileID: 8710622338302238203, guid: c7c5a265a42f4085abd03efb1299cf2c, type: 3}
   ringColor: {r: 0.85, g: 0.95, b: 1, a: 0.9}
   ringInterval: {x: 0.6, y: 0.25}
   ringSize: 4.5

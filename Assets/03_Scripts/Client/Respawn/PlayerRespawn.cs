@@ -46,6 +46,8 @@ namespace VaroGO.Client
         // C2-07: 마지막 사망 원인. 나를 민 역할, 혼자 떨어졌으면 None
         public PlayerRole LastDeathPushedBy { get; private set; }
 
+        static PlayerRole LocalRole => GameServices.Role != null ? GameServices.Role.LocalRole : PlayerRole.None;
+
         // 지금 부활할 체크포인트. 없으면 null (시작 위치)
         public Checkpoint Current
         {
@@ -163,7 +165,7 @@ namespace VaroGO.Client
             var current = Current;
             if (current != null && !player.IsDead)
             {
-                var p = current.SpawnPoint;
+                var p = current.GetSpawnPose(LocalRole);
                 player.Teleport(p.position, p.rotation);
                 startPlaced = true;
                 Debug.Log($"[Respawn] 이어서 시작: 활성 체크포인트 {current.name} (order {current.Order})");
@@ -186,8 +188,9 @@ namespace VaroGO.Client
             var current = Current;
             if (current != null)
             {
-                var p = current.SpawnPoint;
+                var p = current.GetSpawnPose(LocalRole);
                 player.Respawn(p.position, p.rotation);
+                current.NotifyRespawned(player);
             }
             else
             {
@@ -206,7 +209,7 @@ namespace VaroGO.Client
             var from = devTarget != null ? devTarget : Current;
             int index = from == null ? -1 : IndexOf(from);
             devTarget = list[(index + 1) % list.Count];
-            var p = devTarget.SpawnPoint;
+            var p = devTarget.GetSpawnPose(LocalRole);
             player.Teleport(p.position, p.rotation);
             ReachCheckpoint(devTarget);
         }

@@ -121,7 +121,7 @@ namespace VaroGO.Client
         {
             if (launched || inside < needed) return;
             RequestLaunch();
-            AudioSource.PlayClipAtPoint(TempSfx.Chime, Camera.main != null ? Camera.main.transform.position : transform.position, 0.8f);
+            GameAudio.PlayAt("sfx_s1_portal_activate", Camera.main != null ? Camera.main.transform.position : transform.position, 0.8f, 1f, TempSfx.Chime);
         }
 
         void Subscribe(PlayerController player)

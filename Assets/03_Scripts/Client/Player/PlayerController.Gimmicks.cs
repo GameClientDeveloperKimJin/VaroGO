@@ -137,6 +137,11 @@ namespace VaroGO.Client
         public Pushable PushTargetDebug => pushTarget; // 밀기 진단 표시용
         public bool InSap => saps.Count > 0;
         public int RescueCount => rescueCount;
+        // 가시 풀기 UI(ThornRescuePromptUI)용: 필요한 번갈아 누르기 횟수 / 지금까지 횟수(묶인 쪽 = 받은 수, 구하는 쪽 = 보낸 수) / 누를 때마다 +1 / 마지막 방향(-1 A, +1 D)
+        public int RescuePressesNeeded => Mathf.Max(1, tuning != null ? tuning.rescuePresses : 10);
+        public int RescueProgressCount => bound ? rescueCount : (rescuing ? rescueSent : 0);
+        public int RescuePressSerial { get; private set; }
+        public int RescueLastSign => lastShakeSign;
         // 든 돌멩이가 따라갈 위치. 캐릭터 모델이 있으면 오른손(애니메이션을 따라 움직임), 없으면 carryOffset(머리 위)
         const string CarryHandBone = "hand.R";
         Transform carryHand;
@@ -282,6 +287,7 @@ namespace VaroGO.Client
             if (service == null) return;
             service.RequestRescueShake(partner.Role);
             rescueSent++;
+            RescuePressSerial++;
         }
 
         // 묶인 동안 이동 없음, 구출 중에는 좌우 입력을 흔들기에만 쓴다

@@ -40,6 +40,8 @@ namespace VaroGO.Client
         Vector3 upPos;
         Quaternion upRot;
         int lastHitCycle = int.MinValue;
+        int soundStage = -1; // 0 전조 1 내려침 2 복귀
+        int soundCycle = int.MinValue;
 
         void Awake()
         {
@@ -76,6 +78,20 @@ namespace VaroGO.Client
                 float e = p < downStart ? k * k : k; // 떨어질 때 가속
                 branch.localPosition = upPos + dropOffset * e;
                 branch.localRotation = Quaternion.Slerp(upRot, upRot * Quaternion.Euler(downLocalEuler), e);
+            }
+
+            int stage = p < dropStart ? 0 : p < raiseStart ? 1 : p < raiseEnd ? 2 : -1;
+            if (stage >= 0 && (soundCycle != cycle || soundStage != stage))
+            {
+                // 첫 프레임에 이미 지난 단계는 건너뛴다(접속 직후 한꺼번에 울리지 않게)
+                bool fresh = soundCycle == int.MinValue;
+                soundCycle = cycle; soundStage = stage;
+                if (!fresh || stage == 0)
+                {
+                    var at = branch != null ? branch.position : transform.position;
+                    string n = stage == 0 ? "sfx_s1_branch_warn" : stage == 1 ? "sfx_s1_branch_slam" : "sfx_s1_branch_return";
+                    GameAudio.PlayAt(n, at, stage == 1 ? 1f : 0.7f, 1f, null, 6f, 45f);
+                }
             }
 
             bool warn = p < dropStart;

@@ -107,7 +107,7 @@ namespace VaroGO.Client
             Vector3 pos = transform.position;
             if (solids.Length > 0 && solids[0] != null) pos = solids[0].bounds.center;
             if (!effects) { (intact != null ? intact : gameObject).SetActive(false); return; }
-            if (breakVolume > 0f) AudioSource.PlayClipAtPoint(TempSfx.Thud, pos, breakVolume);
+            if (breakVolume > 0f) GameAudio.PlayAt("sfx_s1_barricade_break", pos, breakVolume, 1f, TempSfx.Thud, 5f, 40f);
             if (breakVfx != null)
             {
                 var fx = Instantiate(breakVfx, pos, Quaternion.identity);

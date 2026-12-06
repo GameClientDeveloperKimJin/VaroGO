@@ -200,6 +200,7 @@ namespace VaroGO.Client
         {
             if (Holder != PlayerRole.None || State == null || !State.HasAuthority || stuck) return;
             if (speed < MinRevealSpeed) return;
+            GameAudio.PlayAtEvery(this, 0.4f, "sfx_s1_stone_hit", transform.position, 0.9f);
             var platform = other.GetComponentInParent<RevealablePlatform>();
             if (platform != null) platform.Reveal(lastHolder);
             // KJ 2026-12-03: 돌은 어떤 발판에도 붙지 않는다 (돌이 박히는 발판도 드러나기만 하고 돌은 튕겨 나감)

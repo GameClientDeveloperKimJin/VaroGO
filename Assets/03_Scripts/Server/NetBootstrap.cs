@@ -377,7 +377,11 @@ namespace VaroGO.Net
         }
 
         /// <summary>방장만, 둘 다 팀 선택 + 준비면 버튼이 눌린다(같은 팀이어도). 실제 시작은 서로 다른 팀일 때만.</summary>
-        public bool CanStartGame => State == SessionState.Lobby && IsHost && NetSession.Instance != null && NetSession.Instance.BothReady;
+        public bool CanStartGame => State == SessionState.Lobby && IsHost && NetSession.Instance != null && NetSession.Instance.BothReady && !startDelaying;
+
+        /// <summary>시작 버튼 → 코스 로드 사이 대기 (대기실 캐릭터 일어나기 연출). 0이면 바로 로드. 2026-12-04 클라 요청</summary>
+        public float StartDelaySeconds = 2f;
+        bool startDelaying;
 
         public const string SameTeamMessage = "서로 다른 팀을 선택해 주세요";
 
@@ -401,7 +405,24 @@ namespace VaroGO.Net
                 Debug.LogWarning("[Net] StartGame: 역할 확정 실패 (상태 권한 없음)");
                 return;
             }
-            LoadCourse();
+            if (StartDelaySeconds > 0f) StartCoroutine(DelayedLoadCourse(session));
+            else LoadCourse();
+        }
+
+        System.Collections.IEnumerator DelayedLoadCourse(NetSession session)
+        {
+            startDelaying = true;
+            session.SetStarting(true);
+            for (float t = 0f; t < StartDelaySeconds; t += Time.unscaledDeltaTime)
+            {
+                // 연출 중 파트너가 나가면 취소 (대기실 유지)
+                if (State != SessionState.Lobby || Runner == null || !Runner.IsRunning || !session.BothReady) break;
+                yield return null;
+            }
+            bool ok = State == SessionState.Lobby && Runner != null && Runner.IsRunning && session.BothReady;
+            session.SetStarting(false);
+            startDelaying = false;
+            if (ok) LoadCourse();
         }
 
         void Update()
@@ -706,6 +727,7 @@ namespace VaroGO.Net
             courseRequested = true;
             State = SessionState.LoadingCourse;
             Status = "코스 로딩 중...";
+            NetSession.Instance?.ResetCourseReady(); // 로딩 화면 준비 표시 비움 (클라 CourseLoadingCover)
             NetSession.Instance?.MarkInCourse(true); // S2-04: 이때부터 혼자 남으면 일시정지
             SetRoomState(1);
             Runner.LoadScene(sceneRef);
@@ -1055,6 +1077,7 @@ namespace VaroGO.Net
                 return;
             }
             Status = "다음 스테이지 로딩 중...";
+            NetSession.Instance?.ResetCourseReady();
             Runner.LoadScene(sceneRef);
         }
 

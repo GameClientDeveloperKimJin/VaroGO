@@ -20,6 +20,17 @@ namespace VaroGO.Client
         [SerializeField] Material ringMaterial;
         [SerializeField] Material splashMaterial;
 
+        [Header("물보라 프리팹 (아트_이펙트, 비우면 코드 파티클만)")]
+        [Tooltip("튀어나올 때·들어갈 때 큰 물보라")]
+        [SerializeField] GameObject splashBigPrefab;
+        [Tooltip("작은 물보라 (바다 상어 지느러미 떠오름·잠수 — SharkSeaFx가 가져다 씀)")]
+        [SerializeField] GameObject splashSmallPrefab;
+        [Tooltip("헤엄 물살 루프 (SharkSeaFx가 가져다 씀)")]
+        [SerializeField] GameObject wakePrefab;
+        public GameObject SplashBigPrefab => splashBigPrefab;
+        public GameObject SplashSmallPrefab => splashSmallPrefab;
+        public GameObject WakePrefab => wakePrefab;
+
         [Header("예고 (Telegraph)")]
         [SerializeField] Color ringColor = new(0.85f, 0.95f, 1f, 0.9f);
         [Tooltip("고리 간격 (초) — 처음 → 끝 (점점 빨라짐)")]
@@ -112,8 +123,7 @@ namespace VaroGO.Client
             Ring(zone.LeapEntryPoint);
             if (warnEvery > 0 && ringCount % warnEvery == 0)
             {
-                var clip = warnClip != null ? warnClip : TempSfx.Beep;
-                if (clip != null) AudioSource.PlayClipAtPoint(clip, zone.LeapEntryPoint, warnVolume);
+                GameAudio.PlayAt("sfx_s1_shark_telegraph", zone.LeapEntryPoint, Mathf.Max(warnVolume, 0.7f), 1f, warnClip != null ? warnClip : TempSfx.Beep, 6f, 50f);
             }
             ringCount++;
         }
@@ -137,6 +147,14 @@ namespace VaroGO.Client
             if (splash == null) splash = MakeSplash();
             var ep = new ParticleSystem.EmitParams { applyShapeToPosition = false };
             var c = new Vector3(at.x, zone.WaterY, at.z);
+            // 아트 물보라가 있으면 그걸 주로 쓰고, 코드 물방울은 보조로 조금만
+            if (splashBigPrefab != null)
+            {
+                var fx = Instantiate(splashBigPrefab, c, Quaternion.identity);
+                fx.transform.localScale = Vector3.one * scale;
+                Destroy(fx, 3f);
+                scale *= 0.3f;
+            }
             int n = Mathf.RoundToInt(splashCount * scale);
             for (int i = 0; i < n; i++)
             {
@@ -165,8 +183,7 @@ namespace VaroGO.Client
                 ep.startColor = releaseColor;
                 splash.Emit(ep, 1);
             }
-            var clip = releaseClip != null ? releaseClip : TempSfx.Oof;
-            if (clip != null) AudioSource.PlayClipAtPoint(clip, at, releaseVolume);
+            GameAudio.PlayAt("sfx_s1_shark_released", at, releaseVolume, 1f, releaseClip != null ? releaseClip : TempSfx.Oof, 6f, 50f);
             Shake(at, releaseImpulse);
         }
 

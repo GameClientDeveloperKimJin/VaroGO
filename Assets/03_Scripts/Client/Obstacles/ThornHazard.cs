@@ -34,7 +34,7 @@ namespace VaroGO.Client
                 var cc = pc.GetComponent<CharacterController>();
                 if (cc == null || !Touching(cc)) continue;
                 if (pc.Bind() && bindVolume > 0f)
-                    AudioSource.PlayClipAtPoint(TempSfx.Oof, pc.transform.position, bindVolume);
+                    GameAudio.PlayAt("sfx_s1_thorn_catch", pc.transform.position, bindVolume, 1f, TempSfx.Oof);
             }
         }
 

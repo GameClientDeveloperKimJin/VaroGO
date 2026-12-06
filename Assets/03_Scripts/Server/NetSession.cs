@@ -36,6 +36,57 @@ namespace VaroGO.Net
         // 닉네임 (P22, C-1109-1). 각 PC가 자기 PlayerNickname을 RPC로 보내고 상태 권한이 기록한다
         [Networked, Capacity(4)] NetworkDictionary<PlayerRef, NetworkString<_16>> Nicknames => default;
 
+        // 게임 시작 연출 중 (대기실 캐릭터가 모닥불에서 일어나는 동안). 방장이 켜고, 코스 로드 직전 끈다 (2026-12-04 클라 요청)
+        [Networked] NetworkBool StartingNet { get; set; }
+        public bool Starting => spawned && StartingNet;
+        public void SetStarting(bool value)
+        {
+            if (!spawned || !HasStateAuthority) return;
+            StartingNet = value;
+        }
+
+        // 코스(스테이지) 씬 로딩 준비 (2026-12-04 클라 요청). 각 PC가 에셋 로드·스폰·프레임 안정이 끝나면 true를 보낸다.
+        // 둘 다 true일 때 로딩 화면(클라 CourseLoadingCover)이 같이 걷힌다. 씬 이동 직전에 방장이 비운다(ResetCourseReady).
+        [Networked, Capacity(4)] NetworkDictionary<PlayerRef, NetworkBool> CourseReady => default;
+
+        /// <summary>접속 중인 모든 플레이어가 준비됐으면 true. 혼자(오프라인)면 내가 준비되면 true.</summary>
+        public bool AllCourseReady
+        {
+            get
+            {
+                if (!spawned) return true;
+                int n = 0;
+                foreach (var p in Runner.ActivePlayers)
+                {
+                    n++;
+                    if (!(CourseReady.TryGet(p, out var r) && r)) return false;
+                }
+                return n > 0;
+            }
+        }
+
+        public bool LocalCourseReady => spawned && CourseReady.TryGet(Runner.LocalPlayer, out var r) && r;
+
+        /// <summary>내 PC가 이 씬에서 준비됐다고 알린다.</summary>
+        public void RequestCourseReady()
+        {
+            if (!spawned) return;
+            RPC_SetCourseReady();
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        void RPC_SetCourseReady(RpcInfo info = default)
+        {
+            CourseReady.Set(SourceOf(info), true);
+        }
+
+        /// <summary>상태 권한(방장)에서만. 씬 이동 직전에 부른다 — 이전 씬에서 true였던 값을 비운다.</summary>
+        public void ResetCourseReady()
+        {
+            if (!spawned || !HasStateAuthority) return;
+            CourseReady.Clear();
+        }
+
         // S2-04 코스 진행 중 여부·일시정지
         [Networked] NetworkBool InCourse { get; set; }
         [Networked] NetworkBool PausedNet { get; set; }
@@ -268,6 +319,11 @@ namespace VaroGO.Net
             foreach (var kv in LobbyReady)
                 if (!active.Contains(kv.Key)) { gone = kv.Key; break; }
             if (gone != PlayerRef.None) LobbyReady.Remove(gone);
+
+            gone = PlayerRef.None;
+            foreach (var kv in CourseReady)
+                if (!active.Contains(kv.Key)) { gone = kv.Key; break; }
+            if (gone != PlayerRef.None) CourseReady.Remove(gone);
         }
 
         void Assign(PlayerRef p)

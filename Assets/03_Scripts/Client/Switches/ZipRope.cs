@@ -11,19 +11,21 @@ namespace VaroGO.Client
     public enum ZipPhase { Idle, Waiting, Sliding, Arrived, Returning, Damaged, Failed }
 
     // 딱따구리 하나가 지금 보이는 단계 (UI 경고 표시용)
-    // Active = 날아오는 중, Gnawing = 밧줄에 내려앉아 갉아먹는 중 (값은 뒤에만 추가)
-    public enum ZipHazardPhase { None, Warning, Active, Repelled, Hit, Gone, Gnawing }
+    // Active = 날아오는 중, Gnawing = 밧줄에 내려앉아 갉아먹는 중, Repelled = 흔들어 털어냄, Dodged = 흔들어 피함(새가 지나감) (값은 뒤에만 추가)
+    public enum ZipHazardPhase { None, Warning, Active, Repelled, Hit, Gone, Gnawing, Dodged }
 
     // 2인 협동 줄 활강(짚라인). 두 기둥 사이 밧줄에 도르래(Trolley)와 가로 손잡이(Handle)가 매달려 있다.
-    //   1) 손잡이 아래에서 E → 내 자리(빨강 왼쪽 / 파랑 오른쪽)를 잡고 매달림. 먼저 잡은 사람 = 조타수, 나중 = 방어수.
+    //   1) 손잡이 아래에서 E → 내 자리(빨강 왼쪽 / 파랑 오른쪽)를 잡고 매달림. 역할 구분 없음 (조타수 없음).
     //      혼자 기다리는 동안 E로 놓기. 두 번째 사람이 잡으면 바로 출발 (오프라인 혼자면 잡자마자 출발, 두 역할을 혼자 함)
-    //   2) 이동: 진행도 T(0~1)가 속도만큼 늘어난다. 조타수 W(홀드) = 부스트, S(홀드) = 브레이크
-    //   3) 화난 딱따구리: 정해진 지점마다 예고(가지 흔들림·울음) → 돌진. 방어수 E·Space로 쳐내기(입력 유예 0.25초)
-    //      못 쳐내면 피격: 1.5초 경직(감속)·체력 1 감소·2초 무적. 체력 0 = 추락 → 시작점에서 다시
+    //   2) 이동: 속도는 자동 (Base Speed). 진행도 T(0~1)가 속도만큼 늘어난다. 끝에서 부드럽게 멈춘다
+    //   3) 화난 딱따구리: 정해진 지점마다 예고(가지 흔들림·울음) → 밧줄로 돌진.
+    //      파훼: 두 사람이 같은 방향(A 왼쪽 / D 오른쪽)을 길게 눌러 밧줄을 옆으로 크게 흔든다(진자). 서로 반대로 누르면 상쇄돼 제자리.
+    //      새가 닿는 순간 새가 오는 반대쪽으로 크게 흔들려 있으면 피함(새가 지나감). 못 피하면 도르래에 앉아 갉아먹고,
+    //      그동안 둘이 크게 흔들면 털어낼 수 있다. 다 갉아먹히면 밧줄이 끊어져 추락 → 시작점에서 다시
     //   4) 끝(T=1)에 닿으면 손을 놓고 공중제비로 뛰어내려 착지 → 빈 도르래는 출발점으로 돌아감
     // 권한 PC(오프라인은 내 PC)가 상태·T·속도·체력·딱따구리 결과를 정하고(IZipRopeState), 다른 PC는 받아서 그린다.
     // 내 캐릭터는 내 PC가 좌석에 붙이고(위치는 플레이어 동기화로 전달), 상대 캐릭터는 내 화면의 손잡이에 붙여 그린다.
-    // 애니메이션 파라미터(없으면 건너뜀): Bool RopeHang / RopeSlide, Int RopeLean(-1 브레이크, +1 부스트),
+    // 애니메이션 파라미터(없으면 건너뜀): Bool RopeHang / RopeSlide, Int RopeLean(-1 브레이크, +1 부스트), Float RopeSway(-1 왼쪽 ~ +1 오른쪽, 흔들기 방향),
     //   Trigger RopeSwat(쳐내기) / RopeHit(피격) / RopeFail(추락) / RopeDismount / RopeLand
     public class ZipRope : MonoBehaviour
     {
@@ -174,10 +176,12 @@ namespace VaroGO.Client
         public int NeededCount => GameServices.IsOnline ? 2 : 1;
         public float Progress { get; private set; }
 
-        /// <summary>조타수 (먼저 잡은 사람). 방어수 = 나머지 한 명. 오프라인 혼자면 둘 다 나</summary>
+        /// <summary>먼저 잡은 사람 (기록용). 조타수 역할은 없어졌다 — 속도는 자동, 두 사람 모두 흔들기</summary>
         public PlayerRole DriverRole => S != null ? S.Driver : PlayerRole.None;
-        public bool IsDriver(PlayerRole role) => role != PlayerRole.None && (DriverRole == role || NeededCount == 1);
-        public bool IsDefender(PlayerRole role) => role != PlayerRole.None && (DriverRole != role || NeededCount == 1);
+        /// <summary>조타수 없음 → 항상 false (UI의 W/S 판이 안 나온다)</summary>
+        public bool IsDriver(PlayerRole role) => false;
+        /// <summary>두 사람 모두 흔들기 담당 → 탄 사람이면 true</summary>
+        public bool IsDefender(PlayerRole role) => role != PlayerRole.None;
         /// <summary>내 캐릭터가 이번에 타고 있는지 (출발 뒤 ~ 내릴 때까지)</summary>
         public bool LocalRiding => S != null && riddenCount == S.RideCount && S.State != ZipRideState.Idle;
         public PlayerRole LocalRole { get { foreach (var p in PlayerController.All) if (p != null && p.IsLocal) return RoleOf(p); return PlayerRole.None; } }
@@ -189,6 +193,25 @@ namespace VaroGO.Client
         /// <summary>쳐내기 쿨타임 남은 비율 (1 = 방금 씀, 0 = 다시 쓸 수 있음). 내 PC 기준</summary>
         public float RepelCooldown01 => Cfg.repelCooldown <= 0f ? 0f : Mathf.Clamp01(1f - (Time.time - localRepelAt) / Cfg.repelCooldown);
         public int HazardCount => Mathf.Min(ZipHazard.Max, Cfg.hazardImpactT != null ? Cfg.hazardImpactT.Length : 0);
+        /// <summary>밧줄 좌우 흔들림 (화면 기준, -1 왼쪽 끝 ~ +1 오른쪽 끝, 출렁이면 조금 넘침)</summary>
+        public float Swing01 => dispSwing;
+        /// <summary>그 사람이 지금 누르는 좌우 방향 (-1 왼쪽, 0, +1 오른쪽). UI가 두 사람 방향을 보여 줄 때</summary>
+        public int LeanOf(PlayerRole role) => S != null ? S.Lean(role) : 0;
+        /// <summary>두 사람 입력을 합친 힘 (-1~+1). 같은 방향 = ±1, 반대 = 0, 한 사람만 = ±Solo Lean Power</summary>
+        public float SwingDrive => S != null ? Drive(S) : 0f;
+        /// <summary>피하거나 털어낼 만큼 흔들리는 값 (UI 게이지 눈금)</summary>
+        public float DodgeThreshold => Cfg.dodgeThreshold;
+        /// <summary>딱따구리 i를 피하려면 흔들 방향: -1 왼쪽, +1 오른쪽, 0 아무 쪽 (새가 오는 반대쪽). 모든 PC 같은 값</summary>
+        public int DodgeSide(int i)
+        {
+            if (i < 0 || i >= HazardCount) return 0;
+            var right = Vector3.Cross(Vector3.up, FlatForward);
+            float d = Vector3.Dot(HazardHome(i) - TrolleyAt(Cfg.hazardImpactT[i]), right);
+            if (Mathf.Abs(d) <= Cfg.dodgeAnySideWithin) return 0;
+            return d > 0f ? -1 : 1;
+        }
+        /// <summary>털어내기 진행 (0~1). 앉은 새를 크게 흔든 시간 / 필요 시간. 권한 PC만 정확, 다른 PC는 화면 흔들림으로 추정</summary>
+        public float GetShakeOff01(int i) => i >= 0 && i < shakeAcc.Length ? Mathf.Clamp01(shakeAcc[i] / Mathf.Max(0.05f, Cfg.shakeOffTime)) : 0f;
         /// <summary>딱따구리 i가 밧줄을 갉아먹은 정도 (0~1). 1이 되면 끊어진다. 갉아먹는 중이 아니면 0</summary>
         public float GetGnaw01(int i) => i >= 0 && i < birds.Length && birds[i] != null && birds[i].phase == ZipHazardPhase.Gnawing ? birds[i].gnaw01 : 0f;
         /// <summary>딱따구리 i의 지금 상태. position = 위치(예고 중엔 숨은 자리). timeToImpact = Warning·Active: 내려앉기까지 남은 초, Gnawing: 밧줄이 끊어지기까지 남은 초</summary>
@@ -202,8 +225,8 @@ namespace VaroGO.Client
             timeToImpact = b.timeToImpact;
             return b.phase;
         }
-        /// <summary>격퇴(딱따구리 번호) / 피격(딱따구리 번호) / 추락 — 모든 PC에서 상태가 바뀐 걸 본 순간</summary>
-        public event Action<int> Repelled, Hit;
+        /// <summary>털어냄(앉은 새를 흔들어 떨어뜨림) / 피격(딱따구리 번호) / 피함(흔들어서 돌진을 피함) / 추락 — 모든 PC에서 상태가 바뀐 걸 본 순간</summary>
+        public event Action<int> Repelled, Hit, Dodged;
         public event Action Failed;
         /// <summary>줄 활강 단계가 바뀔 때마다 (모든 PC, 연출용)</summary>
         public event Action<ZipRideState> RideStateChanged;
@@ -267,6 +290,13 @@ namespace VaroGO.Client
         float hitStopUntil = float.NegativeInfinity;
         float shakeUntil = float.NegativeInfinity;
         int lastThrottleSent;
+        // 좌우 흔들기: 권한 PC가 진자로 계산(swingSim) → 공유. 화면은 dispSwing (다른 PC는 받은 값 쪽으로 부드럽게)
+        float swingSim, swingVel, dispSwing;
+        Vector3 trolleyCenter; // 흔들리기 전 밧줄 위 도르래 자리 (딱따구리가 노리는 곳)
+        readonly int[] leanSent = new int[3];
+        readonly bool[] arrivalChecked = new bool[ZipHazard.Max];
+        readonly float[] shakeAcc = new float[ZipHazard.Max];
+        int authRide = -1;
         int seenSwat = -1, seenHealth = -1, seenRideForFx = -1;
         ZipRideState seenState = ZipRideState.Idle;
 
@@ -283,6 +313,7 @@ namespace VaroGO.Client
         static readonly int RopeHangHash = Animator.StringToHash("RopeHang");
         static readonly int RopeSlideHash = Animator.StringToHash("RopeSlide");
         static readonly int RopeLeanHash = Animator.StringToHash("RopeLean");
+        static readonly int RopeSwayHash = Animator.StringToHash("RopeSway");
         static readonly int RopeSwatHash = Animator.StringToHash("RopeSwat");
         static readonly int RopeHitHash = Animator.StringToHash("RopeHit");
         static readonly int RopeFailHash = Animator.StringToHash("RopeFail");
@@ -519,7 +550,13 @@ namespace VaroGO.Client
             var pos = RopePoint(u);
             var tangent = RopePoint(Mathf.Min(1f, u + 0.01f)) - RopePoint(Mathf.Max(0f, u - 0.01f));
             var fwd = FlatForward;
-            trolley.SetPositionAndRotation(pos, Quaternion.LookRotation(tangent.sqrMagnitude > 1e-6f ? tangent : fwd, Vector3.up));
+            // 좌우 흔들기: 권한 PC는 계산한 값, 다른 PC는 받은 값 쪽으로 부드럽게. 밧줄째 옆으로 밀린다
+            float target01 = s != null ? s.Swing : 0f;
+            if (s != null && s.HasAuthority) dispSwing = target01;
+            else dispSwing = Mathf.Lerp(dispSwing, target01, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            trolleyCenter = pos;
+            pos += Vector3.Cross(Vector3.up, fwd) * (Cfg.swingSideOffset * dispSwing);
+            trolley.SetPositionAndRotation(pos,Quaternion.LookRotation(tangent.sqrMagnitude > 1e-6f ? tangent : fwd, Vector3.up));
             if (wheel != null) wheel.Rotate(Vector3.right, (dist - lastDistance) / wheelRadius * Mathf.Rad2Deg, Space.Self);
             lastDistance = dist;
 
@@ -542,7 +579,7 @@ namespace VaroGO.Client
             roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-10f * dt));
             float idlePitch = idle ? Mathf.Sin(Time.time * 0.9f) * 1.5f : 0f;
 
-            var rot = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(pitch + idlePitch, 0f, roll);
+            var rot = Quaternion.LookRotation(fwd, Vector3.up) * Quaternion.Euler(pitch + idlePitch, 0f, roll + dispSwing * Cfg.swingMaxAngle);
             var handlePos = pos + rot * (Vector3.down * hangLength);
             // 밧줄(손잡이를 매단 부분)이 끊어짐: 손잡이가 두 사람과 함께 떨어진다. 돌아올 때(Returning) 다시 붙는다
             bool snapped = state == ZipRideState.Failed;
@@ -562,11 +599,14 @@ namespace VaroGO.Client
                 rope.widthMultiplier = ropeWidth;
                 // 도르래가 있는 곳은 무게로 조금 더 처진다
                 float ut = UAtDistance(Mathf.Lerp(DStart, DEnd, Progress));
+                // 옆으로 흔들림: 양 끝 기둥은 고정, 도르래 자리가 가장 많이 밀린다 (꺾인 선)
+                var side = Vector3.Cross(Vector3.up, FlatForward) * (Cfg.swingSideOffset * dispSwing);
                 for (int i = 0; i < RopePoints; i++)
                 {
                     float u = i / (float)(RopePoints - 1);
                     float k = 1f - Mathf.Clamp01(Mathf.Abs(u - ut) * 6f);
-                    rope.SetPosition(i, RopePoint(u) + Vector3.down * (0.08f * k * k));
+                    float w = u <= ut ? (ut > 1e-4f ? u / ut : 0f) : (ut < 1f - 1e-4f ? (1f - u) / (1f - ut) : 0f);
+                    rope.SetPosition(i, RopePoint(u) + Vector3.down * (0.08f * k * k) + side * w);
                 }
             }
             if (strings != null)
@@ -580,9 +620,41 @@ namespace VaroGO.Client
         // =====================================================================
         // 권한 PC: 출발·이동·딱따구리 판정·피격·추락·도착·초기화
         // =====================================================================
+        // 두 사람 입력을 합친 흔들기 힘. 같은 방향 = ±1, 반대 = 0(상쇄), 한 사람만 = ±Solo Lean Power. 오프라인 혼자면 내 입력 그대로
+        float Drive(IZipRopeState s)
+        {
+            bool moving = s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged;
+            if (!moving) return 0f;
+            int r = s.Lean(PlayerRole.A_Red), b = s.Lean(PlayerRole.B_Blue);
+            if (NeededCount == 1) return r != 0 ? r : b;
+            if (r != 0 && b != 0) return r == b ? r : 0f;
+            return (r + b) * Cfg.soloLeanPower;
+        }
+
+        // 진자: 힘 쪽으로 끌려가며 출렁인다. 길게 눌러야 크게 흔들린다
+        void UpdateSwingAuthority(IZipRopeState s, float dt)
+        {
+            var c = Cfg;
+            float w = 2f * Mathf.PI / Mathf.Max(0.3f, c.swingPeriod);
+            float drive = s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged ? Drive(s) : 0f;
+            if (s.State == ZipRideState.Idle || s.State == ZipRideState.Returning) { swingSim = Mathf.MoveTowards(swingSim, 0f, dt); swingVel = 0f; }
+            else
+            {
+                swingVel += (w * w * (drive - swingSim) - 2f * c.swingDamping * w * swingVel) * dt;
+                swingSim = Mathf.Clamp(swingSim + swingVel * dt, -1.25f, 1.25f);
+            }
+            s.SetSwing(swingSim);
+        }
+
         void UpdateAuthority(IZipRopeState s, double now, float dt)
         {
             var c = Cfg;
+            if (authRide != s.RideCount)
+            {
+                authRide = s.RideCount;
+                for (int i = 0; i < ZipHazard.Max; i++) { arrivalChecked[i] = false; shakeAcc[i] = 0f; }
+            }
+            UpdateSwingAuthority(s, dt);
             switch (s.State)
             {
                 case ZipRideState.Idle:
@@ -596,8 +668,8 @@ namespace VaroGO.Client
                     if (now < s.StateStart) { s.SetMotion(0f, 0f); break; } // 출발 카운트다운
                     if (s.State == ZipRideState.Damaged && now >= s.StateStart + c.damagedTime) s.SetRide(ZipRideState.Moving, now);
 
-                    float target = s.State == ZipRideState.Damaged ? c.damagedSpeed
-                        : s.Throttle < 0 ? c.brakeSpeed : s.Throttle > 0 ? c.boostSpeed : c.baseSpeed;
+                    // 속도는 자동 (W/S 조작 없음)
+                    float target = s.State == ZipRideState.Damaged ? c.damagedSpeed : c.baseSpeed;
                     float remaining = (1f - s.T) * Span;
                     target = Mathf.Min(target, Mathf.Sqrt(2f * c.arriveDecel * remaining) + 0.6f); // 끝에서 부드럽게 멈춤
                     float speed = Mathf.MoveTowards(s.Speed, target, c.accelRate * dt);
@@ -611,7 +683,7 @@ namespace VaroGO.Client
                             if (s.HazardStatus(i) == ZipHazard.Started || s.HazardStatus(i) == ZipHazard.None) s.SetHazard(i, ZipHazard.Missed, now);
                         break;
                     }
-                    UpdateHazardsAuthority(s, now, t, speed);
+                    UpdateHazardsAuthority(s, now, t, speed, dt);
                     if (s.State == ZipRideState.Failed) break; // 방금 추락
                     s.SetMotion(t, speed);
                     break;
@@ -632,11 +704,9 @@ namespace VaroGO.Client
             }
         }
 
-        void UpdateHazardsAuthority(IZipRopeState s, double now, float t, float speed)
+        void UpdateHazardsAuthority(IZipRopeState s, double now, float t, float speed, float dt)
         {
             var c = Cfg;
-            float radius = c.repelRadius * (GameServices.IsOnline ? 1f + c.onlineRepelMargin : 1f);
-            bool repelBuffered = Time.time - s.LastRepelAt <= c.inputBufferTime;
             for (int i = 0; i < HazardCount; i++)
             {
                 byte st = s.HazardStatus(i);
@@ -652,16 +722,22 @@ namespace VaroGO.Client
                 }
                 if (st != ZipHazard.Started) continue;
                 float pt = (float)(now - s.HazardStart(i));
-                if (pt < c.warnTime) continue;
-                // 날아오는 중·갉아먹는 중: 쳐내기(쫓아내기) 입력이 유예 시간 안에 있고 반경 안이면 격퇴
-                var birdPos = BirdFlightPos(i, pt);
-                if (repelBuffered && Vector3.Distance(birdPos, handle.position) <= radius)
+                if (pt < lead) continue; // 예고·날아오는 중
+                // 밧줄에 닿는 순간: 새가 오는 반대쪽으로 크게 흔들려 있으면 피한다 (새는 그대로 지나감)
+                if (!arrivalChecked[i])
                 {
-                    s.SetHazard(i, ZipHazard.Repelled, now);
-                    s.ConsumeRepel();
-                    repelBuffered = false;
-                    continue;
+                    arrivalChecked[i] = true;
+                    int side = DodgeSide(i);
+                    bool dodged = side == 0 ? Mathf.Abs(swingSim) >= c.dodgeThreshold : swingSim * side >= c.dodgeThreshold;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    Debug.Log($"[ZipRope] 딱따구리 {i} 도착: 흔들림 {swingSim:0.00}, 피할 방향 {side} → {(dodged ? "피함" : "앉음")}");
+#endif
+                    if (dodged) { s.SetHazard(i, ZipHazard.Dodged, now); continue; }
                 }
+                // 앉아서 갉아먹는 중: 크게 흔든 시간이 쌓이면 털어낸다
+                if (Mathf.Abs(swingSim) >= c.shakeOffThreshold) shakeAcc[i] += dt;
+                else shakeAcc[i] = Mathf.Max(0f, shakeAcc[i] - dt * 0.5f);
+                if (shakeAcc[i] >= c.shakeOffTime) { s.SetHazard(i, ZipHazard.Repelled, now); continue; }
                 if (pt < lead + c.gnawTime) continue; // 아직 갉아먹는 중
                 // 끝까지 갉아먹음 → 밧줄 끊어짐 (Max Health가 남아 있으면 경직만)
                 // 예외: 이미 도착 지형 위(끝까지 Safe Arrive Distance 안)면 끊어지지 않고 새가 날아간다
@@ -804,27 +880,25 @@ namespace VaroGO.Client
                     Release(p, role);
                     return;
                 }
-                // 이동 중 E: 방어수는 쳐내기, 조타수는 아무 일 없음 (중도 하차 잠금)
-                if (s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged) TryRepel(p, role);
+                // 이동 중 E: 아무 일 없음 (중도 하차 잠금). 딱따구리는 A/D 흔들기로 피한다
                 return;
             }
             if (!CanGrab(p)) return;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[ZipRope] {p.name} 손잡이 잡음 ({role}, {(DriverRole == PlayerRole.None ? "조타수" : "방어수")})");
+            Debug.Log($"[ZipRope] {p.name} 손잡이 잡음 ({role})");
 #endif
             s.RequestHold(role, true);
             grabbedAt[p] = Time.time;
             p.SetSeat(SeatFor(role), false);
-            AudioSource.PlayClipAtPoint(TempSfx.Beep, p.transform.position, 0.5f);
+            GameAudio.PlayAt("sfx_s1_zip_grab", p.transform.position, 0.7f, 1f, TempSfx.Beep);
         }
 
-        void TryRepel(PlayerController p, PlayerRole role)
+        void SendLean(IZipRopeState s, PlayerRole role, int dir)
         {
-            var s = S;
-            if (s == null || !IsDefender(role)) return;
-            if (Time.time - localRepelAt < Cfg.repelCooldown) return;
-            localRepelAt = Time.time;
-            s.RequestRepel(role);
+            int k = (int)role;
+            if (k < 0 || k >= leanSent.Length || leanSent[k] == dir) return;
+            leanSent[k] = dir;
+            s.RequestLean(role, dir);
         }
 
         void Release(PlayerController p, PlayerRole role)
@@ -892,28 +966,15 @@ namespace VaroGO.Client
 
                 bool moving = s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged;
                 if (moving) riddenCount = s.RideCount;
-                else lastThrottleSent = 0; // 출발 때 공유 상태도 0으로 시작한다
-                if (!moving || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) continue;
+                else { lastThrottleSent = 0; if ((int)role < leanSent.Length) leanSent[(int)role] = 0; } // 출발 때 공유 상태도 0으로 시작한다
+                if (!moving) continue;
+                if (PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) { SendLean(s, role, 0); continue; }
 
-                // 조타수: W 부스트 / S 브레이크 (홀드)
-                if (IsDriver(role))
-                {
-                    var reader = p.GetComponent<PlayerInputReader>();
-                    float y = reader != null ? reader.Move.y : 0f;
-                    int throttle = y > 0.5f ? 1 : y < -0.5f ? -1 : 0;
-                    if (throttle != lastThrottleSent)
-                    {
-                        lastThrottleSent = throttle;
-                        s.RequestThrottle(role, throttle);
-                    }
-                }
-                // 방어수: Space (E는 OnInteract에서)
-                if (IsDefender(role))
-                {
-                    bool space = (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
-                        || (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame);
-                    if (space) TryRepel(p, role);
-                }
+                var reader = p.GetComponent<PlayerInputReader>();
+                // 두 사람 모두: A/D(홀드)로 밧줄을 옆으로 흔든다. 같은 방향이어야 크게 흔들린다
+                float x = reader != null ? reader.Move.x : 0f;
+                SendLean(s, role, x > 0.5f ? 1 : x < -0.5f ? -1 : 0);
+
             }
         }
 
@@ -967,7 +1028,7 @@ namespace VaroGO.Client
                 landLockUntil[p] = Time.time + landLock;
                 FireTrigger(p, RopeLandHash);
                 landFired[p] = rodeCount;
-                AudioSource.PlayClipAtPoint(TempSfx.Thud, d.to, 0.5f);
+                GameAudio.PlayAt("sfx_s1_zip_land", d.to, 0.7f, 1f, TempSfx.Thud);
                 Dismounted?.Invoke(d.role);
                 doneList.Add(p);
             }
@@ -1041,6 +1102,13 @@ namespace VaroGO.Client
                 bool hang = HangingVisual(p, s);
                 int v = !hang ? 0 : moving ? 2 : 1;
                 int lean = hang && moving && IsDriver(RoleOfAny(p)) ? s.Throttle : 0;
+                // 좌우 흔들기: 그 사람이 누르는 방향으로 몸을 기울임 (Float RopeSway -1~+1, 파라미터 있을 때만)
+                if (hang)
+                {
+                    var sa = AnimatorOf(p);
+                    if (sa != null && HasParam(sa, RopeSwayHash, AnimatorControllerParameterType.Float))
+                        sa.SetFloat(RopeSwayHash, moving ? s.Lean(RoleOfAny(p)) : 0f, 0.15f, Time.deltaTime);
+                }
                 animState.TryGetValue(p, out int prev);
                 leanState.TryGetValue(p, out int prevLean);
                 if (v == prev && lean == prevLean) continue;
@@ -1096,14 +1164,16 @@ namespace VaroGO.Client
 
         // 내려앉는 자리: 도르래 위 (내 화면의 도르래 기준)
         Vector3 PerchPoint() => trolley.position + Quaternion.LookRotation(FlatForward, Vector3.up) * Cfg.perchOffset;
+        // 날아올 때 노리는 자리: 흔들리기 전 밧줄 위 도르래 (옆으로 크게 흔들어 두면 새가 빈 자리를 지나간다)
+        Vector3 AimPoint() => trolleyCenter + Quaternion.LookRotation(FlatForward, Vector3.up) * Cfg.perchOffset;
 
         // 나온 뒤 pt초 위치. 날아오기 = 숨은 자리 → 밧줄(도르래가 속도를 바꿔도 따라간다), 그 뒤 = 밧줄 위에 앉아 있음
         Vector3 BirdFlightPos(int i, float pt)
         {
             var c = Cfg;
-            var target = PerchPoint();
+            var target = AimPoint();
             float dash = DashFor(i);
-            if (pt >= c.warnTime + dash) return target;
+            if (pt >= c.warnTime + dash) return PerchPoint();
             var home = HazardHome(i);
             float u = Mathf.Clamp01((pt - c.warnTime) / dash);
             var ctrl = Vector3.Lerp(home, target, 0.5f) + Vector3.up * 1.5f;
@@ -1133,7 +1203,7 @@ namespace VaroGO.Client
                 // 결과가 바뀐 순간 (모든 PC 각자)
                 if (st != b.seenStatus)
                 {
-                    if (st == ZipHazard.Repelled || st == ZipHazard.Hit || st == ZipHazard.Missed)
+                    if (st == ZipHazard.Repelled || st == ZipHazard.Hit || st == ZipHazard.Missed || st == ZipHazard.Dodged)
                     {
                         b.flyFrom = b.root.gameObject.activeSelf && b.emergedFx ? b.root.position : HazardHome(i);
                         b.flyAwayAt = Time.time;
@@ -1141,11 +1211,17 @@ namespace VaroGO.Client
                         var side = Vector3.Cross(Vector3.up, fwd) * (Vector3.Dot(b.flyFrom - handle.position, Vector3.Cross(Vector3.up, fwd)) >= 0f ? 1f : -1f);
                         b.flyDir = st == ZipHazard.Repelled ? (side * 9f + Vector3.up * 6f - fwd * 4f)
                                  : st == ZipHazard.Hit ? (-fwd * 7f + Vector3.up * 5f + side * 2f)
+                                 : st == ZipHazard.Dodged ? DodgeFlyDir(i)
                                  : (fwd * 6f + Vector3.up * 5f);
+                        if (st == ZipHazard.Dodged)
+                        {
+                            // 피함: 빈 자리를 휙 지나간다 (소리·흔들림은 GimmickFxDirector가 Dodged 이벤트로)
+                            Dodged?.Invoke(i);
+                        }
                         if (st == ZipHazard.Repelled)
                         {
                             Spawn(featherVfx, b.flyFrom, new Color(1f, 0.25f, 0.2f));
-                            AudioSource.PlayClipAtPoint(repelClip != null ? repelClip : TempSfx.Click, b.flyFrom, 0.9f);
+                            GameAudio.PlayAt("sfx_s1_zip_swat", b.flyFrom, 0.9f, 1f, repelClip != null ? repelClip : TempSfx.Click);
                             hitStopUntil = Time.time + c.repelHitStop;
                             Repelled?.Invoke(i);
                         }
@@ -1154,7 +1230,7 @@ namespace VaroGO.Client
                             // 밧줄이 끊어짐
                             Spawn(woodVfx, PerchPoint(), new Color(0.6f, 0.4f, 0.2f));
                             Spawn(featherVfx, PerchPoint(), new Color(1f, 0.25f, 0.2f));
-                            AudioSource.PlayClipAtPoint(hitClip != null ? hitClip : TempSfx.Thud, PerchPoint(), 0.9f);
+                            GameAudio.PlayAt("sfx_s1_zip_rope_snap", PerchPoint(), 1f, 1f, hitClip != null ? hitClip : TempSfx.Thud);
                             Hit?.Invoke(i);
                         }
                     }
@@ -1182,7 +1258,8 @@ namespace VaroGO.Client
                         {
                             b.nextChipAt = Time.time + 0.3f;
                             if (nibbleVfx != null) Spawn(nibbleVfx, perch, Color.clear); else FlightFx.Burst(perch, new Color(0.55f, 0.38f, 0.2f), 0.7f, 0.35f);
-                            AudioSource.PlayClipAtPoint(TempSfx.Click, perch, 0.35f + 0.4f * b.gnaw01);
+                            if (!GameAudio.Has("sfx_s1_woodpecker_gnaw")) AudioSource.PlayClipAtPoint(TempSfx.Click, perch, 0.35f + 0.4f * b.gnaw01);
+                            else GameAudio.PlayAtEvery(b, 1.5f, "sfx_s1_woodpecker_gnaw", perch, 0.5f + 0.4f * b.gnaw01);
                         }
                         continue;
                     }
@@ -1198,7 +1275,7 @@ namespace VaroGO.Client
                         {
                             b.warnedFx = true;
                             Spawn(leafVfx, b.pos, new Color(0.35f, 0.7f, 0.25f));
-                            AudioSource.PlayClipAtPoint(cryClip != null ? cryClip : TempSfx.Scream, b.pos, 0.5f);
+                            GameAudio.PlayAt("sfx_s1_woodpecker_warn", b.pos, 0.8f, 1f, cryClip != null ? cryClip : TempSfx.Scream);
                         }
                     }
                     else
@@ -1217,15 +1294,25 @@ namespace VaroGO.Client
                 // 격퇴·피격·빗나감: 날아가 사라짐
                 RestPoint(i);
                 b.timeToImpact = 0f;
-                b.phase = st == ZipHazard.Repelled ? ZipHazardPhase.Repelled : st == ZipHazard.Hit ? ZipHazardPhase.Hit : ZipHazardPhase.Gone;
+                b.phase = st == ZipHazard.Repelled ? ZipHazardPhase.Repelled : st == ZipHazard.Hit ? ZipHazardPhase.Hit
+                        : st == ZipHazard.Dodged ? ZipHazardPhase.Dodged : ZipHazardPhase.Gone;
                 float ft = b.flyAwayAt < 0f ? 99f : Time.time - b.flyAwayAt;
-                float life = st == ZipHazard.Repelled ? 1.3f : 0.8f;
+                float life = st == ZipHazard.Repelled ? 1.3f : st == ZipHazard.Dodged ? 1.4f : 0.8f;
                 if (ft > life || !b.emergedFx) { b.root.gameObject.SetActive(false); continue; }
-                var p2 = b.flyFrom + b.flyDir * ft + Vector3.down * (4f * ft * ft);
+                var p2 = b.flyFrom + b.flyDir * ft + Vector3.down * ((st == ZipHazard.Dodged ? 1f : 4f) * ft * ft);
                 float spin = st == ZipHazard.Repelled ? 900f * ft : 0f;
                 var face = b.flyDir.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(b.flyDir, Vector3.up) : b.root.rotation;
                 PoseBird(b, p2, face, st == ZipHazard.Repelled ? 8f : 30f, st == ZipHazard.Repelled, spin);
             }
+        }
+
+        // 피한 새: 날아오던 방향 그대로 빈 자리를 지나 반대편으로 (살짝 위로 솟구침)
+        Vector3 DodgeFlyDir(int i)
+        {
+            var dir = AimPoint() - HazardHome(i);
+            dir.y = Mathf.Max(dir.y, 0f);
+            if (dir.sqrMagnitude < 1e-4f) dir = FlatForward;
+            return dir.normalized * 11f + Vector3.up * 2f;
         }
 
         void PoseBird(Bird b, Vector3 pos, Quaternion rot, float flapHz, bool dizzy, float spinDeg)
@@ -1492,14 +1579,20 @@ namespace VaroGO.Client
             else if (LocalRiding && (s.State == ZipRideState.Moving || s.State == ZipRideState.Damaged))
             {
                 var role = LocalRole;
-                string job = NeededCount == 1 ? "조타수+방어수  W 부스트 · S 브레이크 · E/Space 쳐내기"
-                    : IsDriver(role) ? "조타수  W 부스트 · S 브레이크" : "방어수  E/Space 쳐내기";
+                string swing = "A/D 길게: 둘이 같은 방향으로 흔들기";
+                string job = swing;
                 text = Cfg.maxHealth > 1 ? $"{job}    밧줄 {s.Health}/{Cfg.maxHealth}" : job;
+                text += $"   흔들림 {(dispSwing < 0 ? "◀" : "▶")}{Mathf.RoundToInt(Mathf.Abs(dispSwing) * 100f)}%";
                 for (int i = 0; i < HazardCount; i++)
                 {
                     if (birds[i] == null) continue;
-                    if (birds[i].phase == ZipHazardPhase.Gnawing) { text += $"   ⚠ 밧줄을 갉아먹는 중! {Mathf.RoundToInt(birds[i].gnaw01 * 100f)}% — 쫓아내!"; break; }
-                    if (birds[i].phase == ZipHazardPhase.Warning || birds[i].phase == ZipHazardPhase.Active) { text += "   ⚠ 딱따구리!"; break; }
+                    if (birds[i].phase == ZipHazardPhase.Gnawing) { text += $"   ⚠ 밧줄을 갉아먹는 중! {Mathf.RoundToInt(birds[i].gnaw01 * 100f)}% — 둘이 크게 흔들어!"; break; }
+                    if (birds[i].phase == ZipHazardPhase.Warning || birds[i].phase == ZipHazardPhase.Active)
+                    {
+                        int side = DodgeSide(i);
+                        text += side < 0 ? "   ⚠ 딱따구리! 왼쪽(A)으로!" : side > 0 ? "   ⚠ 딱따구리! 오른쪽(D)으로!" : "   ⚠ 딱따구리! 한쪽으로 크게!";
+                        break;
+                    }
                 }
             }
             else if (LocalRiding && s.State == ZipRideState.Failed) text = "추락! 시작점에서 다시";

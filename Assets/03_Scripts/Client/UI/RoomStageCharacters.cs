@@ -32,10 +32,36 @@ namespace VaroGO.Client
             SetGray(true);
         }
 
+        static readonly int StandUpId = Animator.StringToHash("StandUp");
+        bool standUpSent;
+
+        // 게임 시작 연출: NetSession.Starting이 켜지면 두 PC 모두 모닥불에서 일어나는 트리거를 건다.
+        // Animator에 "StandUp"(Trigger) 파라미터가 있을 때만. 앉기 루프는 컨트롤러 기본 상태로 둔다 (아트 팀장 세션 납품).
+        void UpdateStandUp()
+        {
+            var s = NetSession.Instance;
+            bool starting = s != null && s.Starting;
+            if (starting == standUpSent) return;
+            standUpSent = starting;
+            foreach (var m in new[] { redModel, blueModel })
+            {
+                if (m == null) continue;
+                foreach (var a in m.GetComponentsInChildren<Animator>(true))
+                {
+                    if (a.runtimeAnimatorController == null) continue;
+                    bool has = false;
+                    foreach (var p in a.parameters) if (p.nameHash == StandUpId) { has = true; break; }
+                    if (!has) continue;
+                    if (starting) a.SetTrigger(StandUpId); else a.ResetTrigger(StandUpId);
+                }
+            }
+        }
+
         void Update()
         {
             var net = NetBootstrap.Instance;
             if (net == null) return;
+            UpdateStandUp();
             var team = net.GetSlot(slotIndex).Team;
             Show(team == PlayerRole.A_Red || (team == PlayerRole.None && slotIndex == 0));
             SetGray(team == PlayerRole.None);

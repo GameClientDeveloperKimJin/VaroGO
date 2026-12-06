@@ -67,6 +67,7 @@ namespace HiddenPath.Blockout
                     stone.name = "Supply_Stone_" + pool.Count;
                     pool.Add(stone);
                     Park(stone, socket);
+                    GameAudio.PlayAt("sfx_s1_stone_respawn", socket.position, 0.8f, 1f, null, 4f, 30f);
                 }
                 else
                 {
@@ -75,6 +76,7 @@ namespace HiddenPath.Blockout
                     var reusable = pool.Find(s => s.HasAuthority && CanRecycle(s, players));
                     if (reusable == null) continue;
                     Park(reusable, socket);
+                    GameAudio.PlayAt("sfx_s1_stone_respawn", socket.position, 0.8f, 1f, null, 4f, 30f);
                 }
                 emptySince[i] = 0;
             }

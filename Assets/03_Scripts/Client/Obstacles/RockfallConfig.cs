@@ -6,9 +6,15 @@ namespace VaroGO.Client
     [CreateAssetMenu(menuName = "VaroGO/Rockfall Config", fileName = "RockfallConfig")]
     public class RockfallConfig : ScriptableObject
     {
-        [Header("돌 순서 (한 번에 1개)")]
-        [Tooltip("앞 돌이 사라진 뒤 다음 돌 예고까지 대기 (초)")]
+        [Header("돌 순서 (여러 개가 줄지어 굴러옴)")]
+        [Tooltip("(쓰지 않음 — 예전 한 번에 1개일 때 값)")]
         public float nextSpawnDelay = 1.5f;
+        [Tooltip("아무도 안 버틸 때 다음 돌 예고까지 간격 (초). 회피 지점 사이를 혼자 달리는 시간보다 짧게 → 혼자서는 못 지나감")]
+        public float streamInterval = 3f;
+        [Tooltip("누가 버티는 동안은 새 돌이 안 떨어진다. 파트너가 버티는 돌을 옆에서 밀어 떨어뜨릴 때마다 이만큼(초) 새 돌이 안 온다 → 줄을 다 비우면 이 틈에 둘이 다음 회피 지점으로. 혼자 놓거나 가드 브레이크로 풀리면 틈이 없다")]
+        public float clearGap = 6f;
+        [Tooltip("버티는 돌 뒤에 줄 서는 돌 사이 틈 (m)")]
+        public float queueGap = 0.4f;
         [Tooltip("예고 시간 (초). 산에서 자갈·먼지가 떨어지고 윗 지점 그림자가 커진 뒤 돌이 떨어진다")]
         public float telegraphDuration = 1.2f;
 

@@ -148,7 +148,8 @@ namespace VaroGO.Client
                     .OnComplete(() => { if (flash != null) flash.enabled = false; });
             }
             var clip = revealClip != null ? revealClip : TempSfx.Chime;
-            if (clip != null) AudioSource.PlayClipAtPoint(clip, bounds.center, revealVolume);
+            if (revealClip != null) AudioSource.PlayClipAtPoint(revealClip, bounds.center, revealVolume);
+            else GameAudio.PlayAt("sfx_s1_reveal_platform", bounds.center, revealVolume, 1f, clip);
         }
 
         void Ensure()

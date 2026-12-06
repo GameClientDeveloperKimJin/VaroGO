@@ -1,0 +1,185 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8169525325909530520
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1775268342130643266}
+  - component: {fileID: 5746323231425695024}
+  m_Layer: 0
+  m_Name: Waterfall_Stage1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1775268342130643266
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8169525325909530520}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1000, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2134518186952826745}
+  - {fileID: 4505143101027087585}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5746323231425695024
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8169525325909530520}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8216451d980dde146aaca36c736bc768, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.WaterfallFit
+  water: {fileID: 2134518186952826745}
+  mist: {fileID: 4505143101027087585}
+  waterLevel: -12.85
+  sinkBelowSurface: 0.6
+  lipOverlap: 0.4
+  width: 1
+  thickness: 0.6
+  offsetFromCliff: 1.3
+  autoFaceCliff: 1
+  cliffSearchRadius: 6
+  lastPos: {x: 0, y: 0, z: 0}
+  lastRot: {x: 0, y: 0, z: 0, w: 0}
+  lastSettings: 
+--- !u!1001 &7375461589256060470
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1775268342130643266}
+    m_Modifications:
+    - target: {fileID: 342562882018087832, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_Name
+      value: WaterfallMist
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+--- !u!4 &4505143101027087585 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6404009796543990487, guid: 84099cc982bc5a84a87654201fe9f33e, type: 3}
+  m_PrefabInstance: {fileID: 7375461589256060470}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &8646737284272138041
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1775268342130643266}
+    m_Modifications:
+    - target: {fileID: 3533235474085721288, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_Name
+      value: WaterfallWater
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+--- !u!4 &2134518186952826745 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7665185132978223168, guid: ef42d161eb735544bb7f358152d20549, type: 3}
+  m_PrefabInstance: {fileID: 8646737284272138041}
+  m_PrefabAsset: {fileID: 0}

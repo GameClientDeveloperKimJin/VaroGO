@@ -212,7 +212,7 @@ namespace VaroGO.Client
             {
                 if (poofVfx != null) Instantiate(poofVfx, transform.position, Quaternion.identity);
                 else FlightFx.Burst(transform.position, new Color(1f, 0.85f, 1f), 3f, 0.5f);
-                if (value) AudioSource.PlayClipAtPoint(TempSfx.Chime, Camera.main != null ? Camera.main.transform.position : transform.position, 0.7f);
+                if (value) GameAudio.Play2D("sfx_flt_helper_appear", 0.8f, 1f, TempSfx.Chime);
             }
         }
 

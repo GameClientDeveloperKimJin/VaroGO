@@ -54,6 +54,8 @@ namespace VaroGO.Client
             Tick(false, 0f);
         }
 
+        bool warnSound, passSound;
+
         public override void Tick(bool flying, float distance)
         {
             // 기본 속도 기준 "도착까지 남은 시간" (거리로 환산하므로 속도가 바뀌어도 도착 순간에 정확히 맞는다)
@@ -71,6 +73,13 @@ namespace VaroGO.Client
                 offsetY = untilImpact * fallSpeed;
                 visible = flying && offsetY < appearHeight && offsetY > -40f;
             }
+            // 부딪히지 않고 뗏목 옆을 지나가는 순간
+            if (flying && !passSound && untilImpact <= 0f && untilImpact > -0.5f && !HitThisAttempt && !shattered)
+            {
+                passSound = true;
+                GameAudio.Play2D("sfx_flt_rock_pass", 0.7f);
+            }
+            if (!flying || untilImpact > 0.5f) passSound = false;
             if (rock != null)
             {
                 bool show = visible && !shattered;
@@ -87,6 +96,8 @@ namespace VaroGO.Client
                 // 경고: warnTime 전부터 지나갈 때까지. 가까워질수록 커지고 빨리 깜빡인다
                 bool warn = flying && untilImpact < warnTime && untilImpact > -0.3f && !shattered;
                 if (warning.gameObject.activeSelf != warn) warning.gameObject.SetActive(warn);
+                if (warn && !warnSound) GameAudio.Play2D("sfx_flt_rock_warn", 0.7f);
+                warnSound = warn;
                 if (warn)
                 {
                     float k = 1f - Mathf.Clamp01(untilImpact / warnTime);
