@@ -2,8 +2,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
-using UnityEditor.Build;
-using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 namespace VaroGO.Client.EditorTools
@@ -11,18 +9,15 @@ namespace VaroGO.Client.EditorTools
     /// <summary>
     /// Assets/06_Sound 아래 오디오 파일 → Assets/Resources/SoundBank.asset 자동 정리.
     ///  - 06_Sound에 파일을 넣거나 바꾸면 자동으로 다시 만든다. 수동: 메뉴 Tools/Sound/Rebuild SoundBank
-    ///  - 빌드 직전에도 한 번 다시 만든다.
+    ///  - 빌드 중에는 만들지 않는다(빌드 도중 에셋을 만들면 CI 빌드가 중단된다). Resources/SoundBank.asset 을 커밋해 둘 것.
     ///  - 가져오기 설정도 이름 규칙으로 맞춘다: bgm_ = 스트리밍, amb_ = 압축 상태로 메모리, 그 외(sfx_·ui_) = 로드 때 풀기.
     /// 파일 이름 규칙은 SoundBank 참고.
     /// </summary>
-    public sealed class SoundBankBuilder : AssetPostprocessor, IPreprocessBuildWithReport
+    public sealed class SoundBankBuilder : AssetPostprocessor
     {
         const string SoundRoot = "Assets/06_Sound";
         const string BankPath = "Assets/Resources/SoundBank.asset";
         static readonly string[] Exts = { ".wav", ".mp3", ".ogg", ".aif", ".aiff", ".flac" };
-
-        public int callbackOrder => 0;
-        public void OnPreprocessBuild(BuildReport report) => Rebuild(false);
 
         [MenuItem("Tools/Sound/Rebuild SoundBank")]
         static void RebuildMenu() => Rebuild(true);
