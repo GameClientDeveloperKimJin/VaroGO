@@ -28,8 +28,8 @@ namespace VaroGO.Client
         public float swingPeriod = 2.4f;
         [Tooltip("흔들림이 줄어드는 정도 (0~1). 작을수록 손을 떼도 오래 출렁인다")]
         [Range(0.05f, 1f)] public float swingDamping = 0.35f;
-        [Tooltip("한 사람만 누를 때 힘 (0~1). 작게 둬야 혼자서는 못 피한다. 서로 반대로 누르면 0 (제자리)")]
-        [Range(0f, 1f)] public float soloLeanPower = 0.25f;
+        [Tooltip("한 사람만 누를 때 힘 (0~1). 1 = 혼자서도 끝까지 흔들어 피할 수 있음, 작게 두면 혼자서는 못 피한다. 서로 반대로 누르면 0 (제자리)")]
+        [Range(0f, 1f)] public float soloLeanPower = 1f;
         [Tooltip("딱따구리가 밧줄에 닿는 순간 흔들림이 이 값 이상이고, 새가 오는 반대쪽으로 흔들려 있으면 피한다 (0~1)")]
         [Range(0.1f, 1f)] public float dodgeThreshold = 0.6f;
         [Tooltip("새가 정면(좌우 차이 이 거리 m 이하)에서 오면 어느 쪽으로 흔들어도 피한다")]
@@ -80,5 +80,25 @@ namespace VaroGO.Client
         public Vector3 hazardSpawnOffset = new Vector3(4f, 3f, 2f);
         [Tooltip("털어낼 때 히트스톱 (초). 딱따구리·카메라만 잠깐 멈춘다 (게임 시간은 그대로)")]
         public float repelHitStop = 0.05f;
+
+        [Header("플레이어 노리기 (2026-12-07)")]
+        [Tooltip("켜면 딱따구리가 도르래 대신 빨강·파랑 중 한 사람을 노린다 (번갈아). 그 사람 몸이 새가 오는 반대쪽으로 비켜나게 흔들어야 피함. 못 피하면 그 사람 머리에 붙어 쪼고, 둘이 흔들어 털어내지 못하면 추락. 끄면 예전처럼 도르래를 갉아먹음")]
+        public bool targetPlayers = true;
+        [Tooltip("켜면 딱따구리가 날아오는 동안(붙기 전) 털어낼 방향 칸 강조가 노림당한 사람 화면에만 나온다. 붙은 뒤에는 두 사람 모두 보임. 털어내는 건 파트너 몫이라 기본 끔")]
+        public bool onlyTargetSeesDirection = false;
+        [Tooltip("노리는 몸 높이: 손잡이에서 아래로 (m). 새가 이 높이(가슴)로 날아온다")]
+        public float targetBodyDrop = 0.35f;
+        [Tooltip("못 피했을 때 새가 붙는 자리: 그 사람 발밑 기준 위로 (m). 머리 위")]
+        public float targetHeadHeight = 1.05f;
+        [Tooltip("플레이어 노리기: 딱따구리는 미리 피할 수 없고 항상 노린 사람 머리에 붙는다. 붙은 뒤 이 시간(초) 안에 털어내야 함 — 화면에 5,4,3,2,1 카운트. 못 하면 추락")]
+        public float peckCountdown = 5f;
+        [Tooltip("켜면 딱따구리가 노린 사람은 노려진 순간(예고)부터 털어낼 때까지 A/D 입력이 막힌다 (파트너가 흔들어야 함). 빨강(왼쪽)이 붙잡히면 오른쪽(D), 파랑(오른쪽)이 붙잡히면 왼쪽(A)으로 크게 흔들어야 털어냄. 오프라인 혼자면 막지 않음")]
+        public bool lockPeckedPlayerInput = true;
+        [Tooltip("플레이어 노리기: 딱따구리는 한 번에 한 마리만 달려든다. 앞 새가 끝난 뒤 이 시간(초)이 지나야 다음 새가 나온다 (늦어진 새는 그만큼 뒤에 나옴, 도착까지 시간이 모자라면 안 나옴)")]
+        public float hazardGap = 1f;
+        [Tooltip("2인일 때 한쪽 키만: 빨강(왼쪽 자리)은 A(왼쪽)만, 파랑(오른쪽 자리)은 D(오른쪽)만 누를 수 있다. 빨강이 붙잡히면 D가 필요하니 파랑만, 파랑이 붙잡히면 A가 필요하니 빨강만 털어낼 수 있다. 오프라인 혼자면 둘 다 누름")]
+        public bool oneSidePerPlayer = true;
+        [Tooltip("플레이어 노리기: 날아오는 시간 최대 (초). 숨은 자리가 멀어도 이 안에 도착한다")]
+        public float maxDashTime = 1.5f;
     }
 }

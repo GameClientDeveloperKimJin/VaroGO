@@ -17,6 +17,7 @@ namespace VaroGO.Client
         static readonly int CarryingHash = Animator.StringToHash("Carrying");
         static readonly int PushingHash = Animator.StringToHash("Pushing");
         static readonly int PullUpHash = Animator.StringToHash("PullUp");
+        static readonly int PutDownHash = Animator.StringToHash("PutDown");           // G 놓기 (줍기 역재생, 로컬 + 원격 PutDown 이벤트)
         static readonly int PickUpHash = Animator.StringToHash("PickUp");               // 줍기 시작 (로컬 + 원격 PickedUp 이벤트)
         static readonly int ThrowHash = Animator.StringToHash("Throw");                 // 손을 떠나는 순간 (로컬 + 원격 Thrown 이벤트)
         static readonly int ThrowChargingHash = Animator.StringToHash("ThrowCharging"); // 파워 충전 중 (로컬만)
@@ -31,6 +32,7 @@ namespace VaroGO.Client
         int pendingShakes;
         float boundFor;
         float bothBoundFor;
+        const float BothBoundFollowTolerance = 0.6f; // 파트너 PC가 먼저 다 세고 부활했을 때 이만큼(초) 덜 셌어도 같이 부활
         float immuneUntil = float.NegativeInfinity;
         bool rescuing;
         int lastShakeSign;
@@ -143,8 +145,8 @@ namespace VaroGO.Client
         public int RescuePressSerial { get; private set; }
         public int RescueLastSign => lastShakeSign;
         // 든 돌멩이가 따라갈 위치. 캐릭터 모델이 있으면 오른손(애니메이션을 따라 움직임), 없으면 carryOffset(머리 위)
-        const string CarryHandBone = "hand.R";
-        Transform carryHand;
+        const string CarryHandBone = "hand.R", CarryHandBoneL = "hand.L";
+        Transform carryHand, carryHandL;
 
         // 줍기 애니(PickUp 1.14초): 0.57초에 오른손이 바닥에 닿는다. 그때까지 돌은 제자리에 두고, 그 뒤 손에 붙인다.
         // 끝(약 1초)에 가슴 앞에 든 자세로 이어지므로 위팔 레이어의 "든 자세"(Carrying)도 그때 켠다
@@ -160,9 +162,53 @@ namespace VaroGO.Client
 
         /// <summary>줍는 동안 돌이 따라갈 위치. 손이 바닥에 닿기 전에는 돌 자리(current) 그대로, 닿은 뒤에는 손</summary>
         public Vector3 CarryPointFor(Vector3 current) => Time.time - pickUpStartedAt < PickUpContactTime ? current : CarryPoint;
-        public Vector3 CarryPoint => tuning.carryInHand && carryHand != null && carryHand.gameObject.activeInHierarchy
-            ? carryHand.position + transform.rotation * tuning.carryHandOffset
-            : transform.position + transform.rotation * tuning.carryOffset;
+        public Vector3 CarryPoint
+        {
+            get
+            {
+                if (!tuning.carryInHand || carryHand == null || !carryHand.gameObject.activeInHierarchy)
+                    return transform.position + transform.rotation * tuning.carryOffset;
+                // 줍는 중(손이 바닥 근처)은 줍기용 오프셋, 든 자세로 이어지는 0.9~1.1초에 든 자세 오프셋으로 옮긴다. 놓기는 반대
+                Vector3 one = carryHand.position + transform.rotation * tuning.carryPickUpOffset;
+                if (!tuning.carryTwoHands || carryHandL == null || !carryHandL.gameObject.activeInHierarchy)
+                {
+                    // 한 손 들기(기본): 오른손바닥 위에 얹는다
+                    bool blue = Role == PlayerRole.B_Blue;
+                    Vector3 hold = blue ? tuning.carryHandOffsetBlue : tuning.carryHandOffset;
+                    // 던지기 준비(E 누르는 중): 손이 머리 옆으로 가고 손바닥이 안쪽 → 전용 오프셋으로 짧게 옮긴다
+                    hold = Vector3.Lerp(hold, blue ? tuning.throwChargeHandOffsetBlue : tuning.throwChargeHandOffset, ChargeWeight());
+                    return Vector3.Lerp(one, carryHand.position + transform.rotation * hold, TwoHandWeight());
+                }
+                // 든 자세(CarryHold): 두 손바닥 위에 받쳐 든다 → 두 손목 가운데 + 위·앞 (2026-12-07 손바닥 위 자세, 리그가 Generic이라 뼈 이름으로 찾음)
+                Vector3 off = Role == PlayerRole.B_Blue ? tuning.carryTwoHandOffsetBlue : tuning.carryTwoHandOffset;
+                Vector3 two = (carryHand.position + carryHandL.position) * 0.5f + transform.rotation * off;
+                return Vector3.Lerp(one, two, TwoHandWeight());
+            }
+        }
+
+        // 줍는 중(손이 벌어짐)은 오른손, 든 자세로 이어지는 1.0초쯤 두 손 가운데로 옮긴다. 놓기(줍기 역재생)는 반대로
+        float TwoHandWeight()
+        {
+            float since = Time.time - pickUpStartedAt;
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(TwoHandBlendStart, TwoHandBlendEnd, since));
+            float put = Time.time - putDownStartedAt;
+            if (put >= 0f && put < PutDownAnimTime)
+                w = Mathf.Min(w, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PutDownAnimTime - TwoHandBlendEnd, PutDownAnimTime - TwoHandBlendStart, put)));
+            return w;
+        }
+        const float TwoHandBlendStart = 0.9f, TwoHandBlendEnd = 1.1f;
+
+        // 던지기 준비 자세 비중 (0 = 든 자세, 1 = 준비 자세). 한 프레임에 한 번만 갱신
+        float chargeWeight; int chargeWeightFrame = -1;
+        float ChargeWeight()
+        {
+            if (chargeWeightFrame == Time.frameCount) return chargeWeight;
+            chargeWeightFrame = Time.frameCount;
+            bool charging = Simulated ? throwCharging : remoteThrowCharging;
+            float rate = Time.deltaTime / Mathf.Max(0.01f, tuning.throwChargeBlendTime);
+            chargeWeight = Mathf.MoveTowards(chargeWeight, charging ? 1f : 0f, rate);
+            return chargeWeight;
+        }
 
         // ---------- 외부 연출용 (Z3 밧줄 구조 등, 2026-12-04) ----------
         // 동기화하지 않는다: 각 PC가 공유 단계·이벤트를 보고 자기 화면의 캐릭터(로컬·원격 모두)에 직접 켠다.
@@ -279,6 +325,15 @@ namespace VaroGO.Client
                     if (!GameServices.IsOnline && partner.bound) partner.Free(); // 오프라인 더미는 죽지 않으므로 풀어 준다
                     Die();
                 }
+            }
+            // 파트너 PC가 먼저 2초를 채워 죽으면(죽으면서 묶임이 풀림) 이쪽은 '파트너 안 묶임'으로 보고 타이머가 0으로 돌아가
+            // 혼자 묶인 채 남았다 (2026-12-07 KJ #16). 같이 세던 중에 파트너가 풀렸으면(죽음·부활 — 둘 다 묶이면 서로 못 풀어 줌) 이쪽도 바로 부활한다.
+            // 파트너의 죽음은 아주 짧아 못 볼 수 있으니 죽음 여부가 아니라 '같이 세던 중 풀림'으로 판단한다.
+            // 단 거의 다 센 경우만 (파트너 PC가 조금 먼저 다 센 것). 파트너가 잠깐 매달렸다가 그냥 떨어진 경우엔 묶인 사람은 그대로 (2026-12-07 KJ)
+            else if (stuck && partner != null && bothBoundFor > 0f && bothBoundFor >= tuning.bothBoundRespawnDelay - BothBoundFollowTolerance)
+            {
+                bothBoundFor = 0f;
+                Die();
             }
             else bothBoundFor = 0f;
         }
@@ -944,7 +999,47 @@ namespace VaroGO.Client
         }
 
         // true면 이번 틱에는 몸을 돌리지 않는다
-        bool FaceGimmickTarget(float dt) => bound || pushTarget != null;
+        bool FaceGimmickTarget(float dt)
+        {
+            if (bound || pushTarget != null) return true;
+            // 던질 힘을 모으는 동안: 화면 가운데 에임이 가리키는 쪽으로 몸을 돌린다 (던지는 방향과 같음)
+            if (throwCharging && Simulated)
+            {
+                Vector3 aim = ThrowAimFlat();
+                if (aim.sqrMagnitude > 0.0001f)
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(aim), tuning.turnSpeed * dt);
+                return true;
+            }
+            return false;
+        }
+
+        // 던지는 수평 방향: 화면 가운데(에임)로 쏜 광선이 닿는 곳을 향한다. 카메라가 어깨 옆에 있어도 에임과 어긋나지 않게
+        // 플레이어보다 앞쪽에서만 찾고, 아무것도 안 맞으면 카메라 정면
+        const float ThrowAimRange = 80f;
+        readonly RaycastHit[] aimHits = new RaycastHit[16];
+        Vector3 ThrowAimFlat()
+        {
+            Transform cam = cameraTransform != null ? cameraTransform : Camera.main != null ? Camera.main.transform : null;
+            if (cam == null) return Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            Vector3 camFlat = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
+            if (camFlat.sqrMagnitude < 0.0001f) camFlat = Vector3.ProjectOnPlane(cam.up, Vector3.up);
+            camFlat.Normalize();
+
+            float skip = Mathf.Max(0f, Vector3.Dot(transform.position - cam.position, cam.forward)) + 1f; // 플레이어 몸 너머부터
+            int n = Physics.RaycastNonAlloc(cam.position + cam.forward * skip, cam.forward, aimHits, ThrowAimRange, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.PositiveInfinity;
+            Vector3 point = Vector3.zero;
+            for (int i = 0; i < n; i++)
+            {
+                var h = aimHits[i];
+                if (h.collider.transform.IsChildOf(transform)) continue;
+                if (carried != null && h.collider.transform.IsChildOf(carried.transform)) continue;
+                if (h.distance < best) { best = h.distance; point = h.point; }
+            }
+            if (float.IsPositiveInfinity(best)) return camFlat;
+            Vector3 flat = Vector3.ProjectOnPlane(point - transform.position, Vector3.up);
+            return flat.sqrMagnitude > 1f ? flat.normalized : camFlat; // 너무 가까우면(발밑) 카메라 정면
+        }
 
         // ---------- 줍기·던지기 ----------
 
@@ -956,6 +1051,7 @@ namespace VaroGO.Client
             if (TryGrabPushable()) return true;
             if (carried != null)
             {
+                if (puttingDown) return true; // 놓는 중에는 던지기 안 함
                 // 누르고 있는 동안 파워를 모으고, 떼면 던진다 (UpdateThrowCharge)
                 throwCharging = true;
                 throwChargeStart = simTime;
@@ -1025,6 +1121,57 @@ namespace VaroGO.Client
             Raise(PlayerEvent.Thrown);
         }
 
+        // G 놓기: 던지지 않고 발 앞에 살짝 내려놓는다. 던지기와 같은 동기화(RequestThrow)를 속도 거의 0으로 쓴다 → 다시 주울 수 있다
+        const float PlaceAhead = 0.75f, PlaceHeight = 0.35f;
+        // G 놓기: 줍기 애니를 거꾸로 재생(PutDown)하고, 손이 바닥에 닿는 순간(PutDownReleaseTime) 돌을 그 자리에 내려놓는다
+        const float PutDownReleaseTime = 0.57f; // 줍기 1.14초 중 손이 바닥에 닿는 0.57초를 거꾸로 = 시작 0.57초 뒤
+        const float PutDownAnimTime = 1.14f;
+        float putDownStartedAt = float.NegativeInfinity;
+        bool puttingDown;
+        public bool IsPuttingDown => puttingDown;
+
+        void PlaceCarried()
+        {
+            if (carried == null || !IsLocal || dead || seat != null || puttingDown) return;
+            CancelThrowCharge();
+            puttingDown = true;
+            putDownStartedAt = Time.time;
+            SetAnimTrigger(PutDownHash);
+            Raise(PlayerEvent.PutDown);
+        }
+
+        // 놓는 중: 돌은 손을 따라 내려가다가 손이 바닥에 닿으면 놓는다. 죽음·좌석 등으로 끊기면 바로 놓는다
+        void UpdatePutDown()
+        {
+            if (!puttingDown) return;
+            if (carried == null) { puttingDown = false; return; }
+            bool cut = dead || seat != null || bound || hanging || climbing;
+            if (!cut && Time.time - putDownStartedAt < PutDownReleaseTime) return;
+            puttingDown = false;
+            Vector3 origin = carried.transform.position;
+            if (cut || !tuning.carryInHand || carryHand == null) origin = PlaceFallbackPoint();
+            // 손 자리가 바닥보다 낮으면 바닥 위로 올린다 (돌 반지름만큼)
+            if (Physics.Raycast(origin + Vector3.up * 0.6f, Vector3.down, out var g, 1.5f, ~0, QueryTriggerInteraction.Ignore) && g.collider != cc)
+                origin.y = Mathf.Max(origin.y, g.point.y + 0.26f);
+            carried.RequestThrow(Role, origin, Vector3.down * 0.3f);
+            carried = null; // Thrown 이벤트는 안 쓴다. 상대 화면의 '들고 있음'은 NetPlayer의 carrying 값으로 풀린다
+        }
+
+        // 애니 없이 놓을 때(손 모델 없음·끊김) 발 앞 자리
+        Vector3 PlaceFallbackPoint()
+        {
+            Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 feet = transform.position;
+            float ahead = cc.radius + PlaceAhead;
+            // 앞이 벽이면 그만큼 덜 나가서 놓는다 (벽 속에 박히지 않게)
+            Vector3 from = feet + Vector3.up * PlaceHeight;
+            if (Physics.SphereCast(from, 0.2f, fwd, out var hit, ahead, ~0, QueryTriggerInteraction.Ignore) && hit.collider != cc)
+                ahead = Mathf.Max(0f, hit.distance - 0.05f);
+            return from + fwd * ahead;
+        }
+
         ThrowPowerGauge PowerGauge()
         {
             if (powerGauge == null && IsLocal && tuning.throwPowerGauge != null)
@@ -1042,10 +1189,7 @@ namespace VaroGO.Client
         Vector3 ThrowVelocity(float power)
         {
             Transform cam = cameraTransform != null ? cameraTransform : Camera.main != null ? Camera.main.transform : null;
-            Vector3 flat = Vector3.ProjectOnPlane(cam != null ? cam.forward : transform.forward, Vector3.up);
-            if (flat.sqrMagnitude < 0.0001f && cam != null) flat = Vector3.ProjectOnPlane(cam.up, Vector3.up);
-            if (flat.sqrMagnitude < 0.0001f) flat = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-            flat.Normalize();
+            Vector3 flat = ThrowAimFlat(); // 에임이 가리키는 수평 방향
             Vector3 right = Vector3.Cross(Vector3.up, flat);
             // 카메라를 위로 올리면 높이, 내리면 낮게 던진다 (궤적 미리보기는 일부러 없음)
             float camPitch = cam != null ? Mathf.Asin(Mathf.Clamp(cam.forward.y, -1f, 1f)) * Mathf.Rad2Deg : tuning.throwAimNeutralPitch;
@@ -1180,6 +1324,10 @@ namespace VaroGO.Client
                     remoteCarrying = false;
                     SetAnimTrigger(ThrowHash);
                     break;
+                case PlayerEvent.PutDown:
+                    putDownStartedAt = Time.time; // 원격: 애니만 (돌 위치는 손을 따라가다 권한 PC가 놓은 자리로)
+                    SetAnimTrigger(PutDownHash);
+                    break;
             }
             UpdateGimmickAnimator();
         }
@@ -1313,7 +1461,7 @@ namespace VaroGO.Client
             SetAnimBool(BoundHash, IsBound);
             UpdateStunFx();
             SetAnimBool(StruggleHash, InSap);
-            SetAnimBool(CarryingHash, IsCarrying && Time.time - pickUpStartedAt >= PickUpCarryBlendTime);
+            SetAnimBool(CarryingHash, IsCarrying && Time.time - pickUpStartedAt >= PickUpCarryBlendTime && Time.time - putDownStartedAt >= PutDownAnimTime);
             SetAnimBool(ThrowChargingHash, Simulated ? throwCharging : remoteThrowCharging);
             SetAnimBool(PushingHash, Simulated ? IsPushingObject : remotePushing);
             SetAnimBool(ProneHash, IsProne);
@@ -1360,6 +1508,7 @@ namespace VaroGO.Client
             if (remoteHasLast && dt > 0f)
             {
                 Vector3 d = pos - remoteLastPos;
+                remoteVerticalSpeed = d.y / dt;
                 d.y = 0f;
                 float v = d.magnitude / dt;
                 if (v > tuning.moveSpeed * 4f) v = 0f; // 순간이동·부활은 달리기로 치지 않는다
@@ -1379,7 +1528,32 @@ namespace VaroGO.Client
                     ~0, QueryTriggerInteraction.Ignore)
                 && rideHit.collider != cc && rideHit.collider.GetComponentInParent<ClockDrivenObstacle>() != null)
                 onGround = true;
+            // 상대 머리 위: 원격 위치가 조금 늦게 와서 머리에서 살짝 떠 보일 수 있다 → 여유를 더 준다. 올라가는 중(점프)은 제외
+            if (!onGround && remoteVerticalSpeed <= 0.5f && StandingOnPlayer(0.35f)) onGround = true;
             SetGroundAnim(onGround, Time.time);
+        }
+
+        float remoteVerticalSpeed;
+
+        // 다른 플레이어 머리 위에 서 있는지. 캡슐 머리가 둥글어 CharacterController 땅 판정(cc.isGrounded)이 꺼지거나 깜빡여서
+        // 머리 위에 서 있는데도 낙하(Fall) 애니가 나왔다 → 이 판정으로 애니는 서 있는 것(Idle)으로 본다
+        static readonly RaycastHit[] playerProbeHits = new RaycastHit[8];
+
+        bool StandingOnPlayer(float reach)
+        {
+            Vector3 feet = transform.position + cc.center - Vector3.up * (cc.height * 0.5f - cc.radius);
+            const float lift = 0.3f;
+            int n = Physics.SphereCastNonAlloc(feet + Vector3.up * lift, cc.radius * 0.9f, Vector3.down, playerProbeHits,
+                lift + reach, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                RaycastHit h = playerProbeHits[i];
+                if (h.collider == null || h.collider == cc || h.distance <= 0f) continue; // 시작부터 겹친 것(옆에 붙은 상대 등)은 제외
+                if (h.point.y > feet.y) continue; // 발 아래가 아니라 옆에 닿은 것
+                var other = h.collider.GetComponentInParent<PlayerController>();
+                if (other != null && other != this) return true;
+            }
+            return false;
         }
 
         // Airborne은 잠깐(AirborneDelay) 이상 공중일 때만 켠다. 계단·비탈에서 땅 판정이 한 틱 꺼져도 낙하 애니가 깜빡이지 않게
@@ -1469,7 +1643,7 @@ namespace VaroGO.Client
                     && ThrowableStone.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
             }
             else if (ledgeRescuer) text = "E 끌어올리기";
-            else if (carried != null) text = "E 던지기";
+            else if (carried != null) text = $"E 던지기 · {input.DropKeyName} 놓기";
             else if (grabbedPushable != null)
                 text = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving
                     ? "무거워요! 파트너도 잡고 같은 방향으로 같이 밀어요 · E 놓기"

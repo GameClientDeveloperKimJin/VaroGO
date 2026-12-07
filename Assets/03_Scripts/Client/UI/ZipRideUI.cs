@@ -10,10 +10,10 @@ namespace VaroGO.Client
     /// <summary>
     /// 줄 활강 2인 협동 주행 화면 (2026-12-02). 내가 타고 있고(LocalRiding) 출발~피격 단계(Sliding/Damaged)일 때만 뜬다.
     ///   · 흔들기 판 (두 사람 모두, 2026-12-04 규칙 변경, 조타수·W/S 판은 폐지): [A] 흔들림 게이지 [D] — 같은 방향 A/D 길게 눌러 밧줄 흔들기.
-    ///     게이지 = Swing01 (피할 수 있는 선 눈금 DodgeThreshold, 딱따구리 방향 쪽 칸 강조), 아래 줄 = 빨강/파랑이 지금 누르는 방향 (서로 다르면 경고색)
+    ///     게이지 = Swing01 (피할 수 있는 선 눈금 DodgeThreshold, 딱따구리 방향 쪽 칸 강조), 글자는 키의 A·D뿐 (제목·두 사람 방향 줄은 KJ 지시로 없앰)
     ///   · 체력 하트 (피격 순간 흔들림 + 붉은 테두리 번쩍)
-    ///   · 딱따구리 경고: 예고 = 숨은 자리 쪽 "!" (화면 밖이면 가장자리 + 화살표), 임박 = 월드 링 (숫자 없음) + "왼쪽으로 흔들어요!" 한 줄
-    ///   · "피했다!" / "털어냈다!" 팝 ("쾅!"·"추락!" 문구는 KJ 지시로 없앰)
+    ///   · 딱따구리 경고: 예고 = 숨은 자리 쪽 "!" (화면 밖이면 가장자리 + 화살표), 임박 = 월드 링. 머리에 붙으면 링 안에 남은 초(5→1). 안내 문장은 없음
+    ///   · 피하거나 털어내면 글자 없이 PopShown만 알림 (연출이 판을 통 튕김)
     /// 그림은 임시: 하트는 코드로 만든 도형, 키·알약·링은 구출/상호작용 그림 재사용. 전용 그림이 오면 교체.
     /// PlayerController가 로컬 플레이어마다 하나 만든다 (PlayerTuning.zipRideUi). 연출(톡 튀는 모션)은 연출 세션 몫.
     /// </summary>
@@ -31,36 +31,30 @@ namespace VaroGO.Client
         [SerializeField] float markerSize = 88f;
         [Tooltip("딱따구리 표시 크기 배율 (두 사람 모두)")]
         [SerializeField] float hazardMarkScale = 1.4f;
-        [SerializeField] string dodgeLeftText = "◀ 왼쪽으로 흔들어요!";
-        [SerializeField] string dodgeRightText = "오른쪽으로 흔들어요! ▶";
-        [SerializeField] string dodgeAnyText = "크게 흔들어요!";
-        [SerializeField] string gnawText = "크게 흔들어 털어내요!";
-        [SerializeField] string dodgedPopText = "피했다!", shakenOffPopText = "털어냈다!";
-        [SerializeField] string leftArrow = "◀", rightArrow = "▶";
         [SerializeField] float edgeMargin = 90f;
+        [Tooltip("머리에 붙은 뒤 남은 초 글자 크기 / 테두리색")]
+        [SerializeField] float countSize = 56f;
+        [SerializeField] Color countOutline = new Color32(70, 25, 15, 255);
+        [Tooltip("누를 수 없는 A/D 키 색 (글자는 이 투명도)")]
+        [SerializeField] Color lockedKeyColor = new Color(0.5f, 0.5f, 0.5f, 0.35f);
         [SerializeField] int sortingOrder = 53;
 
         [Header("색")]
         [SerializeField] Color pillColor = new Color32(20, 14, 8, 150);
         [SerializeField] Color keyTextColor = new Color32(95, 55, 25, 255);
         [SerializeField] Color textColor = new Color32(255, 248, 230, 255);
-        [SerializeField] Color roleColor = new Color32(255, 214, 120, 255);
         [SerializeField] Color heartFull = new Color32(235, 72, 72, 255);
         [SerializeField] Color heartEmpty = new Color32(60, 40, 40, 170);
         [SerializeField] Color dangerColor = new Color32(255, 110, 90, 255);
-        [SerializeField] Color redRoleColor = new Color32(255, 120, 100, 255);
-        [SerializeField] Color blueRoleColor = new Color32(110, 170, 255, 255);
         [SerializeField] Color goodColor = new Color32(150, 235, 130, 255);
 
         PlayerController owner;
         Canvas canvas;
         RectTransform swingPanel, heartRoot, gaugeMarker, zoneL, zoneR;
-        TMP_Text hintText, leanText;
         Image zoneLImg, zoneRImg, markerImg;
         Image keyA, keyD, flash;
         readonly List<Image> hearts = new List<Image>();
         readonly List<HazardMark> hazards = new List<HazardMark>();
-        readonly List<Pop> pops = new List<Pop>();
         readonly Dictionary<ZipRope, Action<int>[]> subs = new Dictionary<ZipRope, Action<int>[]>();
         static Sprite heartSprite;
 
@@ -72,17 +66,18 @@ namespace VaroGO.Client
             public RectTransform world, warn, warnArrow;
             public Image ringBg, ringFill;
             public float maxT;
+            public TMP_Text count;
+            public int drawn;
             public ZipHazardPhase lastPhase;
         }
 
-        class Pop { public RectTransform rt; public TMP_Text text; public Vector3 world; public float start = -10f; }
 
         public void Bind(PlayerController p) => owner = p;
 
         // 연출 세션용 읽기 전용 공개 값 (위치는 매 프레임 덮어씀 → 크기·알파만 건드릴 것)
         public RectTransform SwingPanel => swingPanel;       // A/D 키 + 흔들림 게이지 (두 사람 모두)
         public RectTransform HeartRoot => heartRoot;
-        /// <summary>"격퇴!" 팝이 뜬 순간 (팝 RectTransform). 팝 자체 크기·알파 모션은 이 파일이 이미 매 프레임 쓴다.</summary>
+        /// <summary>딱따구리를 피했거나 털어낸 순간 (흔들기 판 RectTransform). 글자 팝은 없음.</summary>
         public event Action<RectTransform> PopShown;
 
         void Awake() => Build();
@@ -114,68 +109,20 @@ namespace VaroGO.Client
             {
                 lastHealth = -1;
                 swingPanel.gameObject.SetActive(false);
-                hintText.gameObject.SetActive(false);
             }
             UpdateHazards(on ? z : null);
             UpdateFlash();
-            UpdatePops(free);
         }
 
-        // ---------- 이벤트 (팝) ----------
+        // ---------- 이벤트 (성공 알림) ----------
 
         void Subscribe(ZipRope r)
         {
             if (subs.ContainsKey(r)) return;
-            Action<int> rep = i => PopAtHazard(r, i, shakenOffPopText, goodColor);
-            Action<int> dodge = i => PopAtHazard(r, i, dodgedPopText, goodColor);
-            r.Repelled += rep;
-            r.Dodged += dodge;
-            subs[r] = new[] { rep, dodge };
-        }
-
-        void PopAtHazard(ZipRope r, int i, string text, Color c)
-        {
-            if (!r.LocalRiding) return;
-            r.GetHazard(i, out var pos, out _);
-            var p = GetPop();
-            p.world = pos;
-            p.start = Time.time;
-            p.text.text = text;
-            p.text.color = c;
-            p.rt.gameObject.SetActive(true);
-            PopShown?.Invoke(p.rt);
-        }
-
-        Pop GetPop()
-        {
-            foreach (var p in pops) if (Time.time - p.start > 1f) return p;
-            var rt = NewRect("Pop", (RectTransform)transform);
-            rt.anchorMin = rt.anchorMax = Vector2.zero;
-            rt.sizeDelta = new Vector2(300f, 90f);
-            var np = new Pop { rt = rt, text = Text(rt, "", 64f, textColor) };
-            np.text.fontStyle = FontStyles.Bold;
-            rt.gameObject.SetActive(false);
-            pops.Add(np);
-            return np;
-        }
-
-        void UpdatePops(bool free)
-        {
-            var cam = Camera.main;
-            float s = Scale;
-            foreach (var p in pops)
-            {
-                float age = Time.time - p.start;
-                if (age > 1f || !free || cam == null) { if (p.rt.gameObject.activeSelf) p.rt.gameObject.SetActive(false); continue; }
-                var sp = cam.WorldToScreenPoint(p.world);
-                if (sp.z <= 0f) { p.rt.gameObject.SetActive(false); continue; }
-                p.rt.anchoredPosition = new Vector2(sp.x / s, sp.y / s + 40f + age * 70f);
-                float pop = age < 0.12f ? Mathf.Lerp(0.5f, 1.25f, age / 0.12f) : Mathf.Lerp(1.25f, 1f, Mathf.Clamp01((age - 0.12f) / 0.15f));
-                p.rt.localScale = Vector3.one * pop;
-                var c = p.text.color;
-                c.a = age < 0.6f ? 1f : Mathf.Clamp01(1f - (age - 0.6f) / 0.4f);
-                p.text.color = c;
-            }
+            Action<int> success = i => { if (r.LocalRiding) PopShown?.Invoke(swingPanel); };
+            r.Repelled += success;
+            r.Dodged += success;
+            subs[r] = new[] { success, success };
         }
 
         // ---------- 배지 · 체력 ----------
@@ -187,18 +134,23 @@ namespace VaroGO.Client
             swingPanel.gameObject.SetActive(true);
             swingPanel.anchoredPosition = new Vector2(0f, panelBottom);
 
-            // 딱따구리가 오는 동안: 어느 쪽으로 흔들어야 하는지 (예고·날아옴), 앉아 갉는 중이면 크게 흔들기
-            bool needL = false, needR = false, gnawing = false, warning = false;
-            int hintSide = 0;
+            // 딱따구리가 오는 동안 흔들 쪽 칸 강조 (붙은 뒤에는 두 사람 모두에게 털어낼 쪽). 안내 문장은 KJ 지시로 없앰 (2026-12-07)
+            bool needL = false, needR = false;
             for (int i = 0; i < z.HazardCount; i++)
             {
                 var ph = z.GetHazard(i, out _, out _);
-                if (ph == ZipHazardPhase.Gnawing) { gnawing = true; needL = needR = true; }
+                if (ph == ZipHazardPhase.Gnawing)
+                {
+                    int shake = z.ShakeSide(i); // 0 = 아무 쪽 (플레이어를 노리지 않는 설정)
+                    if (shake <= 0) needL = true;
+                    if (shake >= 0) needR = true;
+                }
                 else if (ph == ZipHazardPhase.Warning || ph == ZipHazardPhase.Active)
                 {
+                    // 파트너를 노리면 방향은 안 보여 준다 (Only Target Sees Direction) — 파트너 화살표를 보고 따라 누르기
+                    var target = z.HazardTarget(i);
+                    if (target != PlayerRole.None && target != role && z.OnlyTargetSeesDirection) continue;
                     int side = z.DodgeSide(i);
-                    if (!warning) hintSide = side;
-                    warning = true;
                     if (side <= 0) needL = true;
                     if (side >= 0) needR = true;
                 }
@@ -221,26 +173,19 @@ namespace VaroGO.Client
 
             // A/D 키: 내가 누르는 쪽 강조
             int myLean = z.LeanOf(role);
-            Strength(keyA, myLean < 0);
-            Strength(keyD, myLean > 0);
-
-            // 두 사람 방향 (서로 다르게 누르면 경고색 = 상쇄)
-            int red = z.LeanOf(PlayerRole.A_Red), blue = z.LeanOf(PlayerRole.B_Blue);
-            string ls = "<color=#" + ColorUtility.ToHtmlStringRGB(redRoleColor) + ">빨강 " + Arrow(red) + "</color>    <color=#" + ColorUtility.ToHtmlStringRGB(blueRoleColor) + ">파랑 " + Arrow(blue) + "</color>";
-            if (red != 0 && blue != 0 && red != blue) ls += "   <color=#" + ColorUtility.ToHtmlStringRGB(dangerColor) + ">서로 달라요!</color>";
-            if (leanText.text != ls) leanText.text = ls;
-
-            // 한 줄 안내
-            bool hint = warning || gnawing;
-            if (hint)
-            {
-                string t = gnawing ? gnawText : hintSide < 0 ? dodgeLeftText : hintSide > 0 ? dodgeRightText : dodgeAnyText;
-                if (hintText.text != t) hintText.text = t;
-            }
-            hintText.gameObject.SetActive(hint);
+            // 못 누르는 키는 흐리게: 내 역할에 없는 쪽(2인: 빨강 A, 파랑 D만) / 딱따구리가 나를 노리는 동안은 둘 다
+            bool pecked = z.IsPecked(role);
+            ShowKey(keyA, pecked || !z.AllowedKey(role, -1), myLean < 0);
+            ShowKey(keyD, pecked || !z.AllowedKey(role, 1), myLean > 0);
         }
 
-        string Arrow(int lean) => lean < 0 ? leftArrow : lean > 0 ? rightArrow : "·";
+        void ShowKey(Image key, bool locked, bool active)
+        {
+            Strength(key, !locked && active);
+            if (locked) key.color = lockedKeyColor;
+            var label = key.GetComponentInChildren<TMP_Text>();
+            if (label != null) label.alpha = locked ? lockedKeyColor.a : 1f; // 글자도 같이 흐리게
+        }
 
         static void Strength(Image key, bool active)
         {
@@ -327,6 +272,14 @@ namespace VaroGO.Client
                 }
                 h.world.gameObject.SetActive(worldOn);
 
+                // 머리에 붙은 뒤 남은 초
+                int count5 = worldOn && gnaw && z.HazardTarget(i) != PlayerRole.None ? Mathf.CeilToInt(tti) : 0;
+                if (count5 != h.drawn)
+                {
+                    h.drawn = count5;
+                    h.count.text = count5 > 0 ? count5.ToString() : string.Empty;
+                }
+
                 bool warnOn = false;
                 if (warn)
                 {
@@ -358,7 +311,7 @@ namespace VaroGO.Client
         {
             var h = new HazardMark();
 
-            // 임박: 월드 링 (숫자 없음)
+            // 임박: 월드 링 (+ 머리에 붙으면 남은 초)
             h.world = NewRect("HazardActive", (RectTransform)transform);
             h.world.anchorMin = h.world.anchorMax = Vector2.zero;
             h.world.sizeDelta = new Vector2(markerSize, markerSize);
@@ -374,6 +327,12 @@ namespace VaroGO.Client
             h.ringFill.fillMethod = Image.FillMethod.Radial360;
             h.ringFill.fillOrigin = (int)Image.Origin360.Top;
             h.ringFill.fillClockwise = false;
+            var num = NewRect("Count", h.world);
+            Stretch(num);
+            h.count = Text(num, "", countSize, textColor);
+            h.count.fontStyle = FontStyles.Bold;
+            h.count.outlineColor = countOutline;
+            h.count.outlineWidth = 0.25f;
             h.world.gameObject.SetActive(false);
 
             // 예고: "!" 동그라미 (+ 가장자리일 때 방향 화살표)
@@ -445,18 +404,11 @@ namespace VaroGO.Client
             return Img(rt, heartSprite);
         }
 
-        // 흔들기 판: 큰 A·D + 흔들림 게이지 + 두 사람 방향 (조타수 판은 2026-12-04 조타수 폐지로 삭제)
+        // 흔들기 판: 큰 A·D + 흔들림 게이지 (조타수 판은 2026-12-04 조타수 폐지로 삭제)
         void BuildBadge()
         {
-            // 흔들기 판 (두 사람 모두): [A] 게이지 [D] + 빨강/파랑 방향 한 줄
-            if (!string.IsNullOrEmpty(leftArrow) && font != null && !font.HasCharacter(leftArrow[0], true, true)) leftArrow = "<";
-            if (!string.IsNullOrEmpty(rightArrow) && font != null && !font.HasCharacter(rightArrow[0], true, true)) rightArrow = ">";
-            if (font != null)
-            {
-                if (!string.IsNullOrEmpty(dodgeLeftText) && !font.HasCharacter(dodgeLeftText[0], true, true)) dodgeLeftText = dodgeLeftText.Replace("◀ ", "");
-                if (!string.IsNullOrEmpty(dodgeRightText) && !font.HasCharacter('▶', true, true)) dodgeRightText = dodgeRightText.Replace(" ▶", "");
-            }
-            swingPanel = Panel("SwingPanel", "흔들기", out var swingBody);
+            // 흔들기 판 (두 사람 모두): [A] 게이지 [D]
+            swingPanel = Panel("SwingPanel", out var swingBody);
             var swingRow = Row("Gauge", swingBody);
             keyA = BigKey(swingRow, "A", 0f);
             var gauge = NewRect("SwingGauge", swingRow);
@@ -488,24 +440,10 @@ namespace VaroGO.Client
             markerImg = gaugeMarker.gameObject.AddComponent<Image>();
             markerImg.raycastTarget = false;
             keyD = BigKey(swingRow, "D", 0f);
-            var leanRt = NewRect("Lean", swingBody);
-            leanRt.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
-            leanText = Text(leanRt, "", 32f, textColor);
-            leanText.richText = true;
-
-            // 딱따구리 안내 한 줄 (두 사람 모두)
-            var hint = NewRect("DodgeHint", (RectTransform)transform);
-            hint.anchorMin = hint.anchorMax = new Vector2(0.5f, 0f);
-            hint.pivot = new Vector2(0.5f, 0f);
-            hint.anchoredPosition = new Vector2(0f, panelBottom + 250f);
-            hint.sizeDelta = new Vector2(900f, 60f);
-            hintText = Text(hint, dodgeAnyText, 40f, dangerColor);
-            hintText.fontStyle = FontStyles.Bold;
-            hint.gameObject.SetActive(false);
         }
 
-        // 알약 바탕 판: 위에 역할 이름, 아래에 내용(세로). 크기는 내용에 맞춰 자동
-        RectTransform Panel(string n, string role, out RectTransform body)
+        // 알약 바탕 판: 내용을 세로로. 크기는 내용에 맞춰 자동
+        RectTransform Panel(string n, out RectTransform body)
         {
             var rt = NewRect(n, (RectTransform)transform);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
@@ -520,7 +458,7 @@ namespace VaroGO.Client
             // 판이 알약보다 높아서 모서리를 작게 (배율 2배)
             if (pillSprite != null) pill.pixelsPerUnitMultiplier = Mathf.Max(0.01f, pillSprite.rect.height / (pillHeight * 0.5f));
             var col = rt.gameObject.AddComponent<VerticalLayoutGroup>();
-            col.padding = new RectOffset(40, 40, 18, 22);
+            col.padding = new RectOffset(40, 40, 22, 22);
             col.spacing = 10f;
             col.childAlignment = TextAnchor.UpperCenter;
             col.childControlWidth = col.childControlHeight = true;
@@ -528,10 +466,6 @@ namespace VaroGO.Client
             var fit = rt.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var name = NewRect("RoleName", rt);
-            name.gameObject.AddComponent<LayoutElement>().preferredHeight = 44f;
-            var t = Text(name, role, 36f, roleColor);
-            t.fontStyle = FontStyles.Bold;
             body = rt;
             rt.gameObject.SetActive(false);
             return rt;

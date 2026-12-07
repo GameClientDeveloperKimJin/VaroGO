@@ -204,8 +204,24 @@ namespace VaroGO.Client
         public GameObject throwPowerGauge;
         [Tooltip("켜면 든 돌이 캐릭터 오른손에 붙어 손을 따라 움직인다. 끄면 아래 carryOffset 자리(머리 위)에 뜬다")]
         public bool carryInHand = true;
-        [Tooltip("손에 든 돌의 위치를 손목에서 이만큼 옮긴다 (m, 캐릭터 기준. x 오른쪽, y 위, z 앞). 돌이 몸·다리에 박히면 x를 키운다")]
-        public Vector3 carryHandOffset = new Vector3(0.12f, -0.08f, 0.05f);
+        [Tooltip("든 자세(오른손바닥 위)에서 오른손목(hand.R)부터 돌 중심까지 — 빨강(C1). (m, 캐릭터 기준. x 오른쪽, y 위, z 앞). 돌 지름 0.5m 기준")]
+        public Vector3 carryHandOffset = new Vector3(0.061f, 0.339f, 0.053f);
+        [Tooltip("위와 같음 — 파랑(C2) 든 자세 (한 손바닥 위)")]
+        public Vector3 carryHandOffsetBlue = new Vector3(0.071f, 0.308f, 0.088f);
+        [Tooltip("던지기 준비(E 누르는 중) 자세에서 오른손목부터 돌 중심까지 — 빨강(C1). 손이 머리 옆, 손바닥 안쪽")]
+        public Vector3 throwChargeHandOffset = new Vector3(-0.177f, 0.300f, 0.105f);
+        [Tooltip("위와 같음 — 파랑(C2)")]
+        public Vector3 throwChargeHandOffsetBlue = new Vector3(-0.074f, 0.314f, 0.096f);
+        [Tooltip("든 자세 ↔ 던지기 준비 자세 사이 돌 위치가 바뀌는 시간 (초). 짧으면 돌이 튀어 보인다")]
+        public float throwChargeBlendTime = 0.15f;
+        [Tooltip("줍는 동안(손이 바닥 근처, 줍기 0.57~1.0초) 오른손목에서 돌을 옮기는 양. 1.0초쯤 위 든 자세 값으로 부드럽게 바뀐다")]
+        public Vector3 carryPickUpOffset = new Vector3(-0.23f, -0.08f, 0.05f);
+        [Tooltip("켜면 든 돌을 두 손바닥 가운데(아래 두 값)에 얹는다. 끄면(기본, 2026-12-07 KJ) 오른손 한 손 + Carry Hand Offset")]
+        public bool carryTwoHands = false;
+        [Tooltip("든 자세(두 손바닥 위에 받침): 두 손목 가운데에서 돌 중심을 이만큼 옮긴다 — 빨강(C1). (m, 캐릭터 기준. x 오른쪽, y 위, z 앞). 돌 지름 0.5m 기준")]
+        public Vector3 carryTwoHandOffset = new Vector3(0f, 0.20f, 0.17f);
+        [Tooltip("위와 같음 — 파랑(C2). 손 높이가 달라 y가 조금 크다")]
+        public Vector3 carryTwoHandOffsetBlue = new Vector3(0f, 0.255f, 0.17f);
         [Tooltip("손에 들지 않을 때(carryInHand 끔, 또는 캐릭터 모델 없음) 든 돌의 위치 (캐릭터 기준. x 오른쪽, y 위, z 앞)")]
         public Vector3 carryOffset = new Vector3(0f, 1.9f, 0.1f);
 

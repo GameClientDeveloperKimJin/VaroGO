@@ -7,6 +7,7 @@ namespace VaroGO.Client
     /// <summary>
     /// 화면 아래 E 키 안내 알약 (2026-11-30 KJ 확정 D안). 처음엔 "[E] 끌어올리기" 전용, 지금은 E 안내 공용:
     ///   끌어올리기 · 던지기 · 잡기(밀 물체) · "앞으로 걸어 밀기 [E] 놓기" — 문구와 조건은 PlayerController.TryGetKeyPrompt.
+    /// 돌을 들고 있으면 "[E] 던지기" 옆에 "[G] 놓기" 알약이 하나 더 뜬다 (TryGetSecondKeyPrompt, 두 알약을 가운데 정렬).
     /// 둥근 알약 판(9-slice) + (앞 문구) + E 키 그림 + 크림 글자. 폭은 글자에 맞춰 자동.
     /// 매달린 사람 화면에는 띄우지 않는다. 구출 QTE가 시작되면 QTE 화면이 대신 안내한다.
     /// PlayerController가 로컬 플레이어마다 하나 만들고 Bind(주인)를 부른다 (PlayerTuning.rescuePromptUi).
@@ -24,6 +25,8 @@ namespace VaroGO.Client
         [SerializeField] float bottomOffset = 300f;
         [SerializeField] float padLeft = 12f, padRight = 34f, spacing = 12f;
         [SerializeField] int sortingOrder = 55;
+        [Tooltip("알약 두 개일 때 사이 간격 (px)")]
+        [SerializeField] float pillGap = 16f;
 
         [Header("색")]
         [SerializeField] Color pillColor = new Color32(20, 14, 8, 150);
@@ -31,9 +34,10 @@ namespace VaroGO.Client
         [SerializeField] Color textColor = new Color32(255, 248, 230, 255);
 
         PlayerController owner;
-        RectTransform root;
-        TMP_Text prefixText, actionText;
-        string shownPrefix, shownAction;
+        RectTransform root, second;
+        TMP_Text prefixText, actionText, secondKeyText, secondActionText;
+        LayoutElement secondKeyLayout;
+        string shownPrefix, shownAction, shownKey, shownSecond;
 
         public void Bind(PlayerController p) => owner = p;
 
@@ -41,6 +45,7 @@ namespace VaroGO.Client
         {
             Build();
             root.gameObject.SetActive(false);
+            second.gameObject.SetActive(false);
         }
 
         void LateUpdate()
@@ -59,6 +64,27 @@ namespace VaroGO.Client
                 }
             }
             if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
+
+            string key = null, secondAction = null;
+            bool two = on && owner.TryGetSecondKeyPrompt(out key, out secondAction);
+            if (two)
+            {
+                if (shownKey != key)
+                {
+                    shownKey = key;
+                    secondKeyText.text = key;
+                    // 긴 키 이름은 키 그림을 넓힌다
+                    secondKeyLayout.preferredWidth = Mathf.Max(secondKeyLayout.preferredHeight, secondKeyText.GetPreferredValues(key).x + 16f);
+                }
+                if (shownSecond != secondAction) { shownSecond = secondAction; secondActionText.text = secondAction; }
+            }
+            if (second.gameObject.activeSelf != two) second.gameObject.SetActive(two);
+
+            // 두 알약을 묶어서 화면 가운데에
+            float x1 = two ? -(second.rect.width + pillGap) * 0.5f : 0f;
+            float x2 = two ? (root.rect.width + pillGap) * 0.5f : 0f;
+            root.anchoredPosition = new Vector2(x1, bottomOffset);
+            second.anchoredPosition = new Vector2(x2, bottomOffset);
         }
 
         void Build()
@@ -74,50 +100,56 @@ namespace VaroGO.Client
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            root = NewRect("Pill", (RectTransform)transform);
-            root.anchorMin = root.anchorMax = new Vector2(0.5f, 0f);
-            root.pivot = new Vector2(0.5f, 0.5f);
-            root.anchoredPosition = new Vector2(0f, bottomOffset);
-            root.sizeDelta = new Vector2(200f, height);
-            var pill = root.gameObject.AddComponent<Image>();
+            root = NewPill("Pill", "E", label, out prefixText, out _, out _, out actionText);
+            second = NewPill("Pill2", "G", "놓기", out _, out secondKeyText, out secondKeyLayout, out secondActionText);
+        }
+
+        // 알약 하나: (앞 문구) + 키 그림 + 동작 글자
+        RectTransform NewPill(string n, string keyName, string actionName, out TMP_Text prefix, out TMP_Text keyText, out LayoutElement keyLe, out TMP_Text action)
+        {
+            var pillRt = NewRect(n, (RectTransform)transform);
+            pillRt.anchorMin = pillRt.anchorMax = new Vector2(0.5f, 0f);
+            pillRt.pivot = new Vector2(0.5f, 0.5f);
+            pillRt.anchoredPosition = new Vector2(0f, bottomOffset);
+            pillRt.sizeDelta = new Vector2(200f, height);
+            var pill = pillRt.gameObject.AddComponent<Image>();
             pill.sprite = pillSprite;
             pill.type = Image.Type.Sliced;
             pill.color = pillColor;
             pill.raycastTarget = false;
             if (pillSprite != null) pill.pixelsPerUnitMultiplier = Mathf.Max(0.01f, pillSprite.rect.height / height);
-            var row = root.gameObject.AddComponent<HorizontalLayoutGroup>();
+            var row = pillRt.gameObject.AddComponent<HorizontalLayoutGroup>();
             row.padding = new RectOffset(Mathf.RoundToInt(padLeft), Mathf.RoundToInt(padRight), 0, 0);
             row.spacing = spacing;
             row.childAlignment = TextAnchor.MiddleLeft;
             row.childControlWidth = row.childControlHeight = true;
             row.childForceExpandWidth = row.childForceExpandHeight = false;
-            var fit = root.gameObject.AddComponent<ContentSizeFitter>();
+            var fit = pillRt.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             // 앞 문구 (밀기 중 "앞으로 걸어 밀기" 등). 없으면 꺼 둔다
-            var prefixRt = NewRect("Prefix", root);
-            prefixText = Text(prefixRt, "", Mathf.Round(height * 0.52f), textColor);
+            var prefixRt = NewRect("Prefix", pillRt);
+            prefix = Text(prefixRt, "", Mathf.Round(height * 0.52f), textColor);
             prefixRt.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
             prefixRt.gameObject.SetActive(false);
 
             float keySize = Mathf.Round(height * 0.76f);
-            var key = NewRect("KeyE", root);
-            var keyLe = key.gameObject.AddComponent<LayoutElement>();
+            var key = NewRect("Key" + keyName, pillRt);
+            keyLe = key.gameObject.AddComponent<LayoutElement>();
             keyLe.preferredWidth = keyLe.preferredHeight = keySize;
             var keyImg = key.gameObject.AddComponent<Image>();
             keyImg.sprite = keySprite;
-            keyImg.preserveAspect = true;
             keyImg.raycastTarget = false;
             var keyTextRt = NewRect("Text", key);
             keyTextRt.anchorMin = Vector2.zero;
             keyTextRt.anchorMax = Vector2.one;
             keyTextRt.offsetMin = keyTextRt.offsetMax = Vector2.zero;
-            Text(keyTextRt, "E", Mathf.Round(keySize * 0.6f), keyTextColor);
+            keyText = Text(keyTextRt, keyName, Mathf.Round(keySize * 0.6f), keyTextColor);
 
-            var labelRt = NewRect("Label", root);
-            actionText = Text(labelRt, label,Mathf.Round(height * 0.52f), textColor);
-            var le = labelRt.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = height;
+            var labelRt = NewRect("Label", pillRt);
+            action = Text(labelRt, actionName, Mathf.Round(height * 0.52f), textColor);
+            labelRt.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
+            return pillRt;
         }
 
         static RectTransform NewRect(string n, RectTransform parent)

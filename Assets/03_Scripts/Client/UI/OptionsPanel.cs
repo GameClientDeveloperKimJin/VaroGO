@@ -49,8 +49,8 @@ namespace VaroGO.Client.UI
         static readonly (string action, string part, string label)[] KeyList =
         {
             ("Move", "up", "앞으로"), ("Move", "down", "뒤로"), ("Move", "left", "왼쪽"), ("Move", "right", "오른쪽"),
-            ("Jump", null, "점프"), ("Interact", null, "상호작용"), ("Push", null, "밀기"),
-            ("FastTravel", null, "빠른 이동"), ("Ping", null, "핑"), ("Prone", null, "엎드리기"),
+            ("Jump", null, "점프"), ("Interact", null, "상호작용"), ("Push", null, "밀기"), ("Drop", null, "놓기"),
+            ("Ping", null, "핑"), ("Prone", null, "엎드리기"), // 빠른 이동(FastTravel)은 KJ 지시로 목록에서 뺌 (2026-12-07). 기능·키(M)는 그대로
         };
         const string KeyboardGroup = "Keyboard&Mouse";
 

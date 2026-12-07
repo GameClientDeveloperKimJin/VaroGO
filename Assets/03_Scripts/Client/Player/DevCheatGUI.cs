@@ -8,6 +8,7 @@ namespace VaroGO.Client
     /// 버튼 1 / [ 키: 혼자 올라가기 (매달렸을 때 점프 또는 벽 쪽 이동으로 스스로 올라감)
     /// 버튼 2 / ] 키: 무중력 비행 (Space 위, Left Ctrl / Q 아래)
     /// 버튼 3 / \ 키: 마지막 구간으로 이동 (비행 포탈 앞, 포탈이 없으면 마지막 체크포인트. 내 캐릭터만. 테스트용)
+    /// 팀원에게 이동 버튼: 상대 캐릭터 바로 뒤로 이동 (내 캐릭터만. 온라인 2인용)
     /// 돌 이동 버튼: 체크포인트마다 "돌1, 돌2…" 버튼이 생긴다 (체크포인트 Order 순). 누르면 그 체크포인트의 부활 위치
     ///   (스테이지1은 선돌, Spawn Point) 바로 옆 섬 쪽으로 이동 (내 캐릭터만). 돌을 옮기면 이동 위치도 따라간다.
     /// F3 키: 패널 숨기기/보이기. 버튼을 마우스로 누르려면 Esc로 커서를 먼저 푼다.
@@ -15,7 +16,7 @@ namespace VaroGO.Client
     /// </summary>
     public class DevCheatGUI : MonoBehaviour
     {
-        const float Width = 250f, BaseHeight = 190f;
+        const float Width = 250f, BaseHeight = 224f;
         const int SectionColumns = 4;
         const float SectionRowHeight = 30f;
 
@@ -149,6 +150,34 @@ namespace VaroGO.Client
             Debug.Log($"[DevCheat] 마지막 구간으로 이동: {cp.name} (order {cp.Order})");
         }
 
+        static PlayerController Teammate()
+        {
+            var all = PlayerController.All;
+            for (int i = 0; i < all.Count; i++)
+                if (all[i] != null && !all[i].IsLocal) return all[i];
+            return null;
+        }
+
+        // 팀원 바로 뒤로 이동 (내 캐릭터만). 뒤에 땅이 없으면(발판 끝 등) 팀원 자리 그대로
+        static void TeleportToTeammate()
+        {
+            var local = LocalPlayer();
+            var mate = Teammate();
+            if (local == null || mate == null)
+            {
+                Debug.Log("[DevCheat] 팀원에게 이동 실패: 내 캐릭터 또는 팀원 없음/사망");
+                return;
+            }
+            Transform t = mate.transform;
+            Vector3 pos = t.position - Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized * 1.2f;
+            if (Physics.Raycast(pos + Vector3.up * 1f, Vector3.down, out RaycastHit hit, 2f, ~0, QueryTriggerInteraction.Ignore))
+                pos = hit.point + Vector3.up * 0.05f;
+            else
+                pos = t.position + Vector3.up * 0.05f;
+            local.Teleport(pos, Quaternion.Euler(0f, t.eulerAngles.y, 0f));
+            Debug.Log($"[DevCheat] 팀원에게 이동: {pos}");
+        }
+
         // PlayerInputReader가 클릭하면 커서를 다시 잠근다 → 패널 위 클릭이면 풀어 둔다 (버튼이 눌리도록)
         void LateUpdate()
         {
@@ -185,6 +214,9 @@ namespace VaroGO.Client
 
             if (GUILayout.Button($"\\  마지막 구간 이동 ({LastSectionName()})", button))
                 TeleportToLastSection();
+
+            if (GUILayout.Button(Teammate() != null ? "팀원에게 이동" : "팀원에게 이동 (팀원 없음)", button))
+                TeleportToTeammate();
 
             if (DevCheats.Fly) GUILayout.Label("Space 위 / Left Ctrl·Q 아래", label);
             else if (DevCheats.SelfClimb) GUILayout.Label("매달린 뒤 점프 또는 벽 쪽 이동", label);

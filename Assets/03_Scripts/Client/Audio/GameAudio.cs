@@ -10,7 +10,7 @@ namespace VaroGO.Client
     /// 사운드 재생 창구. 클립은 Assets/06_Sound 의 파일 이름으로 찾는다 (SoundBank).
     ///  - 효과음: Play2D / PlayAt. 파일이 아직 없으면 fallback(임시음)을 대신 낸다.
     ///  - 루프(환경음·배경음·타는 중 소리): Loop(...) → AudioLoop 로 볼륨·정지를 조절.
-    /// 볼륨은 옵션 창 값(GameSettings.SfxVolume01 / BgmVolume01)이 항상 곱해진다. 로컬 재생 — 동기화하지 않는다.
+    /// 볼륨은 옵션 창 값(GameSettings.SfxVolume01 / BgmVolume01)이 항상 곱해진다. 화면에 깔리는 환경음(바람·새 등)은 Bgm = 배경음 슬라이더를 따른다. 로컬 재생 — 동기화하지 않는다.
     /// </summary>
     public static class GameAudio
     {

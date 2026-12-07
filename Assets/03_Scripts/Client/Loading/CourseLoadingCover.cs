@@ -14,6 +14,7 @@ namespace VaroGO.Client.Loading
     /// 이 동안 PlayerInputReader.Blocked로 입력을 막는다. 상한(maxWait)이 지나면 무조건 걷는다 (화면이 영원히 가려지지 않게).
     /// 씬 파일은 건드리지 않는다: 씬이 로드되면 코드가 스스로 만든다.
     /// 모양: Assets/Resources/CourseLoadingCover.prefab 이 있으면 그걸 쓴다 (루트에 Canvas + CanvasGroup). 없으면 검은 화면 + "로딩 중..." 기본 모양.
+    /// 진행도 %(자식 Percent): 배경 50 + 내 플레이어 20 + 프레임 안정 20 + 파트너 10. 파일 용량이 아니라 단계 기준이며 뒤로 가지 않는다 (2026-12-07).
     /// </summary>
     public class CourseLoadingCover : MonoBehaviour
     {
@@ -33,9 +34,13 @@ namespace VaroGO.Client.Loading
         public float holdAfterReady = 0.15f;
         public float fadeOut = 0.5f;
 
-        [Header("모양 (프리팹 연결, 비우면 이름으로 찾는다: Label / SubLabel / SpinnerArc)")]
+        [Header("모양 (프리팹 연결, 비우면 이름으로 찾는다: Label / SubLabel / SpinnerArc / Percent)")]
         [SerializeField] TMP_Text mainLabel;
         [SerializeField] TMP_Text subLabel;
+        [Tooltip("진행도 % 글자")]
+        [SerializeField] TMP_Text percentLabel;
+        [Tooltip("% 숫자가 따라 올라가는 속도 (1 = 1초에 100%)")]
+        [SerializeField] float percentSpeed = 0.8f;
         [Tooltip("돌릴 호 이미지 (Z축 시계 방향)")]
         [SerializeField] RectTransform spinner;
         [SerializeField] float spinSecondsPerTurn = 1f;
@@ -48,6 +53,8 @@ namespace VaroGO.Client.Loading
         float startAt, readyAt = -1f;
         int stableCount;
         bool sentReady, blockedByUs;
+        float progressTarget, progressShown;
+        int percentDrawn = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Register()
@@ -103,6 +110,9 @@ namespace VaroGO.Client.Loading
             var trt = (RectTransform)tgo.transform;
             trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0.5f);
             trt.sizeDelta = new Vector2(800f, 120f);
+            var p = Instantiate(tgo, go.transform);
+            p.name = "Percent";
+            ((RectTransform)p.transform).anchoredPosition = new Vector2(0f, -90f);
             return go;
         }
 
@@ -115,8 +125,10 @@ namespace VaroGO.Client.Loading
             if (mainLabel == null) mainLabel = FindChildComp<TMP_Text>("Label");
             if (subLabel == null) subLabel = FindChildComp<TMP_Text>("SubLabel");
             if (spinner == null) spinner = FindChildComp<RectTransform>("SpinnerArc");
+            if (percentLabel == null) percentLabel = FindChildComp<TMP_Text>("Percent");
             if (mainLabel != null) { mainLabel.text = loadingText; mainLabel.outlineColor = outlineColor; mainLabel.outlineWidth = mainOutline; }
             if (subLabel != null) { subLabel.text = string.Empty; subLabel.outlineColor = outlineColor; subLabel.outlineWidth = subOutline; }
+            if (percentLabel != null) { percentLabel.outlineColor = outlineColor; percentLabel.outlineWidth = mainOutline; DrawPercent(); }
             startAt = Time.unscaledTime;
             SetBlocked(true);
         }
@@ -137,11 +149,27 @@ namespace VaroGO.Client.Loading
             else if (blockedByUs) { PlayerInputReader.Blocked = false; blockedByUs = false; }
         }
 
-        bool LoadersDone()
+        bool LoadersDone(out float progress)
         {
-            foreach (var l in FindObjectsByType<AddressablePrefabLoader>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-                if (!l.IsDone) return false;
-            return true;
+            var loaders = FindObjectsByType<AddressablePrefabLoader>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            bool done = true;
+            float sum = 0f;
+            foreach (var l in loaders)
+            {
+                if (!l.IsDone) done = false;
+                sum += l.Progress;
+            }
+            progress = loaders.Length > 0 ? sum / loaders.Length : 1f;
+            return done;
+        }
+
+        void DrawPercent()
+        {
+            if (percentLabel == null) return;
+            int value = Mathf.FloorToInt(progressShown * 100f + 0.001f);
+            if (value == percentDrawn) return;
+            percentDrawn = value;
+            percentLabel.text = value + "%";
         }
 
         bool LocalPlayerReady()
@@ -164,7 +192,9 @@ namespace VaroGO.Client.Loading
                 // 프레임 안정 카운트: 느린 프레임이 나오면 처음부터
                 if (Time.unscaledDeltaTime <= stableFrameTime) stableCount++; else stableCount = 0;
 
-                bool mine = elapsed >= minShow && LoadersDone() && LocalPlayerReady() && stableCount >= stableFrames;
+                bool loaded = LoadersDone(out float loadProgress);
+                bool player = LocalPlayerReady();
+                bool mine = elapsed >= minShow && loaded && player && stableCount >= stableFrames;
                 bool timeout = elapsed > maxWait;
                 var session = NetSession.Instance;
 
@@ -180,6 +210,14 @@ namespace VaroGO.Client.Loading
                     else if (mainLabel != null && !all) mainLabel.text = waitingText;
                     if (all || timeout) readyAt = now + holdAfterReady;
                 }
+
+                // 100%는 걷기가 정해진 뒤에만. 끊긴 프레임에서 숫자가 건너뛰지 않게 dt를 제한한다
+                float stable = stableFrames > 0 ? Mathf.Clamp01((float)stableCount / stableFrames) : 1f;
+                float step = loadProgress * 0.5f + (player ? 0.2f : 0f) + stable * 0.2f;
+                progressTarget = Mathf.Max(progressTarget, sentReady ? 0.9f : Mathf.Min(step, 0.89f));
+                progressShown = readyAt >= 0f ? 1f
+                    : Mathf.MoveTowards(progressShown, progressTarget, percentSpeed * Mathf.Min(Time.unscaledDeltaTime, 0.05f));
+                DrawPercent();
                 return;
             }
 

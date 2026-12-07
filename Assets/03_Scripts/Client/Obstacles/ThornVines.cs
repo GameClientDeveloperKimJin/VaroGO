@@ -214,7 +214,7 @@ namespace VaroGO.Client
             hasPassage && local.y < passageTop + margin &&
             local[passageAxis] > passageMin - margin && local[passageAxis] < passageMax + margin;
 
-        // 덩굴 점이 통로 안에 들어가면 가까운 기둥 쪽 벽으로 밀어낸다 (통로가 비어 보이게)
+        // 덩굴 점이 통로 안에 들어가면 가장 가까운 면(양쪽 기둥 벽 또는 천장)으로 밀어낸다 (통로가 비어 보이게)
         Vector3 KeepOutOfPassage(Vector3 world)
         {
             if (!hasPassage) return world;
@@ -224,7 +224,11 @@ namespace VaroGO.Client
             float margin = thickness * scale * (1f + 2.2f * thornAmount) / axisScale;
             if (!InPassage(l, margin)) return world;
             float k = l[passageAxis];
-            l[passageAxis] = k - passageMin < passageMax - k ? passageMin - margin : passageMax + margin;
+            float toMin = (k - (passageMin - margin)) * axisScale;
+            float toMax = (passageMax + margin - k) * axisScale;
+            float toTop = (passageTop + margin - l.y) * Mathf.Abs(body.lossyScale.y);
+            if (toTop < toMin && toTop < toMax) l.y = passageTop + margin;
+            else l[passageAxis] = toMin < toMax ? passageMin - margin : passageMax + margin;
             return body.TransformPoint(l);
         }
 
@@ -248,8 +252,9 @@ namespace VaroGO.Client
                     {
                         int a0 = b + i * Sides + j, a1 = b + i * Sides + (j + 1) % Sides;
                         int b0 = a0 + Sides, b1 = a1 + Sides;
-                        tris[t++] = a0; tris[t++] = b0; tris[t++] = a1;
-                        tris[t++] = a1; tris[t++] = b0; tris[t++] = b1;
+                        // 겉면이 앞면이 되는 순서 (반대로 두면 관 안쪽만 보여 덩굴이 찢어진 것처럼 깨져 보인다)
+                        tris[t++] = a0; tris[t++] = a1; tris[t++] = b0;
+                        tris[t++] = a1; tris[t++] = b1; tris[t++] = b0;
                     }
             }
             mesh.vertices = verts;
@@ -357,7 +362,9 @@ namespace VaroGO.Client
                 float w2 = amp * 1.4f / Segments * Mathf.Sin(time * 1.37f + vine.phase2 + s * 4.1f);
                 d = Quaternion.AngleAxis(w1, a1) * Quaternion.AngleAxis(w2, a2) * d;
                 p += d * seg;
-                idle[i] = keepPassageClear ? KeepOutOfPassage(p) : p;
+                // 밀어낸 자리에서 이어서 자란다. 따로 계산하면 이웃 마디가 좌우 벽으로 갈라져 통로를 가로지르는 곧은 띠가 생긴다
+                if (keepPassageClear) p = KeepOutOfPassage(p);
+                idle[i] = p;
             }
 
             vineOwner.TryGetValue(v, out var grab);

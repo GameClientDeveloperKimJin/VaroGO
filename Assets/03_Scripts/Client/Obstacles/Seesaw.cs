@@ -30,6 +30,12 @@ namespace VaroGO.Client
         [SerializeField] float launchBackForwardSpeed = -1f;
         [Tooltip("뒤로 날릴 때 위로 속도 (m/s). 0보다 작으면 앞으로 날릴 때와 같다")]
         [SerializeField] float launchBackUpSpeed = -1f;
+        [Tooltip("뒤로 날릴 때 방향을 위에서 봐서 이만큼(도) 돌린다. 0 = 시소 축 그대로 뒤(-Z). 뒤에 섬·기둥이 있어 비켜 날려야 할 때")]
+        [SerializeField] float launchBackYaw = 0f;
+        [Tooltip("(선택) 앞쪽 끝에서 날아가는 사람이 떨어질 자리. 넣으면 방향·수평 속도를 이 자리에 떨어지게 계산한다 (위로 속도는 Launch Up Speed 그대로). 비우면 앞(+Z)으로 Launch Forward Speed")]
+        [SerializeField] Transform landingTarget;
+        [Tooltip("(선택) 뒤쪽 끝에서 날아가는 사람이 떨어질 자리. 비우면 뒤(-Z)로 Launch Back Forward Speed")]
+        [SerializeField] Transform landingTargetBack;
 
         [Header("모델·충돌")]
         [Tooltip("기울어지는 판 모델. 로컬 X축으로 돈다 (+Z 끝 = 날아가는 쪽)")]
@@ -76,6 +82,7 @@ namespace VaroGO.Client
 
         const float FireWindow = 0.5f;      // 켜진 뒤 이 시간 안에 본 PC만 날린다 (늦게 들어온 PC는 날리지 않음)
         const float ColliderSwapDelay = 0.15f;
+        const double StomperGrace = 1.0;    // 밟고 이 시간 안에 온 발사 신호에선 밟은 사람을 날리지 않는다
 
         ISwitchState state;
         ISwitchState poseState;
@@ -91,6 +98,7 @@ namespace VaroGO.Client
         bool wasAirborne;
         float airPeakY;
         bool soloSelfPending;
+        double localStompAt = double.NegativeInfinity; // 내 플레이어가 밟아 발사를 요청한 시각 (밟은 사람은 날리지 않는다)
 
         readonly Dictionary<PlayerController, CharacterController> ccCache = new Dictionary<PlayerController, CharacterController>();
 
@@ -104,14 +112,54 @@ namespace VaroGO.Client
         Vector3 LaunchVelocity => VelocityFor(false);
 
         // back = 뒤쪽(-Z)으로 날리는 속도
-        Vector3 VelocityFor(bool back)
+        Vector3 VelocityFor(bool back) => VelocityFor(back, back ? launchZoneBack : launchZone);
+
+        // 양방향 시소는 낮은 끝에 선 사람이 판을 넘어 반대쪽으로 날아간다 (2026-12-07 KJ):
+        // 앞(포탈) 끝에 선 사람 → 뒤쪽 물, 뒤 끝에 선 사람 → 앞(포탈 섬). 한쪽 방향 시소는 예전처럼 앞으로
+        bool FlyToBack(bool standsBack) => TwoWay ? !standsBack : standsBack;
+
+        // toBack = 뒤쪽으로 날리는가, zone = 날아가는 사람이 선 범위 (출발 위치)
+        Vector3 VelocityFor(bool toBack, Collider zone)
         {
+            bool back = toBack;
+            Transform target = back ? landingTargetBack : landingTarget;
+            if (target != null && zone != null)
+            {
+                // 날아가는 쪽 범위 가운데(발 높이)에서 target까지: 위로 속도는 그대로, 체공 시간에 맞춰 수평 속도를 정한다
+                Vector3 from = new Vector3(zone.bounds.center.x, zone.bounds.min.y, zone.bounds.center.z);
+                if (TryVelocityTo(from, target.position, UpSpeedFor(back), out var v)) return v;
+            }
             Vector3 f = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
             f = f.sqrMagnitude > 0.0001f ? f.normalized : Vector3.forward;
-            if (!back) return f * launchForwardSpeed + Vector3.up * launchUpSpeed;
-            float fwd = launchBackForwardSpeed >= 0f ? launchBackForwardSpeed : launchForwardSpeed;
-            float up = launchBackUpSpeed >= 0f ? launchBackUpSpeed : launchUpSpeed;
-            return -f * fwd + Vector3.up * up;
+            float fwd = back ? (launchBackForwardSpeed >= 0f ? launchBackForwardSpeed : launchForwardSpeed) : launchForwardSpeed;
+            float up = UpSpeedFor(back);
+            Vector3 dir = back ? Quaternion.Euler(0f, launchBackYaw, 0f) * -f : f;
+            // 속도 값은 그 방향 끝(앞 = LaunchZone, 뒤 = LaunchZoneBack)에서 쏜 기준으로 맞춰 둔 것.
+            // 반대쪽 끝에서 판을 넘어 날아가면 그 거리만큼 더 날려 같은 곳에 떨어지게 한다
+            Collider home = back ? launchZoneBack : launchZone;
+            if (zone != null && home != null && zone != home)
+            {
+                float airTime = 2f * up / Mathf.Max(0.1f, previewGravity);
+                float extra = Vector3.Dot(home.bounds.center - zone.bounds.center, dir);
+                if (airTime > 0.1f) fwd = Mathf.Max(0f, fwd + extra / airTime);
+            }
+            return dir * fwd + Vector3.up * up;
+        }
+
+        float UpSpeedFor(bool back) => back && launchBackUpSpeed >= 0f ? launchBackUpSpeed : launchUpSpeed;
+
+        // from(발)에서 to에 떨어지는 속도: 위로 속도는 고정, 내려오며 to 높이를 지나는 시간에 맞춰 수평 속도
+        bool TryVelocityTo(Vector3 from, Vector3 to, float upSpeed, out Vector3 v)
+        {
+            v = Vector3.zero;
+            Vector3 flat = Vector3.ProjectOnPlane(to - from, Vector3.up);
+            float g = Mathf.Max(0.1f, previewGravity);
+            float disc = upSpeed * upSpeed - 2f * g * (to.y - from.y);
+            if (disc <= 0f || flat.sqrMagnitude < 0.0001f) return false;
+            float airTime = (upSpeed + Mathf.Sqrt(disc)) / g;
+            if (airTime < 0.05f) return false;
+            v = flat / airTime + Vector3.up * upSpeed;
+            return true;
         }
 
         // 범위 모양 그대로 판정한다 (bounds는 시소를 비스듬히 돌려 놓으면 모서리가 부풀어 범위 밖에서도 걸린다)
@@ -190,11 +238,13 @@ namespace VaroGO.Client
             if (stomp == null || localCc == null || local.IsDead) return;
             if (airPeakY - y < minDropHeight) return;
             if (!Touches(stomp, localCc)) return;
+            Debug.Log($"[Seesaw] {name} 밟음: {local.Role} 위치 x{local.transform.position.x:F1} 밟은 끝={(stomp == jumpZoneFront ? "앞(포탈쪽)" : "뒤")} flipped={flipped} 켜짐={state.IsOn}");
             // 켜진 동안 다시 누르면 타이머만 늘어나고 신호가 가지 않는다 → 꺼져 있을 때만 요청
             if (state.IsOn) return;
             // 혼자 테스트: 날아갈 사람이 없으면 밟은 사람이 대신 날아간다 (같은 자리에 착지하도록 속도를 보정)
             soloSelfPending = offlineSoloSelfLaunch && !GameServices.IsOnline && !AnyoneIn(ActiveLaunchZone);
-            soloBack = TwoWay && flipped;
+            soloBack = TwoWay && flipped; // 날아갈 사람이 서는 끝 (뒤 끝인가)
+            localStompAt = Time.timeAsDouble;
             state.RequestSet(true, SwitchStates.LocalRole);
         }
 
@@ -210,11 +260,18 @@ namespace VaroGO.Client
         }
 
         // 혼자 테스트용 발사: 밟은 쪽 끝에서 출발해도 날아가는 쪽에서 쏜 것과 같은 곳에 떨어지게 한다
-        void LaunchSolo(bool back)
+        void LaunchSolo(bool standsBack)
         {
-            Collider launchZone = back ? launchZoneBack : this.launchZone;
+            Collider launchZone = standsBack ? launchZoneBack : this.launchZone;
             if (local == null || launchZone == null) return;
-            Vector3 v = VelocityFor(back);
+            bool back = FlyToBack(standsBack);
+            Transform target = back ? landingTargetBack : landingTarget;
+            if (target != null && TryVelocityTo(local.transform.position, target.position, UpSpeedFor(back), out var tv))
+            {
+                local.Launch(tv, fallSteerSpeed, fallSteerAccel); // 밟은 자리에서 바로 목표로
+                return;
+            }
+            Vector3 v = VelocityFor(back, launchZone);
             Vector3 flat = new Vector3(v.x, 0f, v.z);
             float speed = flat.magnitude;
             if (speed < 0.01f) { local.Launch(v, fallSteerSpeed, fallSteerAccel); return; }
@@ -263,15 +320,26 @@ namespace VaroGO.Client
             }
         }
 
+        // 밟은 사람은 날리지 않고, 다른 사람은 서 있는 끝 쪽으로 날린다 (2026-12-07 KJ: 무조건 밟지 않은 쪽 플레이어가 이동).
+        // 방향은 판 상태(flipped)가 아니라 그 사람이 선 끝으로 정한다: 앞(포탈) 끝 → 뒤쪽 물, 뒤 끝 → 포탈 섬 (판을 넘어 반대쪽으로).
+        // PC마다 판 상태가 잠깐 어긋나도 엉뚱한 방향으로 날아가지 않게 하려는 것
         void LaunchPlayers(bool back)
         {
-            Collider zone = back ? launchZoneBack : launchZone;
-            if (zone == null) return;
-            Vector3 v = VelocityFor(back);
+            Debug.Log($"[Seesaw] {name} 발사: 낮은 끝={(back ? "뒤" : "앞(포탈쪽)")} flipped(발사 뒤)={flipped} 포즈상태={(poseState != null ? poseState.IsOn.ToString() : "-")}");
             foreach (var pc in PlayerController.All)
             {
                 if (pc == null || !pc.Simulated) continue;
-                if (!Touches(zone, Cc(pc))) continue;
+                if (pc.IsLocal && Time.timeAsDouble - localStompAt < StomperGrace) { Debug.Log($"[Seesaw]   {pc.Role} 밟은 사람 → 안 날림"); continue; }
+                var cc = Cc(pc);
+                bool inFront = launchZone != null && Touches(launchZone, cc);
+                bool inBack = TwoWay && Touches(launchZoneBack, cc);
+                if (!inFront && !inBack) { Debug.Log($"[Seesaw]   {pc.Role} x{pc.transform.position.x:F1} 범위 밖 → 안 날림"); continue; }
+                bool standsBack = inBack && !inFront;
+                if (TwoWay && standsBack != back)
+                    Debug.LogWarning($"[Seesaw]   판 상태와 선 끝이 다름 (flipped 어긋남 의심) → 선 끝 기준으로 날림");
+                bool toBack = FlyToBack(standsBack);
+                Vector3 v = VelocityFor(toBack, standsBack ? launchZoneBack : launchZone);
+                Debug.Log($"[Seesaw]   {pc.Role} x{pc.transform.position.x:F1} 날림 → {(toBack ? "뒤(물)" : "앞(포탈)")} 속도{v:F1}");
                 pc.Launch(v, fallSteerSpeed, fallSteerAccel);
             }
         }

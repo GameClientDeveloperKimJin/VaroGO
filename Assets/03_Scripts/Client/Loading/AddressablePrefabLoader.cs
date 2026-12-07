@@ -16,6 +16,8 @@ namespace VaroGO.Client.Loading
         AsyncOperationHandle<GameObject> handle;
 
         public bool IsDone { get; private set; }
+        /// <summary>로드 진행도 0~1 (로딩 화면 % 표시용).</summary>
+        public float Progress => IsDone ? 1f : handle.IsValid() ? handle.PercentComplete : 0f;
         public GameObject Instance { get; private set; }
         /// <summary>로드가 끝나면(성공·실패 모두) 한 번. 이미 끝났으면 구독하지 말고 IsDone을 본다.</summary>
         public event Action<AddressablePrefabLoader> Loaded;

@@ -106,7 +106,15 @@ MonoBehaviour:
   throwChargePingPong: 1
   throwPowerGauge: {fileID: 5806873621709158192, guid: 453525d29b3676e48aaa341e06885239, type: 3}
   carryInHand: 1
-  carryHandOffset: {x: 0.12, y: -0.08, z: 0.05}
+  carryHandOffset: {x: 0.061, y: 0.339, z: 0.053}
+  carryHandOffsetBlue: {x: 0.071, y: 0.308, z: 0.088}
+  throwChargeHandOffset: {x: 0.101, y: 0.344, z: -0.026}
+  throwChargeHandOffsetBlue: {x: 0.086, y: 0.326, z: 0}
+  throwChargeBlendTime: 0.15
+  carryPickUpOffset: {x: -0.23, y: -0.08, z: 0.05}
+  carryTwoHands: 0
+  carryTwoHandOffset: {x: 0, y: 0, z: 0.17}
+  carryTwoHandOffsetBlue: {x: 0, y: 0, z: 0.17}
   carryOffset: {x: 0, y: 1.9, z: 0.1}
   rescuePresses: 10
   rescueRange: 2.2

@@ -89,6 +89,8 @@ namespace VaroGO.Client
         public event Action<Vector3, Vector3, bool> InvisibleHit;
         // 로컬 전용. Interact 입력을 틱에서 소비해 알린다 (C-11 레버)
         public event Action Interacted;
+        /// <summary>좌석(짚라인 손잡이·비행 뗏목)에 붙어 있는 동안 상호작용 키를 누른 순간. 좌석에선 Interacted가 안 불려서 따로 알린다 (짚라인 대기 중 손 놓기)</summary>
+        public event Action SeatInteracted;
 
         void Awake()
         {
@@ -104,6 +106,7 @@ namespace VaroGO.Client
         {
             animator = value;
             carryHand = value != null ? FindChildRecursive(value.transform, CarryHandBone) : null;
+            carryHandL = value != null ? FindChildRecursive(value.transform, CarryHandBoneL) : null;
         }
 
         static Transform FindChildRecursive(Transform root, string childName)
@@ -168,6 +171,7 @@ namespace VaroGO.Client
             SubscribeInteraction(GameServices.Interaction);
             bool interact = input.ConsumeInteract(); // 죽은 동안 누른 입력이 부활 뒤에 터지지 않게 먼저 비운다
             bool push = input.ConsumePush();
+            bool dropKey = input.ConsumeDrop(); // 든 돌 내려놓기 (G)
             EnsureQteUi();
             EnsurePauseMenu();
             UpdateQteOwnerSafety(); // 구출 QTE 중 매달림이 풀렸으면(죽음 등) 실패로 닫는다
@@ -177,6 +181,12 @@ namespace VaroGO.Client
                 return;
             }
             // P19: 비행 뗏목 좌석에 앉아 있으면 움직이지 않고 좌석에 붙는다 (A/D 조작은 FlightCourse가 직접 읽는다)
+            // 좌석에서 누른 E: 좌석 주인(짚라인)이 처리. 그 자리에서 내려 줬으면(seat == null) 이번 틱은 평소대로 서서 움직인다
+            if (seat != null && interact && IsLocal)
+            {
+                SeatInteracted?.Invoke();
+                interact = false;
+            }
             if (seat != null)
             {
                 ResetProne();
@@ -201,11 +211,14 @@ namespace VaroGO.Client
                 if (!TryCarryInteract()) Interacted?.Invoke();
             }
             UpdateThrowCharge(); // 든 돌: 상호작용 키를 누르는 동안 파워 충전, 떼면 던지기
+            if (dropKey && !bound && !ledgeBusy) PlaceCarried(); // G: 던지지 않고 내려놓기 (줍기 역재생)
+            UpdatePutDown();
             if (push && !bound && !ledgeBusy && FindPushable() == null) TryPush();
             if (pushedPending) ApplyPushed();
 
             if (interact && (hanging || (bound && stunned))) QtePressHanger(); // 구출 QTE: 매달린(기절한) 쪽 타이밍 입력
 
+            onPlayerHead = false; // 아래 일반 이동에서 다시 정한다 (매달림·끌어올리기 중에는 꺼 둔다)
             // P18: 절벽에 매달리거나 올라가는 동안에는 일반 이동을 하지 않는다
             if (climbing || hanging)
             {
@@ -261,6 +274,9 @@ namespace VaroGO.Client
             {
                 verticalVelocity = 0f; // 천장에 머리를 박으면 바로 낙하
             }
+            // 상대 머리 위: 둥근 캡슐이라 땅 판정이 안 잡혀도 서 있는 것으로 본다 (애니 Idle, 떨어지는 속도가 쌓이지 않게)
+            onPlayerHead = !grounded && verticalVelocity <= 0f && !knockedBack && StandingOnPlayer(0.15f);
+            if (onPlayerHead) verticalVelocity = Mathf.Max(verticalVelocity, -2f);
             ApplyMushroomLaunch();
 
             CheckObstacleHits();
@@ -350,13 +366,15 @@ namespace VaroGO.Client
             transform.rotation = Quaternion.RotateTowards(transform.rotation, target, tuning.turnSpeed * dt);
         }
 
+        bool onPlayerHead;
+
         void UpdateAnimator()
         {
             if (animator == null || animator.runtimeAnimatorController == null) return;
             Vector3 flat = horizontalVelocity;
             flat.y = 0f;
             SetAnimFloat(SpeedHash, flat.magnitude);
-            SetGroundAnim(grounded, simTime);
+            SetGroundAnim(grounded || onPlayerHead, simTime);
             UpdateGimmickAnimator();
         }
 
@@ -414,12 +432,17 @@ namespace VaroGO.Client
             Raise(PlayerEvent.Died);
         }
 
+        const float RespawnBindImmunity = 1f; // 부활 직후 묶이지 않는 시간 (초)
+
         // Teleported → Respawned 순서로 정확히 한 번씩 발생한다
         public void Respawn(Vector3 position, Quaternion rotation)
         {
             Teleport(position, rotation);
             grounded = false;
             dead = false;
+            // 온라인은 틱 밖 순간이동이 다음 틱에 적용돼, 그 사이 잠깐 죽은 자리(가시 넝쿨 위)에 산 채로 있다 → 다시 묶여
+            // 둘 다 묶임 → 또 부활이 한 번 더 일어났다 (2026-12-07 #16). 부활 직후 잠깐은 묶이지 않는다
+            immuneUntil = Mathf.Max(immuneUntil, simTime + RespawnBindImmunity);
             Raise(PlayerEvent.Respawned);
         }
 

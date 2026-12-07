@@ -23,9 +23,8 @@ namespace VaroGO.Client
 
         // ---- 음량 (0~1) ----
         const float BgmBase = 0.45f;       // 모든 배경음 공통 (음성 채팅이 우선이라 작게)
-        const float ForestWindVol = 0.35f, BirdsVol = 0.3f, CanyonVol = 0.4f, CaveDripVol = 0.5f;
+        // 환경음(숲 바람·새·협곡·물방울)은 쓰지 않는다 — 음악과 겹쳐 따로 노는 느낌이라 배경음만 (2026-12-07 KJ)
         const float ZoneFade = 2.5f;       // 구역이 바뀔 때 층이 바뀌는 시간
-        const float CaveFade = 1.5f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -89,7 +88,7 @@ namespace VaroGO.Client
 
         // ---------- 소리들 ----------
 
-        Loop explore, puzzle, danger, cave, exit, forestWind, birds, canyon, drip, air;
+        Loop explore, puzzle, danger, cave, exit, air;
         readonly List<CaveDarkness> caves = new();
         bool inCave;
         float nextBat;
@@ -113,7 +112,7 @@ namespace VaroGO.Client
 
         void OnDestroy()
         {
-            foreach (var l in new[] { explore, puzzle, danger, cave, exit, forestWind, birds, canyon, drip, air }) l?.Stop(1f);
+            foreach (var l in new[] { explore, puzzle, danger, cave, exit, air }) l?.Stop(1f);
             foreach (var m in emitters) m.loop?.Stop(0.5f);
             foreach (var kv in braces) kv.Value?.Stop(0.5f);
             foreach (var z in new List<RockfallZone>(hooked)) if (z != null) z.SlotPhaseChanged -= OnSlotPhase;
@@ -124,9 +123,6 @@ namespace VaroGO.Client
             // 층 배경음은 같은 순간에 같이 시작해야 박자가 맞는다 (볼륨 0으로 시작해 구역에 따라 올림)
             explore = GameAudio.Loop("bgm_s1_explore", AudioKind.Bgm, 0f, ZoneFade);
             puzzle = GameAudio.Loop("bgm_s1_puzzle_layer", AudioKind.Bgm, 0f, ZoneFade);
-            forestWind = GameAudio.Loop("amb_s1_forest_wind", AudioKind.Sfx, 0f, 2f);
-            birds = GameAudio.Loop("amb_s1_birds_insects", AudioKind.Sfx, 0f, 2f);
-            canyon = GameAudio.Loop("amb_s1_canyon_wind", AudioKind.Sfx, 0f, 3f);
             cave = GameAudio.Loop("bgm_s1_cave_quiet", AudioKind.Bgm, 0f, BgmIn);
         }
 
@@ -155,7 +151,7 @@ namespace VaroGO.Client
                 }
                 bool nowCave = false;
                 foreach (var c in caves) if (c != null && c.IsInside(pos)) { nowCave = true; break; }
-                if (nowCave != inCave) { inCave = nowCave; OnCaveChanged(); }
+                if (nowCave != inCave) { inCave = nowCave; }
                 ApplyMix();
             }
 
@@ -176,12 +172,6 @@ namespace VaroGO.Client
             var all = PlayerController.All;
             for (int i = 0; i < all.Count; i++) if (all[i] != null && all[i].IsLocal) return all[i];
             return null;
-        }
-
-        void OnCaveChanged()
-        {
-            if (inCave) drip = GameAudio.Loop("amb_s1_cave_drip", AudioKind.Sfx, CaveDripVol, CaveFade);
-            else { drip?.Stop(CaveFade); drip = null; }
         }
 
         // ---------- 배경음: 한 번에 한 곡만. 곡이 바뀌면 이전 곡이 먼저 사라진 뒤 새 곡이 들어온다 ----------
@@ -233,11 +223,6 @@ namespace VaroGO.Client
                 else if (t != playing) TrackLoop(t)?.SetVolume(0f, BgmOut);
                 // t == playing 이지만 다른 곡을 원하는 중이면 위 if 블록이 이미 줄이는 중
             }
-
-            float outdoor = inCave ? 0f : 1f;
-            forestWind?.SetVolume(ForestWindVol * outdoor, 2f);
-            birds?.SetVolume(BirdsVol * outdoor, 2f);
-            canyon?.SetVolume((zone == 4 || zone == 7) && !inCave ? CanyonVol : 0f, 3f);
         }
 
         // ---------- 버섯으로 날아오른 동안 바람 ----------

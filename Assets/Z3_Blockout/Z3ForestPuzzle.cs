@@ -20,6 +20,8 @@ namespace HiddenPath.Blockout
         [Min(0f)] public float bounceDistance = 12f;
         [Min(0f)] public float bounceHeight = 10f;
         [Min(0.1f)] public float bounceDuration = 1.8f;
+        [Tooltip("켜면 틀린 길 중 '튕김(bounce)'이 켜진 갈림길은 공중으로 튕겨 날린다. 끄면(기본) 틀린 길은 모두 발판이 무너져 떨어진 뒤 입구로 돌아간다 (2026-12-07 KJ: 튕겨서 낙사하는 처리 빼고 기존 방식)")]
+        public bool bounceOnWrong = false;
 
         // 누가 맞는 길을 골랐을 때 (fork, branch). 고른 사람 PC는 바로, 상대 PC는 공유 진행도가 늘어날 때 불린다.
         // 연출(동굴 동물 길잡이 등)용. 판정에는 영향 없음
@@ -125,7 +127,7 @@ namespace HiddenPath.Blockout
         {
             if (fork < 0 || branch < 0) return null;
             foreach (var t in GetComponentsInChildren<Z3RouteTrigger>(true))
-                if (t.kind == Z3RouteTrigger.TriggerKind.Choice && t.fork == fork && t.branch == branch && !t.bounce && t.trapFloor != null)
+                if (t.kind == Z3RouteTrigger.TriggerKind.Choice && t.fork == fork && t.branch == branch && !(t.bounce && bounceOnWrong) && t.trapFloor != null)
                     return t.trapFloor;
             return null;
         }
@@ -185,7 +187,7 @@ namespace HiddenPath.Blockout
             if (!CanUse(player) || entered != player || fork < 0 || fork >= ForkCount) return false;
             if (fork > ClearedForks)
             {
-                Recover(player, Mathf.Min(ClearedForks, ForkCount - 1), true, null, -away, false);
+                Recover(player, Mathf.Min(ClearedForks, ForkCount - 1), true, trapFloor, -away, false);
                 return false;
             }
             CurrentFork = fork;
@@ -200,6 +202,7 @@ namespace HiddenPath.Blockout
                 return true;
             }
             RequestFail(fork, branch);
+            // 틀린 길: 무너지는 발판이 있으면 튕기지 않고 발판과 함께 떨어진다 (bounceOnWrong을 켜야 예전 튕김)
             Recover(player, fork, eject, trapFloor, away, true);
             return false;
         }
@@ -223,6 +226,14 @@ namespace HiddenPath.Blockout
 
         void Recover(PlayerController player, int fork, bool eject, Transform trapFloor, Vector3 away, bool failed)
         {
+            // 튕김을 끄면(기본) 틀린 길·순서 건너뜀(상대가 틀려 새 라운드) 모두 발밑 발판이 무너져 떨어진다 (2026-12-07 KJ)
+            if (eject && !bounceOnWrong)
+            {
+                eject = false;
+                var under = FloorUnder(player);
+                if (under != null) trapFloor = under;
+                else if (trapFloor != null && (trapFloor.position - player.transform.position).sqrMagnitude > 64f) trapFloor = null;
+            }
             CurrentFork = fork;
             passenger = player;
             parkUntil = -1f;
@@ -239,6 +250,18 @@ namespace HiddenPath.Blockout
             carrier.SetPositionAndRotation(origin, player.transform.rotation);
             player.SetSeat(carrier, false); // 좌석에 붙여 옮긴다 (오프라인·온라인 같은 방식)
             if (trapFloor != null && !bounce) StartFloor(trapFloor);
+        }
+
+        // 발밑 발판: 갈림길 트리거에 묶인 무너짐 발판이면 그것, 아니면 작은 바닥 조각(레일 등, 15m 이하). 지형처럼 큰 바닥은 무너뜨리지 않는다
+        Transform FloorUnder(PlayerController player)
+        {
+            var from = player.transform.position + Vector3.up * 0.5f;
+            if (!Physics.Raycast(from, Vector3.down, out var hit, 3f, ~0, QueryTriggerInteraction.Ignore)) return null;
+            foreach (var t in GetComponentsInChildren<Z3RouteTrigger>(true))
+                if (t.trapFloor != null && hit.collider.transform.IsChildOf(t.trapFloor)) return t.trapFloor;
+            var b = hit.collider.bounds.size;
+            if (Mathf.Max(b.x, b.z) > 15f || hit.collider.GetComponentInParent<PlayerController>() != null) return null;
+            return hit.collider.transform;
         }
 
         void StartFloor(Transform trap)

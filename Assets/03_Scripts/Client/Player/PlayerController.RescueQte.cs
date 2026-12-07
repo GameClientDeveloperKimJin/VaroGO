@@ -310,7 +310,7 @@ namespace VaroGO.Client
             if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return false;
             if (bound || rescuing || hanging || climbing || TryGetRescueQteView(out _)) return false;
             if (ledgeRescuer) action = Partner != null && Partner.IsStunned ? "깨우기" : "끌어올리기";
-            else if (carried != null) action = "던지기";
+            else if (carried != null) action = puttingDown ? null : "던지기";
             else if (grabbedPushable != null)
             {
                 prefix = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving
@@ -319,6 +319,16 @@ namespace VaroGO.Client
             }
             else if (grounded && FindPushable() != null) action = "잡기";
             return action != null;
+        }
+
+        /// <summary>두 번째 키 안내 (E 알약 옆에 띄울 것): 돌을 들고 있으면 놓기 키(기본 G) + "놓기". 없으면 false</summary>
+        public bool TryGetSecondKeyPrompt(out string key, out string action)
+        {
+            key = action = null;
+            if (!TryGetKeyPrompt(out _, out var first) || carried == null || puttingDown || first != "던지기") return false;
+            key = input != null ? input.DropKeyName : "G";
+            action = "놓기";
+            return true;
         }
 
         bool HasQteUi => qteUis.Count > 0;

@@ -11,6 +11,8 @@ namespace VaroGO.Client
         public float nextSpawnDelay = 1.5f;
         [Tooltip("아무도 안 버틸 때 다음 돌 예고까지 간격 (초). 회피 지점 사이를 혼자 달리는 시간보다 짧게 → 혼자서는 못 지나감")]
         public float streamInterval = 3f;
+        [Tooltip("두 명이 다 낙석 구간 안(경로 근처)에 있으면 Stream Interval에서 이만큼(초) 줄인다. 예: 5 - 1.5 = 3.5초. 최소 0.5초")]
+        public float duoIntervalCut = 1.5f;
         [Tooltip("누가 버티는 동안은 새 돌이 안 떨어진다. 파트너가 버티는 돌을 옆에서 밀어 떨어뜨릴 때마다 이만큼(초) 새 돌이 안 온다 → 줄을 다 비우면 이 틈에 둘이 다음 회피 지점으로. 혼자 놓거나 가드 브레이크로 풀리면 틈이 없다")]
         public float clearGap = 6f;
         [Tooltip("버티는 돌 뒤에 줄 서는 돌 사이 틈 (m)")]
@@ -73,6 +75,10 @@ namespace VaroGO.Client
         public float knockbackForce = 8f;
         [Tooltip("위로 튀는 힘 (m/s)")]
         public float knockbackUp = 4f;
+        [Tooltip("돌에 밀려 길 끝까지 온 사람을 끝 너머(아랫끝 틈)로 밀어내는 앞 속도 (m/s). 너무 크면 틈을 건너뛰어 버린다 (틈 6m)")]
+        public float endPushSpeed = 4f;
+        [Tooltip("길 끝에서 밀려 나갈 때 위로 뜨는 속도 (m/s)")]
+        public float endPushUp = 1f;
         [Tooltip("가드 브레이크로 밀려난 뒤 다시 버티기까지 추가 대기 (초)")]
         public float guardBreakStun = 1f;
         [Tooltip("맞은 뒤 다시 맞지 않는 시간 (초)")]

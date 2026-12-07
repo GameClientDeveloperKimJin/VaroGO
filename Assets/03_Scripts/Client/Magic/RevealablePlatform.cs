@@ -43,6 +43,15 @@ namespace VaroGO.Client
         [SerializeField] float fadeOutTime = 0.8f;
         [Tooltip("켜면 숨어 있어도 밟을 수 있다 (보이지 않는 발판). 끄면 드러났을 때만 밟힌다")]
         [SerializeField] bool solidWhenHidden = false;
+        [Header("밟고 있는 동안 유지 (2026-12-07 KJ)")]
+        [Tooltip("(보이는 시간이 있는 발판만) 켜면 드러난 발판 위에 누구든 서 있는 동안은 시간이 지나도 사라지지 않고, 서 있던 사람이 모두 내려오면 바로 사라진다. 아무도 안 밟은 발판은 원래 시간대로 사라진다")]
+        [SerializeField] bool holdWhileStood = true;
+        [Tooltip("발판 윗면에서 이 높이(m)까지는 '위에 있음'으로 본다 (제자리 점프 중에도 유지)")]
+        [SerializeField, Min(0.5f)] float standHeight = 3f;
+        [Tooltip("서 있는 동안 켜짐 시간을 다시 채우는 간격 (초). 보이는 시간보다 짧아야 한다")]
+        [SerializeField, Min(0.1f)] float refreshInterval = 0.5f;
+        [Tooltip("발판을 벗어나고 이 시간(초) 뒤에 사라진다 (가장자리에서 흔들릴 때 깜빡임 방지)")]
+        [SerializeField, Min(0f)] float leaveGrace = 0.15f;
         [Tooltip("모양을 그리는 렌더러. 비우면 자식 전체")]
         [SerializeField] Renderer[] renderers;
         [Tooltip("밟는 콜라이더. 비우면 자식 전체 (트리거 제외)")]
@@ -60,6 +69,9 @@ namespace VaroGO.Client
         bool solid = true;
         float offSince;
         float offAlpha;
+        bool localWasOn;
+        float lastRefresh = float.NegativeInfinity;
+        float leftAt = -1f;
 
         public bool Revealed => State != null && State.IsOn;
 
@@ -153,6 +165,56 @@ namespace VaroGO.Client
             }
             SetAlpha(target);
             SetSolid(solidWhenHidden || (s != null && s.IsOn));
+            if (holdWhileStood) UpdateHold(s);
+        }
+
+        // 내 캐릭터가 위에 있으면 켜짐 시간을 계속 채우고, 내려오면(다른 사람도 없을 때) 끈다.
+        // 각 PC는 자기 캐릭터만 보고한다 → 켜짐/꺼짐은 상태(NetSwitchState)로 두 PC가 같다
+        void UpdateHold(ISwitchState s)
+        {
+            // 시간 제한이 있는 발판만 (보이는 시간 0 = 계속 보이는 발판, 돌 붙는 발판 등은 건드리지 않음)
+            if (s == null || !s.IsOn || details == null || details.AutoOffSeconds <= 0f) { localWasOn = false; leftAt = -1f; return; }
+            PlayerController local = null;
+            foreach (var p in PlayerController.All) if (p != null && p.IsLocal) { local = p; break; }
+            if (local == null) return;
+
+            if (!local.IsDead && Stands(local))
+            {
+                localWasOn = true;
+                leftAt = -1f;
+                if (Time.time - lastRefresh >= refreshInterval)
+                {
+                    lastRefresh = Time.time;
+                    s.RequestSet(true, SwitchStates.LocalRole);
+                }
+                return;
+            }
+            if (!localWasOn) return;
+            if (leftAt < 0f) leftAt = Time.time;
+            if (Time.time - leftAt < leaveGrace) return;
+            localWasOn = false;
+            leftAt = -1f;
+            lastRefresh = float.NegativeInfinity;
+            foreach (var p in PlayerController.All)
+                if (p != null && p != local && !p.IsDead && Stands(p)) return; // 파트너가 아직 위에 있다 → 유지 (파트너 PC가 계속 채운다)
+            s.RequestSet(false, SwitchStates.LocalRole);
+        }
+
+        bool Stands(PlayerController p)
+        {
+            if (colliders == null || colliders.Length == 0) return false;
+            bool any = false;
+            Bounds b = default;
+            foreach (var c in colliders)
+            {
+                if (c == null) continue;
+                if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds);
+            }
+            if (!any) return false;
+            Vector3 pos = p.transform.position;
+            const float edge = 0.3f;
+            return pos.x >= b.min.x - edge && pos.x <= b.max.x + edge && pos.z >= b.min.z - edge && pos.z <= b.max.z + edge
+                && pos.y >= b.max.y - 0.5f && pos.y <= b.max.y + standHeight;
         }
 
         void SetAlpha(float a)

@@ -12,11 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1041ecfe8ab27644cbf086619f25b2e0, type: 3}
   m_Name: ZipRopeConfig
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.ZipRopeConfig
-  baseSpeed: 12
+  baseSpeed: 5.5
   brakeSpeed: 4
   boostSpeed: 18
-  accelRate: 15
+  accelRate: 12
   arriveDecel: 9
+  swingSideOffset: 1.6
+  swingMaxAngle: 35
+  swingPeriod: 2.4
+  swingDamping: 0.35
+  soloLeanPower: 1
+  dodgeThreshold: 0.6
+  dodgeAnySideWithin: 0.75
+  shakeOffThreshold: 0.6
+  shakeOffTime: 0.6
   maxHealth: 1
   repelRadius: 3.5
   onlineRepelMargin: 0.12
@@ -28,13 +37,17 @@ MonoBehaviour:
   safeArriveDistance: 5
   failRespawnDelay: 1.2
   hazardImpactT:
-  - 0.25
-  - 0.55
-  - 0.8
-  warnTime: 1.5
+  - 0.1
+  - 0.27
+  - 0.44
+  - 0.6
+  - 0.75
+  warnTime: 1
   dashTime: 0.9
   dashSpeed: 8
   gnawTime: 3
   perchOffset: {x: 0, y: 0.5, z: 0}
   hazardSpawnOffset: {x: 4, y: 3, z: 2}
   repelHitStop: 0.05
+  hazardGap: 0.5
+  maxDashTime: 1

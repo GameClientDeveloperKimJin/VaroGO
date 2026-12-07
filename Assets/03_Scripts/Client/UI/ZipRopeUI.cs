@@ -10,6 +10,7 @@ namespace VaroGO.Client
     ///   · 잡는 자리 표시: 손잡이 왼쪽(빨강)·오른쪽(파랑) 자리 위 작은 링. 빈 자리 = 옅은 링, 잡은 자리 = 그 색 동그라미로 채움
     ///   · 하단 중앙 알약: "파트너를 기다리는 중… (1/2)" (아직 다 안 잡았을 때), "[E] 놓기" (내가 매달려 있을 때)
     /// ZipRope.HasUi를 켜서 줄 활강의 임시 글자(OnGUI)를 끈다. PlayerController가 로컬 플레이어마다 하나 만든다 (PlayerTuning.zipRopeUi).
+    /// 비행 포탈 안에서 파트너를 기다릴 때도 같은 대기 알약을 쓴다 (FlightPortal.TryGetWaiting, 2026-12-07).
     /// 잡기 안내("손잡이 잡기")는 ZipRope가 InteractPrompt로 직접 띄운다.
     /// </summary>
     public class ZipRopeUI : MonoBehaviour
@@ -46,8 +47,11 @@ namespace VaroGO.Client
 
         public void Bind(PlayerController p) => owner = p;
 
-        void OnEnable() => ZipRope.HasUi = true;
-        void OnDisable() => ZipRope.HasUi = false;
+        /// <summary>대기 알약 (연출 세션용 읽기 전용. 위치는 이 파일이 정하니 크기·알파만 건드릴 것)</summary>
+        public RectTransform WaitPill => waitPill;
+
+        void OnEnable() { ZipRope.HasUi = true; FlightPortal.HasWaitUi = true; }
+        void OnDisable() { ZipRope.HasUi = false; FlightPortal.HasWaitUi = false; }
 
         void Awake()
         {
@@ -95,6 +99,12 @@ namespace VaroGO.Client
             }
             for (int i = used; i < marks.Count; i++)
                 if (marks[i].root.gameObject.activeSelf) marks[i].root.gameObject.SetActive(false);
+
+            if (!showWait && FlightPortal.TryGetWaiting(out int inPortal, out int needPortal))
+            {
+                showWait = true;
+                waitNow = $"{waitText} ({inPortal}/{needPortal})";
+            }
 
             showWait &= free;
             showRelease &= free;

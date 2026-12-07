@@ -92,10 +92,10 @@ namespace VaroGO.Client
 
         [Header("카메라 연출 (매달린 내 화면만)")]
         [SerializeField] CinemachineCamera rideCam;
-        [Tooltip("따라가는 장면: 도르래 기준 카메라 위치 (오른쪽, 위, 뒤). 뒤 위에서 내려다봐 도르래 위 딱따구리와 매달린 두 사람이 함께 보이게")]
-        [SerializeField] Vector3 chaseOffset = new Vector3(0f, 2.8f, -3.6f);
-        [Tooltip("따라갈 때 바라보는 곳: 도르래 기준 (오른쪽, 위, 앞). 앞 아래를 보면 다가오는 새와 두 사람이 같이 들어온다")]
-        [SerializeField] Vector3 chaseLookAt = new Vector3(0f, -1.6f, 1.5f);
+        [Tooltip("따라가는 장면: 도르래 기준 카메라 위치 (오른쪽, 위, 앞). 기본 = 도르래보다 조금 아래·뒤 — 밧줄을 따라 앞을 거의 수평으로 멀리 보는 시점")]
+        [SerializeField] Vector3 chaseOffset = new Vector3(0f, -0.6f, -5f);
+        [Tooltip("따라갈 때 바라보는 곳: 도르래 기준 (오른쪽, 위, 앞). 멀리 앞(20m)을 보면 거의 수평 시점, 가까이·아래를 보면 내려다보는 시점")]
+        [SerializeField] Vector3 chaseLookAt = new Vector3(0f, -1.8f, 20f);
         [Tooltip("손잡이가 끝에 도착한 순간부터 카메라가 가는 자리: 도르래가 멈추는 곳 기준 (오른쪽, 위, 앞). 같은 방향을 본 채 위로 올라 착지할 땅과 뛰어내리는 두 사람을 내려다본다")]
         [SerializeField] Vector3 overlookOffset = new Vector3(0f, 4.5f, -4.5f);
         [Tooltip("내려다볼 곳: 착지점 기준 (오른쪽, 위, 앞)")]
@@ -201,15 +201,63 @@ namespace VaroGO.Client
         public float SwingDrive => S != null ? Drive(S) : 0f;
         /// <summary>피하거나 털어낼 만큼 흔들리는 값 (UI 게이지 눈금)</summary>
         public float DodgeThreshold => Cfg.dodgeThreshold;
+        /// <summary>파트너를 노릴 때 피할 방향을 숨길지 (노림당한 사람 화면에만 방향)</summary>
+        public bool OnlyTargetSeesDirection => Cfg.targetPlayers && Cfg.onlyTargetSeesDirection;
         /// <summary>딱따구리 i를 피하려면 흔들 방향: -1 왼쪽, +1 오른쪽, 0 아무 쪽 (새가 오는 반대쪽). 모든 PC 같은 값</summary>
         public int DodgeSide(int i)
         {
             if (i < 0 || i >= HazardCount) return 0;
+            if (HazardTarget(i) != PlayerRole.None) return ShakeSide(i); // 플레이어 노리기: 미리 피하기 없음 → 털어낼 방향을 미리 알려 줌
             var right = Vector3.Cross(Vector3.up, FlatForward);
-            float d = Vector3.Dot(HazardHome(i) - TrolleyAt(Cfg.hazardImpactT[i]), right);
+            // 플레이어를 노리면 그 사람 자리 기준 (새가 그 사람 쪽에서 오면 반대로 비켜야 함)
+            float d = Vector3.Dot(HazardHome(i) - (TrolleyAt(Cfg.hazardImpactT[i]) + RoleSide(HazardTarget(i))), right);
             if (Mathf.Abs(d) <= Cfg.dodgeAnySideWithin) return 0;
             return d > 0f ? -1 : 1;
         }
+        /// <summary>딱따구리 i가 노리는 사람 (Config.targetPlayers 꺼져 있으면 None = 도르래). 탈 때마다 빨강·파랑 번갈아, 모든 PC 같은 값. 오프라인 혼자면 탄 사람</summary>
+        public PlayerRole HazardTarget(int i)
+        {
+            if (!Cfg.targetPlayers || i < 0) return PlayerRole.None;
+            if (NeededCount == 1)
+            {
+                var s = S;
+                if (s != null && s.IsHeld(PlayerRole.B_Blue) && !s.IsHeld(PlayerRole.A_Red)) return PlayerRole.B_Blue;
+                return PlayerRole.A_Red;
+            }
+            int ride = S != null ? Mathf.Max(0, S.RideCount) : 0;
+            return ((i + ride) & 1) == 0 ? PlayerRole.A_Red : PlayerRole.B_Blue;
+        }
+        /// <summary>플레이어 노리기: 머리에 붙은 딱따구리 i를 털어낼 흔들기 방향. 빨강(왼쪽)이 붙잡히면 +1(오른쪽, D), 파랑(오른쪽)이면 -1(왼쪽, A). 도르래 모드면 0(아무 쪽)</summary>
+        public int ShakeSide(int i)
+        {
+            var t = HazardTarget(i);
+            return t == PlayerRole.A_Red ? 1 : t == PlayerRole.B_Blue ? -1 : 0;
+        }
+        /// <summary>붙은 뒤 털어내기까지 주어진 시간 (초). 플레이어 노리기 = Peck Countdown(5), 도르래 = Gnaw Time</summary>
+        public float LatchSeconds => Cfg.targetPlayers ? Cfg.peckCountdown : Cfg.gnawTime;
+        /// <summary>그 사람이 이 방향(x: -왼쪽 A / +오른쪽 D)을 누를 수 있는지. 2인이면 빨강 = A만, 파랑 = D만 (Config.oneSidePerPlayer). 혼자면 둘 다</summary>
+        public bool AllowedKey(PlayerRole role, float x)
+        {
+            if (!Cfg.oneSidePerPlayer || NeededCount == 1 || x == 0f) return true;
+            if (role == PlayerRole.A_Red) return x < 0f;
+            if (role == PlayerRole.B_Blue) return x > 0f;
+            return true;
+        }
+        /// <summary>딱따구리가 노리는 중(예고~붙어 있는 동안)이라 A/D 입력이 막힌 사람인지 (모든 PC 같은 판정)</summary>
+        public bool IsPecked(PlayerRole role) => S != null && IsPecked(S, role, Now);
+        bool IsPecked(IZipRopeState s, PlayerRole role, double now)
+        {
+            if (!Cfg.targetPlayers || !Cfg.lockPeckedPlayerInput || NeededCount == 1 || role == PlayerRole.None) return false;
+            if (s.State != ZipRideState.Moving && s.State != ZipRideState.Damaged) return false;
+            for (int i = 0; i < HazardCount; i++)
+            {
+                // 노려진 순간(예고)부터 털어내거나 추락할 때까지 막는다 — 날아오는 동안 미리 누르는 것도 못 하게
+                if (s.HazardStatus(i) == ZipHazard.Started && HazardTarget(i) == role) return true;
+            }
+            return false;
+        }
+        /// <summary>못 피한 딱따구리 i가 붙어 있는 자리 (플레이어 노리기면 그 사람 머리 위, 아니면 도르래 위) — 연출용</summary>
+        public Vector3 PerchPositionOf(int i) => i >= 0 && i < HazardCount ? PerchPoint(i) : PerchPoint();
         /// <summary>털어내기 진행 (0~1). 앉은 새를 크게 흔든 시간 / 필요 시간. 권한 PC만 정확, 다른 PC는 화면 흔들림으로 추정</summary>
         public float GetShakeOff01(int i) => i >= 0 && i < shakeAcc.Length ? Mathf.Clamp01(shakeAcc[i] / Mathf.Max(0.05f, Cfg.shakeOffTime)) : 0f;
         /// <summary>딱따구리 i가 밧줄을 갉아먹은 정도 (0~1). 1이 되면 끊어진다. 갉아먹는 중이 아니면 0</summary>
@@ -242,7 +290,7 @@ namespace VaroGO.Client
         /// <summary>딱따구리 i의 지금 위치 (보이면 현재, 아니면 날아간 출발점) — 연출용</summary>
         public Vector3 HazardPosition(int i) => i >= 0 && i < birds.Length && birds[i] != null ? (birds[i].root != null && birds[i].root.gameObject.activeSelf ? birds[i].root.position : birds[i].flyFrom) : HandlePosition;
         /// <summary>딱따구리가 내려앉아 갉는 자리 (도르래 위) — 연출용</summary>
-        public Vector3 PerchPosition => PerchPoint();
+        public Vector3 PerchPosition { get { for (int i = 0; i < HazardCount; i++) if (i < birds.Length && birds[i] != null && birds[i].phase == ZipHazardPhase.Gnawing) return PerchPoint(i); return PerchPoint(); } }
         /// <summary>지금 단계</summary>
         public ZipRideState CurrentRideState => S != null ? S.State : ZipRideState.Idle;
 
@@ -413,7 +461,7 @@ namespace VaroGO.Client
         {
             all.Remove(this);
             UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= OnBeginRendering;
-            foreach (var kv in handlers) if (kv.Key != null) kv.Key.Interacted -= kv.Value;
+            foreach (var kv in handlers) if (kv.Key != null) { kv.Key.Interacted -= kv.Value; kv.Key.SeatInteracted -= kv.Value; }
             handlers.Clear();
             foreach (var p in PlayerController.All) if (p != null && OnMySeat(p)) p.SetSeat(null);
             foreach (var kv in dismounts)
@@ -627,6 +675,12 @@ namespace VaroGO.Client
             if (!moving) return 0f;
             int r = s.Lean(PlayerRole.A_Red), b = s.Lean(PlayerRole.B_Blue);
             if (NeededCount == 1) return r != 0 ? r : b;
+            // 딱따구리에 붙잡힌 사람은 입력이 막힌다 → 파트너 혼자 흔든다
+            double now = Now;
+            if (IsPecked(s, PlayerRole.A_Red, now)) r = 0;
+            if (IsPecked(s, PlayerRole.B_Blue, now)) b = 0;
+            // 한쪽 키만: 빨강은 A(왼쪽)만, 파랑은 D(오른쪽)만 (권한 PC에서도 한 번 더 거른다)
+            if (Cfg.oneSidePerPlayer) { r = Mathf.Min(r, 0); b = Mathf.Max(b, 0); }
             if (r != 0 && b != 0) return r == b ? r : 0f;
             return (r + b) * Cfg.soloLeanPower;
         }
@@ -707,17 +761,45 @@ namespace VaroGO.Client
         void UpdateHazardsAuthority(IZipRopeState s, double now, float t, float speed, float dt)
         {
             var c = Cfg;
+            // 플레이어 노리기: 한 번에 한 마리만. 앞 새가 끝나고(털어냄·추락) Hazard Gap 초 뒤에 다음 새가 나온다
+            // (동시에 둘 다 붙잡히면 둘 다 입력이 막혀 아무도 못 흔든다)
+            bool oneAtATime = c.targetPlayers;
+            bool busy = false;
+            if (oneAtATime)
+                for (int j = 0; j < HazardCount; j++)
+                {
+                    byte sj = s.HazardStatus(j);
+                    if (sj == ZipHazard.Started) busy = true;
+                    else if (sj != ZipHazard.None && sj != ZipHazard.Missed && now - s.HazardStart(j) < c.hazardGap) busy = true;
+                }
+            bool waitingEarlier = false;
             for (int i = 0; i < HazardCount; i++)
             {
                 byte st = s.HazardStatus(i);
                 float lead = c.warnTime + DashFor(i);
                 if (st == ZipHazard.None)
                 {
+                    if (oneAtATime && busy) continue; // 앞 새 처리 중 → 기다렸다가 나온다
+                    if (oneAtATime && waitingEarlier) continue; // 순서대로: 앞 번호 새가 아직 안 나왔으면 뒤 번호는 기다린다
+                    waitingEarlier = oneAtATime;
                     // 지금 속도로 충돌 지점까지 남은 시간이 예고+돌진 시간 이하이면 등장 시작
                     float impactT = c.hazardImpactT[i];
-                    if (impactT <= t) { s.SetHazard(i, ZipHazard.Missed, now); continue; }
+                    if (impactT <= t)
+                    {
+                        // 플레이어 노리기: 늦어진 새는 지금 바로 나온다. 단 붙은 뒤 털어낼 시간(2초)도 없으면 건너뜀
+                        float left = (1f - t) * Span / Mathf.Max(speed, c.baseSpeed * 0.5f);
+                        if (oneAtATime && left > lead + 2f) { s.SetHazard(i, ZipHazard.Started, now); busy = true; }
+                        else s.SetHazard(i, ZipHazard.Missed, now);
+                        continue;
+                    }
                     float eta = (impactT - t) * Span / Mathf.Max(speed, c.baseSpeed * 0.5f);
-                    if (eta <= lead) s.SetHazard(i, ZipHazard.Started, now);
+                    if (eta <= lead)
+                    {
+                        // 플레이어 노리기: 도착 직전이라 붙어도 털어낼 시간이 없으면(2초 미만) 안 나온다
+                        float remain = (1f - t) * Span / Mathf.Max(speed, c.baseSpeed * 0.5f);
+                        if (oneAtATime && remain < lead + 2f) { s.SetHazard(i, ZipHazard.Missed, now); continue; }
+                        s.SetHazard(i, ZipHazard.Started, now); busy = true;
+                    }
                     continue;
                 }
                 if (st != ZipHazard.Started) continue;
@@ -728,17 +810,19 @@ namespace VaroGO.Client
                 {
                     arrivalChecked[i] = true;
                     int side = DodgeSide(i);
-                    bool dodged = side == 0 ? Mathf.Abs(swingSim) >= c.dodgeThreshold : swingSim * side >= c.dodgeThreshold;
+                    bool dodged = HazardTarget(i) != PlayerRole.None ? false // 플레이어 노리기: 항상 붙는다 (카운트 안에 털어내기)
+                        : side == 0 ? Mathf.Abs(swingSim) >= c.dodgeThreshold : swingSim * side >= c.dodgeThreshold;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                     Debug.Log($"[ZipRope] 딱따구리 {i} 도착: 흔들림 {swingSim:0.00}, 피할 방향 {side} → {(dodged ? "피함" : "앉음")}");
 #endif
                     if (dodged) { s.SetHazard(i, ZipHazard.Dodged, now); continue; }
                 }
                 // 앉아서 갉아먹는 중: 크게 흔든 시간이 쌓이면 털어낸다
-                if (Mathf.Abs(swingSim) >= c.shakeOffThreshold) shakeAcc[i] += dt;
+                int need = ShakeSide(i); // 플레이어 노리기: 정해진 방향으로만 털어냄
+                if (need == 0 ? Mathf.Abs(swingSim) >= c.shakeOffThreshold : swingSim * need >= c.shakeOffThreshold) shakeAcc[i] += dt;
                 else shakeAcc[i] = Mathf.Max(0f, shakeAcc[i] - dt * 0.5f);
                 if (shakeAcc[i] >= c.shakeOffTime) { s.SetHazard(i, ZipHazard.Repelled, now); continue; }
-                if (pt < lead + c.gnawTime) continue; // 아직 갉아먹는 중
+                if (pt < lead + LatchSeconds) continue; // 아직 갉아먹는(쪼는) 중
                 // 끝까지 갉아먹음 → 밧줄 끊어짐 (Max Health가 남아 있으면 경직만)
                 // 예외: 이미 도착 지형 위(끝까지 Safe Arrive Distance 안)면 끊어지지 않고 새가 날아간다
                 if ((1f - t) * Span <= c.safeArriveDistance) { s.SetHazard(i, ZipHazard.Missed, now); continue; }
@@ -838,7 +922,7 @@ namespace VaroGO.Client
                 if (kv.Key == null || !kv.Key.IsLocal || !kv.Key.isActiveAndEnabled) stale.Add(kv.Key);
             foreach (var p in stale)
             {
-                if (p != null) p.Interacted -= handlers[p];
+                if (p != null) { p.Interacted -= handlers[p]; p.SeatInteracted -= handlers[p]; }
                 handlers.Remove(p);
             }
             foreach (var p in PlayerController.All)
@@ -848,6 +932,7 @@ namespace VaroGO.Client
                 Action h = () => OnInteract(who);
                 handlers[p] = h;
                 p.Interacted += h;
+                p.SeatInteracted += h; // 손잡이를 잡은 채(좌석) 누른 E — 파트너 기다리는 동안 손 놓기
             }
         }
 
@@ -973,6 +1058,8 @@ namespace VaroGO.Client
                 var reader = p.GetComponent<PlayerInputReader>();
                 // 두 사람 모두: A/D(홀드)로 밧줄을 옆으로 흔든다. 같은 방향이어야 크게 흔들린다
                 float x = reader != null ? reader.Move.x : 0f;
+                if (IsPecked(s, role, now)) x = 0f; // 딱따구리에 붙잡힘: 입력 막힘
+                if (!AllowedKey(role, x)) x = 0f;   // 빨강은 D, 파랑은 A를 못 누른다
                 SendLean(s, role, x > 0.5f ? 1 : x < -0.5f ? -1 : 0);
 
             }
@@ -1159,7 +1246,9 @@ namespace VaroGO.Client
             var c = Cfg;
             var impact = TrolleyAt(c.hazardImpactT[i]);
             float dist = Vector3.Distance(HazardHome(i), impact);
-            return Mathf.Max(Mathf.Max(0.05f, c.dashTime), dist / Mathf.Max(1f, c.dashSpeed));
+            float dash = Mathf.Max(Mathf.Max(0.05f, c.dashTime), dist / Mathf.Max(1f, c.dashSpeed));
+            // 플레이어 노리기: 늦게 나온 새는 숨은 자리가 멀어질 수 있다 → 너무 오래 날아오지 않게 자른다
+            return c.targetPlayers ? Mathf.Min(dash, Mathf.Max(c.dashTime, c.maxDashTime)) : dash;
         }
 
         // 내려앉는 자리: 도르래 위 (내 화면의 도르래 기준)
@@ -1167,13 +1256,32 @@ namespace VaroGO.Client
         // 날아올 때 노리는 자리: 흔들리기 전 밧줄 위 도르래 (옆으로 크게 흔들어 두면 새가 빈 자리를 지나간다)
         Vector3 AimPoint() => trolleyCenter + Quaternion.LookRotation(FlatForward, Vector3.up) * Cfg.perchOffset;
 
+        // ---- 플레이어 노리기 (Config.targetPlayers) ----
+        // 손잡이 기준 그 사람 쪽 옆 거리 (빨강 왼쪽 -, 파랑 오른쪽 +)
+        Vector3 RoleSide(PlayerRole role) => Vector3.Cross(Vector3.up, FlatForward) * (role == PlayerRole.B_Blue ? gripOffset : role == PlayerRole.A_Red ? -gripOffset : 0f);
+        // 날아올 때 노리는 자리: 흔들리기 전 그 사람 가슴
+        Vector3 AimPoint(int i)
+        {
+            var role = HazardTarget(i);
+            if (role == PlayerRole.None) return AimPoint();
+            return trolleyCenter + Vector3.down * (hangLength + Cfg.targetBodyDrop) + RoleSide(role);
+        }
+        // 못 피했을 때 붙는 자리: 그 사람 머리 위 (내 화면의 좌석 기준)
+        Vector3 PerchPoint(int i)
+        {
+            var role = HazardTarget(i);
+            var seat = role == PlayerRole.None ? null : SeatFor(role);
+            if (seat == null) return PerchPoint();
+            return seat.position + Vector3.up * Cfg.targetHeadHeight;
+        }
+
         // 나온 뒤 pt초 위치. 날아오기 = 숨은 자리 → 밧줄(도르래가 속도를 바꿔도 따라간다), 그 뒤 = 밧줄 위에 앉아 있음
         Vector3 BirdFlightPos(int i, float pt)
         {
             var c = Cfg;
-            var target = AimPoint();
+            var target = AimPoint(i);
             float dash = DashFor(i);
-            if (pt >= c.warnTime + dash) return PerchPoint();
+            if (pt >= c.warnTime + dash) return PerchPoint(i);
             var home = HazardHome(i);
             float u = Mathf.Clamp01((pt - c.warnTime) / dash);
             var ctrl = Vector3.Lerp(home, target, 0.5f) + Vector3.up * 1.5f;
@@ -1228,9 +1336,11 @@ namespace VaroGO.Client
                         else if (st == ZipHazard.Hit)
                         {
                             // 밧줄이 끊어짐
-                            Spawn(woodVfx, PerchPoint(), new Color(0.6f, 0.4f, 0.2f));
-                            Spawn(featherVfx, PerchPoint(), new Color(1f, 0.25f, 0.2f));
-                            GameAudio.PlayAt("sfx_s1_zip_rope_snap", PerchPoint(), 1f, 1f, hitClip != null ? hitClip : TempSfx.Thud);
+                            // 플레이어 노리기면 쪼인 사람이 손을 놓침 (둘 다 추락)
+                            var hitAt = PerchPoint(i);
+                            if (HazardTarget(i) == PlayerRole.None) Spawn(woodVfx, hitAt, new Color(0.6f, 0.4f, 0.2f));
+                            Spawn(featherVfx, hitAt, new Color(1f, 0.25f, 0.2f));
+                            GameAudio.PlayAt("sfx_s1_zip_rope_snap", hitAt, 1f, 1f, hitClip != null ? hitClip : TempSfx.Thud);
                             Hit?.Invoke(i);
                         }
                     }
@@ -1248,16 +1358,20 @@ namespace VaroGO.Client
                     {
                         // 갉아먹기: 밧줄 위에 앉아 부리로 쪼는 중. 나무 부스러기·쪼는 소리
                         b.phase = ZipHazardPhase.Gnawing;
-                        b.gnaw01 = Mathf.Clamp01((pt - lead) / Mathf.Max(0.1f, c.gnawTime));
-                        b.timeToImpact = Mathf.Max(0f, lead + c.gnawTime - pt);
-                        var perch = PerchPoint();
-                        var peckFace = Quaternion.LookRotation(FlatForward * -1f, Vector3.up) * Quaternion.Euler(8f, 0f, 0f); // 도르래 위에 앉아 뒤(손잡이 끈) 쪽을 봄, 쪼기는 머리만
+                        b.gnaw01 = Mathf.Clamp01((pt - lead) / Mathf.Max(0.1f, LatchSeconds));
+                        b.timeToImpact = Mathf.Max(0f, lead + LatchSeconds - pt);
+                        var perch = PerchPoint(i);
+                        bool onPlayer = HazardTarget(i) != PlayerRole.None;
+                        // 플레이어: 머리 위에서 앞을 보며 정수리를 쪼아 내림
+                        var peckFace = onPlayer ? Quaternion.LookRotation(FlatForward, Vector3.up) * Quaternion.Euler(20f, 0f, 0f)
+                                                : Quaternion.LookRotation(FlatForward * -1f, Vector3.up) * Quaternion.Euler(8f, 0f, 0f); // 도르래 위에 앉아 뒤(손잡이 끈) 쪽을 봄, 쪼기는 머리만
                         PoseBird(b, perch + Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.03f), peckFace, 2.5f, false, 0f);
                         if (b.head != null) b.head.localRotation = Quaternion.Euler(Mathf.Max(0f, Mathf.Sin(Time.time * 16f)) * 40f, 0f, 0f);
                         if (Time.time >= b.nextChipAt)
                         {
                             b.nextChipAt = Time.time + 0.3f;
-                            if (nibbleVfx != null) Spawn(nibbleVfx, perch, Color.clear); else FlightFx.Burst(perch, new Color(0.55f, 0.38f, 0.2f), 0.7f, 0.35f);
+                            if (onPlayer) FlightFx.Burst(perch, new Color(1f, 0.85f, 0.4f), 0.5f, 0.25f); // 머리 쪼기: 작은 별 튐 (나무 부스러기 X)
+                            else if (nibbleVfx != null) Spawn(nibbleVfx, perch, Color.clear); else FlightFx.Burst(perch, new Color(0.55f, 0.38f, 0.2f), 0.7f, 0.35f);
                             if (!GameAudio.Has("sfx_s1_woodpecker_gnaw")) AudioSource.PlayClipAtPoint(TempSfx.Click, perch, 0.35f + 0.4f * b.gnaw01);
                             else GameAudio.PlayAtEvery(b, 1.5f, "sfx_s1_woodpecker_gnaw", perch, 0.5f + 0.4f * b.gnaw01);
                         }
@@ -1309,7 +1423,7 @@ namespace VaroGO.Client
         // 피한 새: 날아오던 방향 그대로 빈 자리를 지나 반대편으로 (살짝 위로 솟구침)
         Vector3 DodgeFlyDir(int i)
         {
-            var dir = AimPoint() - HazardHome(i);
+            var dir = AimPoint(i) - HazardHome(i);
             dir.y = Mathf.Max(dir.y, 0f);
             if (dir.sqrMagnitude < 1e-4f) dir = FlatForward;
             return dir.normalized * 11f + Vector3.up * 2f;

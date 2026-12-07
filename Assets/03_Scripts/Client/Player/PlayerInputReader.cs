@@ -10,8 +10,8 @@ namespace VaroGO.Client
         [SerializeField] InputActionAsset actions;
 
         InputActionMap map;
-        InputAction move, look, jump, interact, push, fastTravel, ping, prone;
-        bool jumpPressed, interactPressed, pushPressed, pronePressed;
+        InputAction move, look, jump, interact, push, fastTravel, ping, prone, drop;
+        bool jumpPressed, interactPressed, pushPressed, pronePressed, dropPressed;
 
         // C2-03: 파트너 끊김 화면 등 UI가 떠 있으면 true. 입력을 모두 무시하고 커서를 풀어 둔다
         public static bool Blocked;
@@ -54,6 +54,7 @@ namespace VaroGO.Client
             fastTravel = map.FindAction("FastTravel", false); // C2-08
             ping = map.FindAction("Ping", false);
             prone = map.FindAction("Prone", false);
+            drop = map.FindAction("Drop", false); // 든 돌 내려놓기 (G / 패드 Y)
             GameSettings.ApplyBindings(map); // 옵션 창에서 바꾼 조작키
             GameSettings.BindingsChanged += OnBindingsChanged;
         }
@@ -87,11 +88,13 @@ namespace VaroGO.Client
             map.Disable();
             Move = Look = PingLook = Vector2.zero;
             PingHeld = PushHeld = InteractHeld = ProneHeld = false;
-            jumpPressed = interactPressed = pushPressed = pronePressed = false;
+            jumpPressed = interactPressed = pushPressed = pronePressed = dropPressed = false;
         }
 
         // 한 에디터 2인 테스트(DuoPlaytest) 전용: 켜면 키보드·패드를 읽지 않고 SetDebugInput 값만 쓴다
         [System.NonSerialized] public bool DebugDriven;
+
+        public void DebugDrop() => dropPressed = true; // 테스트용: 놓기 키를 누른 것처럼
 
         public void SetDebugInput(Vector2 moveValue, bool jumpNow, bool interactNow, bool interactHeld, bool pushNow, bool pushHeld)
         {
@@ -123,7 +126,7 @@ namespace VaroGO.Client
             {
                 Move = Look = PingLook = Vector2.zero;
                 PingHeld = PushHeld = InteractHeld = ProneHeld = false;
-                jumpPressed = interactPressed = pushPressed = pronePressed = false;
+                jumpPressed = interactPressed = pushPressed = pronePressed = dropPressed = false;
                 Cursor.lockState = CursorLockMode.None;
                 return;
             }
@@ -141,6 +144,7 @@ namespace VaroGO.Client
             PushHeld = push != null && push.IsPressed();
             InteractHeld = interact.IsPressed();
             if (prone != null && prone.WasPressedThisFrame()) pronePressed = true;
+            if (drop != null && drop.WasPressedThisFrame()) dropPressed = true;
             ProneHeld = prone != null && prone.IsPressed();
 
             var keyboard = Keyboard.current;
@@ -163,6 +167,26 @@ namespace VaroGO.Client
             bool pressed = interactPressed;
             interactPressed = false;
             return pressed;
+        }
+
+        /// <summary>든 돌 내려놓기 키(Drop)를 눌렀는지 (한 번 읽으면 비움)</summary>
+        public bool ConsumeDrop()
+        {
+            bool pressed = dropPressed;
+            dropPressed = false;
+            return pressed;
+        }
+
+        /// <summary>안내 문구용: 지금 바인딩된 놓기 키 이름 (기본 G)</summary>
+        public string DropKeyName
+        {
+            get
+            {
+                if (drop == null) return "G";
+                string s = drop.GetBindingDisplayString(InputBinding.DisplayStringOptions.DontIncludeInteractions);
+                int bar = s.IndexOf('|'); if (bar > 0) s = s.Substring(0, bar).Trim();
+                return string.IsNullOrEmpty(s) ? "G" : s;
+            }
         }
 
         public bool ConsumeProne()

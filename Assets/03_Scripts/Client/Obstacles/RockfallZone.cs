@@ -452,11 +452,14 @@ namespace VaroGO.Client
             var c = Cfg;
             int n = s.SlotCount;
             bool anyone = false;
+            int nearCount = 0;
             foreach (var p in PlayerController.All)
             {
                 if (p == null || (GameServices.IsOnline && p.Role == PlayerRole.None)) continue;
-                if (NearPath(p.transform.position, c.activateMargin)) { anyone = true; break; }
+                if (NearPath(p.transform.position, c.activateMargin)) { anyone = true; nearCount++; }
             }
+            // 두 명이 다 구간 안이면 돌 간격을 Duo Interval Cut만큼 줄인다 (0.5초 아래로는 안 줄임)
+            float interval = nearCount >= 2 ? Mathf.Max(0.5f, c.streamInterval - c.duoIntervalCut) : c.streamInterval;
             if (anyone) lastSeenPlayers = Time.time;
             for (int i = 0; i < n; i++) seqCounter = Mathf.Max(seqCounter, s.Seq(i));
 
@@ -530,7 +533,7 @@ namespace VaroGO.Client
 
             // 새 돌: 근처에 사람이 있고, 아무도 안 버티고, 들어오는 돌이 없고, 간격이 지났을 때
             if (!anyone && Time.time - lastSeenPlayers > c.idleTimeout) return;
-            if (block || entering || now < gapUntil || now - lastSpawnAt < c.streamInterval) return;
+            if (block || entering || now < gapUntil || now - lastSpawnAt < interval) return;
             for (int i = 0; i < n; i++)
             {
                 if (Busy(s.Phase(i))) continue;
@@ -802,7 +805,7 @@ namespace VaroGO.Client
                     g.carrier.SetParent(transform, true);
                     g.carrier.rotation = Quaternion.LookRotation(-DownFlat, Vector3.up);
                     g.lat = Mathf.Clamp(LatOf(p.transform.position), -pathWidth * 0.5f + 0.4f, pathWidth * 0.5f - 0.4f);
-                    g.carrier.position = TopPos + Down * (rockS + c.rockRadius + 0.3f) + Side * g.lat;
+                    g.carrier.position = TopPos + Down * (rockS + c.rockRadius - 0.1f) + Side * g.lat;
                     p.SetSeat(g.carrier, false);
                     FireTrigger(p, RockBlockHitHash);
                     hitStopUntil = Time.time + c.catchHitStop;
@@ -811,7 +814,7 @@ namespace VaroGO.Client
                     if (catchImpulse != null) catchImpulse.GenerateImpulse();
                 }
                 // 돌이 점점 밀고 내려감 → 버티는 사람도 같이 밀려남
-                if (Time.time >= hitStopUntil) g.carrier.position = TopPos + Down * (rockS + c.rockRadius + 0.3f) + Side * g.lat;
+                if (Time.time >= hitStopUntil) g.carrier.position = TopPos + Down * (rockS + c.rockRadius - 0.1f) + Side * g.lat;
                 float left = c.maxHoldDuration - (float)(now - s.PhaseStart(g.slot));
                 if (left <= 0f) { int slot = g.slot, seq = g.seq; s.RequestRelease(slot, role, seq, true); EndGuard(p, false, true); StartPush(p, slot, seq); return; } // 가드 브레이크
                 if (!held || dodge || p.IsDead) { s.RequestRelease(g.slot, role, g.seq, false); EndGuard(p, true, false); return; } // 놓기 → 비킴
@@ -867,13 +870,16 @@ namespace VaroGO.Client
             bool has = RockNow(push.slot, now, out _, out float rs, out var ph);
             bool end = Time.time >= push.until || p.IsDead || p.Seat != push.carrier || s.Seq(push.slot) != push.seq || !has
                        || ph == RockPhase.Dropping || ph == RockPhase.PushedRight || ph == RockPhase.PushedLeft;
+            // 돌이 길 끝까지 와서 틈으로 떨어지기 시작 = 같이 밀려 온 사람도 길 끝 너머(틈)로 밀려 나간다
+            bool offEdge = has && ph == RockPhase.Dropping && s.Seq(push.slot) == push.seq;
             if (has && (ph == RockPhase.Moving || ph == RockPhase.Held || ph == RockPhase.Queued || ph == RockPhase.Falling))
             {
                 float ps = Mathf.Min(L, rs + Cfg.rockRadius + 0.25f);
                 push.carrier.position = TopPos + Down * ps + Side * push.lat;
-                if (ps >= L) end = true;
+                if (ps >= L) { end = true; offEdge = true; }
             }
-            if (end) EndPush(p, true);
+            if (end && offEdge && !p.IsDead) EndPushOffEdge(p);
+            else if (end) EndPush(p, true);
         }
 
         void EndPush(PlayerController p, bool tumble)
@@ -886,7 +892,9 @@ namespace VaroGO.Client
                 if (p.Seat == push.carrier)
                 {
                     p.SetSeat(null);
-                    p.Teleport(p.transform.position, push.carrier.rotation);
+                    // Teleport를 쓰지 않는다: 온라인에서 틱 밖 Teleport는 다음 틱에 다시 적용되며 속도를 0으로 지워
+                    // 바로 뒤 Launch(튕김)가 사라진다 → 끝에서 밀려도 안 떨어지던 원인 (2026-12-07). 방향만 맞춘다
+                    p.transform.rotation = push.carrier.rotation;
                     // 돌 판정 우선: 돌이 그대로 지나가므로 가까운 가장자리 쪽 옆으로 튕겨 나간다
                     if (tumble)
                     {
@@ -896,6 +904,19 @@ namespace VaroGO.Client
                 }
             }
             if (push.carrier != null) Destroy(push.carrier.gameObject);
+        }
+
+        // 길 끝에서 밀림이 끝남: 옆이 아니라 앞(경사로 아랫끝 틈) 쪽으로 밀어낸다. 옆으로 튕기면 끝 근처 땅에 내려앉아 안 떨어지는 자리가 있었다 (2026-12-07)
+        void EndPushOffEdge(PlayerController p)
+        {
+            if (!pushes.TryGetValue(p, out var push)) return;
+            EndPush(p, false); // 좌석에서 내림 (위치 = 길 끝 가장자리의 운반체 자리, Teleport 없음)
+            if (p.Seat != null) return;
+            p.transform.rotation = Quaternion.LookRotation(DownFlat, Vector3.up);
+            bool ok = p.Launch(DownFlat * Cfg.endPushSpeed + Vector3.up * Cfg.endPushUp);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Debug.Log($"[Rockfall] {p.name} 길 끝에서 틈으로 밀려남 (Launch {(ok ? "OK" : "실패")})");
+#endif
         }
 
         // ---------- 애니메이션 ----------

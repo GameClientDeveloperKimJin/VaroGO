@@ -10,7 +10,8 @@ namespace VaroGO.Shared
 
     // 새 값은 맨 뒤에만 추가한다 (계약명세 R7)
     public enum PlayerEvent { Died, Respawned, KnockbackLight, KnockbackHeavy, Landed, HitInvisible, Jumped, Pushed,
-        LedgeGrab, LedgeClimb, Bound, Freed, PickedUp, Thrown }  // P18
+        LedgeGrab, LedgeClimb, Bound, Freed, PickedUp, Thrown,  // P18
+        PutDown }  // G 놓기: 줍기 역재생 시작 (2026-12-07, 끝에 추가 — 기존 값 번호 그대로)
 
     // 내 PC의 역할. 오프라인: 디버그 키로 전환 / 온라인: 서버가 배정
     public interface IRoleProvider

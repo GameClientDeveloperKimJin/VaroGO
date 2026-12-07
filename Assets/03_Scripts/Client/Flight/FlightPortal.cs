@@ -45,6 +45,18 @@ namespace VaroGO.Client
 
         public string FlightScenePath => flightScenePath;
 
+        /// <summary>대기 알약 UI(ZipRopeUI)가 있으면 true → 아래 임시 글자를 끈다.</summary>
+        public static bool HasWaitUi;
+        static int waitFrame = -10, waitInside, waitNeeded;
+
+        /// <summary>내가 포탈 안에서 파트너를 기다리는 중이면 true (안에 있는 사람 수 / 필요한 수).</summary>
+        public static bool TryGetWaiting(out int insideCount, out int neededCount)
+        {
+            insideCount = waitInside;
+            neededCount = waitNeeded;
+            return Time.frameCount - waitFrame <= 1;
+        }
+
         void Awake()
         {
             var target = stateObject != null ? stateObject : (GetComponent<ISwitchState>() != null ? gameObject : null);
@@ -79,6 +91,7 @@ namespace VaroGO.Client
 
             if (!launched)
             {
+                if (localInside && inside < needed) { waitFrame = Time.frameCount; waitInside = inside; waitNeeded = needed; }
                 Subscribe(requireInteract && ready && localInside ? LocalPlayer() : null);
                 Vector3 point = promptPoint != null ? promptPoint.position
                     : spinVisual != null ? spinVisual.position : transform.position + Vector3.up * (height * 0.5f);
@@ -163,12 +176,16 @@ namespace VaroGO.Client
             return d.sqrMagnitude <= radius * radius;
         }
 
-        // 상호작용 표시 UI가 있으면 E 안내는 그쪽이 띄운다. 파트너 기다림 안내는 계속 글자로
+        // UI가 없을 때만 쓰는 임시 글자. 상호작용 표시 UI가 있으면 E 안내, 대기 알약 UI가 있으면 기다림 안내는 그쪽이 띄운다
         void OnGUI()
         {
             if (launched || !localInside) return;
             string text;
-            if (inside < needed) text = "파트너를 기다리는 중… (1/2)";
+            if (inside < needed)
+            {
+                if (HasWaitUi) return;
+                text = "파트너를 기다리는 중… (1/2)";
+            }
             else if (requireInteract && !InteractPrompt.HasUi) text = "E: 포탈로 들어가기";
             else return;
             style ??= new GUIStyle(GUI.skin.box) { fontSize = 18, alignment = TextAnchor.MiddleCenter };

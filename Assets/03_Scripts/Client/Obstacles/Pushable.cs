@@ -30,6 +30,8 @@ namespace VaroGO.Client
         [Tooltip("받침이 없을 때 떨어지는 중력 가속도")]
         [SerializeField] float fallGravity = 20f;
         [SerializeField] float maxFallSpeed = 20f;
+        [Tooltip("공 모양(Sphere Collider) 바위의 받침 판정 폭 (반지름 대비 비율). 가운데 아래 이 폭 안에 땅이 없으면 떨어진다. 1 = 공을 감싼 네모 전체(예전: 구덩이 위에서도 양쪽 가장자리에 걸려 공중에 뜸). 상자 모양은 영향 없음")]
+        [SerializeField, Range(0.05f, 1f)] float sphereSupportRatio = 0.3f;
         [Tooltip("이 거리보다 아래로 떨어지면 처음 자리로 돌아온다 (m)")]
         [SerializeField] float resetFallDistance = 30f;
         [Tooltip("상태 오브젝트. 비우면 자기 자신")]
@@ -237,6 +239,15 @@ namespace VaroGO.Client
 
         // dir 방향으로 dist만큼 갈 수 있는가. 바닥(위를 보는 면)은 옆으로 갈 때 막지 않는다
         // SweepTest는 이미 맞닿은 면(거리 0)을 못 찾아 바닥에 놓인 채 빠져 버린다. 조금 줄인 상자를 중심에서 쏜다
+        bool IsSphere
+        {
+            get
+            {
+                foreach (var c in solids) if (c != null && !(c is SphereCollider)) return false;
+                return true;
+            }
+        }
+
         bool Free(Vector3 dir, float dist, bool sideways)
         {
             const float margin = 0.05f;
@@ -244,6 +255,12 @@ namespace VaroGO.Client
             Bounds b = solids[0].bounds;
             for (int i = 1; i < solids.Length; i++) b.Encapsulate(solids[i].bounds);
             Vector3 half = Vector3.Max(b.extents - Vector3.one * margin, Vector3.one * 0.01f);
+            // 공 모양 바위는 가운데 아래만 받침으로 본다 (네모 상자로 보면 가장자리·구덩이 위에 떠 있음)
+            if (!sideways && dir.y < 0f && IsSphere)
+            {
+                half.x = Mathf.Max(0.05f, half.x * sphereSupportRatio);
+                half.z = Mathf.Max(0.05f, half.z * sphereSupportRatio);
+            }
             int count = Physics.BoxCastNonAlloc(b.center, half, dir, castHits, Quaternion.identity, dist + margin, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {

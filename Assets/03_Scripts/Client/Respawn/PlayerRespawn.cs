@@ -27,6 +27,9 @@ namespace VaroGO.Client
         [SerializeField] float pushedDeathWindow = 3f;
         [Tooltip("사망 원인 메시지를 부활 후 더 보여주는 시간 (초)")]
         [SerializeField] float deathMessageDuration = 2f;
+        [Tooltip("부활 직후 이 시간(초) 동안은 높이·KillZone 사망을 무시한다. 온라인에서 틱 밖 순간이동이 다음 틱까지 잠깐 예전(떨어진) 위치로 되돌려져, 부활하자마자 한 번 더 죽고 두 번 부활하던 문제 방지")]
+        [SerializeField] float respawnGrace = 0.5f;
+        float respawnGraceUntil = float.NegativeInfinity;
 
         // C2-04: 재접속하면 코스 씬이 처음부터 다시 열린다. 로컬이 된 직후 이 시간 안에
         // 공용 체크포인트가 활성이면(= 이어서 하는 중) 그 지점으로 옮긴다. 새 게임은 ActiveOrder가 -1이라 그대로
@@ -61,6 +64,15 @@ namespace VaroGO.Client
         void Awake()
         {
             player = GetComponent<PlayerController>();
+            // 어디서 부활시키든(체크포인트·짚라인 추락 등) 부활 직후 잠깐은 다시 죽지 않게
+            player.EventRaised += e =>
+            {
+                if (!player.IsLocal) return;
+                if (e == PlayerEvent.Respawned) respawnGraceUntil = Time.time + respawnGrace;
+                // Kill()을 거치지 않고 PlayerController.Die()로 바로 죽어도(가시 넝쿨 둘 다 묶임 등) 부활 대기를 처음부터 센다.
+                // 예전엔 지난 죽음의 타이머가 남아 다음 프레임에 바로 부활 → 상대 PC가 죽음을 못 보고 지나갔다 (2026-12-07 #16)
+                if (e == PlayerEvent.Died) deathTimer = 0f;
+            };
             startPosition = transform.position;
             startRotation = transform.rotation;
         }
@@ -79,7 +91,7 @@ namespace VaroGO.Client
 
         void OnTriggerEnter(Collider other)
         {
-            if (other.CompareTag(KillZoneTag)) Kill();
+            if (other.CompareTag(KillZoneTag) && Time.time >= respawnGraceUntil) Kill();
         }
 
         public void Kill()
@@ -155,7 +167,7 @@ namespace VaroGO.Client
                 fadeAlpha = Mathf.MoveTowards(fadeAlpha, 0f, Time.deltaTime / Mathf.Max(0.01f, fadeInDuration));
                 // 씬에 StageKillHeight가 있으면 그 값을 쓴다 (씬마다 바닥 높이가 다름)
                 float limit = StageKillHeight.Current ?? killHeight;
-                if (transform.position.y < limit && Time.time >= heightKillSuppressedUntil) Kill();
+                if (transform.position.y < limit && Time.time >= heightKillSuppressedUntil && Time.time >= respawnGraceUntil) Kill();
             }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

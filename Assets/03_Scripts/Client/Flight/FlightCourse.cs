@@ -77,6 +77,8 @@ namespace VaroGO.Client
         [SerializeField] Vector3 raftHalfExtents = new Vector3(1.5f, 0.6f, 2f);
 
         [Header("내구도")]
+        [Tooltip("한 번 부딪힐 때 깎이는 내구도 (최대 내구도는 상태 오브젝트의 Max Durability). 2026-12-07 KJ: 1 → 2 (피격 데미지 2배)")]
+        [SerializeField, Min(1)] int damagePerHit = 2;
         [Tooltip("한 번 맞은 뒤 무적 시간 (초)")]
         [SerializeField, Min(0f)] float hitProtection = 1.5f;
         [Tooltip("내구도 0이 된 뒤 다시 시작까지 (초)")]
@@ -450,7 +452,7 @@ namespace VaroGO.Client
                 protectUntil = SwitchStates.Now + hitProtection;
                 // 부딪히면 속도가 기본으로 돌아간다 (여기서부터 다시 가속)
                 state.SetSegment(SwitchStates.Now, s);
-                int left = Mathf.Max(0, state.Durability - 1);
+                int left = Mathf.Max(0, state.Durability - damagePerHit);
                 if (left <= 0) state.SetPhase(FlightPhase.Failed, SwitchStates.Now, 0, state.Attempt);
                 else state.SetPhase(FlightPhase.Flying, state.PhaseStartTime, left, state.Attempt);
                 break;

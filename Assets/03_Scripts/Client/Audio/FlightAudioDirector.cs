@@ -53,10 +53,10 @@ namespace VaroGO.Client
         void Start()
         {
             foreach (var t in Tracks) bgm[t] = GameAudio.Loop(FileOf(t), AudioKind.Bgm, 0f, BgmIn);
-            wind = GameAudio.Loop("amb_flt_wind", AudioKind.Sfx, 0f, 1.5f);
-            calmWind = GameAudio.Loop("amb_flt_calm_wind", AudioKind.Sfx, 0f, 2f);
-            storm = GameAudio.Loop("amb_flt_storm", AudioKind.Sfx, 0f, 2f);
-            raft = GameAudio.Loop("amb_flt_raft", AudioKind.Sfx, 0f, 1.5f);
+            wind = GameAudio.Loop("amb_flt_wind", AudioKind.Bgm, 0f, 1.5f);
+            calmWind = GameAudio.Loop("amb_flt_calm_wind", AudioKind.Bgm, 0f, 2f);
+            storm = GameAudio.Loop("amb_flt_storm", AudioKind.Bgm, 0f, 2f);
+            raft = GameAudio.Loop("amb_flt_raft", AudioKind.Bgm, 0f, 1.5f);
         }
 
         void OnDestroy()
