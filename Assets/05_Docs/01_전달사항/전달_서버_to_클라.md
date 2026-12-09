@@ -70,7 +70,7 @@
 | 항목 | 내용 |
 | --- | --- |
 | 날짜 | 2026-11-07 |
-| 상태 | 미확인 |
+| 상태 | 확인함 |
 | 파일 | 서버 `NetBootstrap.cs`·`NetSession.cs`·`BootUI.cs` (수정) / 새 `Assets/03_Scripts/Server/Lobby/` `LobbyUI`·`LobbyMessageView`·`RoomStageView`·`TitleStartLink`·`LobbyUiUtil` / `LobbyScene.unity`·`TitleScene.unity` 컴포넌트 추가 |
 
 - **무엇을**: 로비 기획서 v0.1 흐름을 서버에 구현하고 클라 UI에 **컴포넌트만 추가**해 연결했다. 오브젝트 이름·배치·클라 인스펙터 연결(팝업 켜기/끄기)은 그대로다.

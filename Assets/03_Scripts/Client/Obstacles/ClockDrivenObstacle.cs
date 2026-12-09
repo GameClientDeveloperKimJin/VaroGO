@@ -59,6 +59,9 @@ namespace VaroGO.Client
             return ((p1 + r1 * local) - (p0 + r0 * local)) / (float)(2.0 * VelocitySampleDelta);
         }
 
+        /// <summary>위에 선 플레이어에게 전해 줄 이동. 기본은 발판 이동 그대로 (싣고 간다). 싣지 않는 발판은 재정의한다</summary>
+        public virtual Vector3 RiderVelocityAt(Vector3 worldPoint) => GetVelocityAt(worldPoint);
+
         // 음수 시간에서도 0 ~ period 사이 값
         protected static double Repeat(double t, double period) => t - System.Math.Floor(t / period) * period;
     }

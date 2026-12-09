@@ -9,15 +9,18 @@ namespace VaroGO.Client.EditorTools
     // 사다리꼴 오르막 가운데를 폭 ±5m 통로로 막고, 대피 홈 6개를 번갈아 새로 판다 (왼쪽 k=0·2·4, 오른쪽 k=1·3·5, z 303+10k).
     // 홈 입구에는 물건만 막는 투명 벽(DebrisBlocker). 기존 홈 12개·난간 조각은 끈다(지우지 않음).
     // 예고 원판 방향 화살표와 떨어질 자리 원판도 만든다. 다시 실행하면 지우고 새로 만든다. 겉모습은 Stage2Dresser.Dress("Z7").
+    // 2026-12-09: 오르막 아래 낭떠러지(BuildPit) 추가.
     public static class Stage2Z7Corridor
     {
         public const float Half = 5f, RefugeDepth = 3.5f, RefugeHalfLen = 2f, WallThick = 1.2f;
         const float Slope = 0.2f; // 오르막 기울기 (z 1m당 높이 0.2m, y = 9 + (z-298)×0.2)
         const string HazardMat = "Assets/04_Resources/KIMJIN_ArtWork/VFX/Materials/M_VFX_HazardMarker.mat";
 
-        public static float RampY(float z) => 9f + (z - 298f) * Slope;
-        static float TrapHalf(float z) => 12f - (z - 298f) * (12f - 4.25f) / 60f;
-        public static float RefugeZ(int k) => 303f + 10f * k;
+        // 2026-12-09 Z6 확장: Z7 전체가 z +14.4, y +1.35 (Stage2GimmickSetup.Z6Shift). 아래 숫자는 옮기기 전 값 + DZ/DY
+        const float DZ = 14.4f, DY = 1.35f;
+        public static float RampY(float z) => 9f + DY + (z - (298f + DZ)) * Slope;
+        static float TrapHalf(float z) => 12f - (z - (298f + DZ)) * (12f - 4.25f) / 60f;
+        public static float RefugeZ(int k) => 303f + DZ + 10f * k;
         public static float RefugeSide(int k) => k % 2 == 0 ? -1f : 1f;
 
         [MenuItem("VaroGO/Stage2/Z7 통로·대피 홈 만들기")]
@@ -47,15 +50,15 @@ namespace VaroGO.Client.EditorTools
                 // 이 쪽 홈 z 구간
                 var cuts = new System.Collections.Generic.List<Vector2>();
                 for (int k = 0; k < 6; k++) if (RefugeSide(k) == side) cuts.Add(new Vector2(RefugeZ(k) - RefugeHalfLen, RefugeZ(k) + RefugeHalfLen));
-                float z = 296f;
+                float z = 296f + DZ;
                 foreach (var c in cuts) { walls += Run(root, wallsMat, side, z, c.x); z = c.y; }
-                walls += Run(root, wallsMat, side, z, 360f);
+                walls += Run(root, wallsMat, side, z, 360f + DZ);
             }
             // Z7 입구 연결 바닥(Z7_Link, x ±6, z 292~298) 양옆: 넉백으로 옆 낭떠러지에 떨어지지 않게 벽 (평가 1회차)
             for (int s = 0; s < 2; s++)
             {
                 float side = s == 0 ? -1f : 1f;
-                Box(root, "Link_Wall_" + (side < 0 ? "L" : "R"), wallsMat, new Vector3(side * (6f + WallThick * 0.5f), 11f, 293.5f), new Vector3(WallThick, 6f, 5.2f), false);
+                Box(root, "Link_Wall_" + (side < 0 ? "L" : "R"), wallsMat, new Vector3(side * (6f + WallThick * 0.5f), 11f + DY, 293.5f + DZ), new Vector3(WallThick, 6f, 5.2f), false);
                 walls++;
             }
             // 홈: 기울어진 바닥 + 양옆 벽 + 뒷벽, 입구 투명 벽, 위치 표시
@@ -103,16 +106,111 @@ namespace VaroGO.Client.EditorTools
                 var mr = disc.GetComponent<MeshRenderer>(); mr.sharedMaterial = hz; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 land.gameObject.SetActive(false);
                 var so = new SerializedObject(dc);
-                so.FindProperty("warningArrow").objectReferenceValue = arrow;
+                // 예고 화살표(warningArrow)는 2026-12-04 롤러 모양 유령으로 바뀌며 없어졌다 → 있을 때만 연결
+                var arrowProp = so.FindProperty("warningArrow");
+                if (arrowProp != null) arrowProp.objectReferenceValue = arrow;
                 so.FindProperty("landingMarker").objectReferenceValue = land;
-                // 평가 2회차 (사용자 결정): Z7을 조금 쉽게 — 간격 2.2~3.6초, 비스듬 30%
-                so.FindProperty("gapSeconds").vector2Value = new Vector2(2.2f, 3.6f);
-                so.FindProperty("diagonalChance").floatValue = 0.3f;
+                so.FindProperty("diagonalChance").floatValue = 0.3f; // 평가 2회차 (사용자 결정): 비스듬 30%
                 so.ApplyModifiedProperties();
-                extra = "화살표·착지 원판 연결, 간격 2.2~3.6초, 비스듬 30%";
+                extra = "착지 원판 연결, 비스듬 30%";
             }
+            extra += "\n" + BuildPit();
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             return "통로 벽 " + walls + ", 홈 6, " + extra;
+        }
+
+        // ---- 오르막 아래 낭떠러지 (2026-12-09 빌드 테스트 피드백, 사용자 결정) ----
+        // 오르막 시작(z 298) 앞 평지를 3m 잘라 통로 폭 전체 틈을 만든다. 롤러는 여기로 떨어져 사라지고, 사람은 점프로 건넌다(평지 점프 약 4.3m).
+        // 빠지면 KillZone → CP_Z7_Entry. 다시 실행해도 같은 결과가 나온다.
+        public const float PitMinZ = 295f + DZ, PitMaxZ = 298f + DZ;
+        const float LinkMinZ = 292f + DZ, PitSpawnZ = 293.3f + DZ;
+
+        [MenuItem("VaroGO/Stage2/Z7 오르막 아래 낭떠러지 만들기")]
+        public static string BuildPit()
+        {
+            var stage = GameObject.Find("Stage02_Rough_20261127")?.transform;
+            var z7 = stage?.Find("Z7_Narrowing_Roller_Ascent");
+            var link = stage?.Find("Z6_Lava_IronSwings/Z7_Link");
+            var corridor = z7?.Find("Z7_Corridor");
+            if (z7 == null || link == null || corridor == null) return "낭떠러지: Z7_Link 또는 Z7_Corridor 없음";
+            var log = new System.Text.StringBuilder("낭떠러지 z " + PitMinZ + "~" + PitMaxZ + ": ");
+
+            // 1) 평지를 z 292~295로 줄인다
+            float len = PitMinZ - LinkMinZ;
+            Undo.RecordObject(link, "Z7 pit");
+            link.position = new Vector3(link.position.x, link.position.y, (LinkMinZ + PitMinZ) * 0.5f);
+            link.localScale = new Vector3(link.localScale.x, link.localScale.y, len);
+
+            // 2) 틈 위에 남은 바닥 겉모습(3m 타일 줄)을 지운다
+            int tiles = 0;
+            var floor = stage.Find("Stage2_Dress/Z6/Floor_Z7_Link");
+            if (floor != null)
+                for (int i = floor.childCount - 1; i >= 0; i--)
+                {
+                    var t = floor.GetChild(i);
+                    var rs = t.GetComponentsInChildren<Renderer>(true);
+                    if (rs.Length == 0) continue;
+                    var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                    if (b.center.z > PitMinZ) { Undo.DestroyObjectImmediate(t.gameObject); tiles++; }
+                }
+            log.Append("바닥 타일 " + tiles + "개 지움, ");
+
+            // 3) 체크포인트: 범위를 남은 평지에 맞추고 부활 자리를 틈에서 떼어 놓는다
+            var cp = z7.Find("CP_Z7_Entry");
+            if (cp != null)
+            {
+                var bc = cp.GetComponent<BoxCollider>();
+                if (bc != null)
+                {
+                    Undo.RecordObject(bc, "Z7 pit");
+                    float sz = Mathf.Max(0.0001f, cp.lossyScale.z);
+                    bc.size = new Vector3(bc.size.x, bc.size.y, len / sz);
+                    bc.center = new Vector3(bc.center.x, bc.center.y, ((LinkMinZ + PitMinZ) * 0.5f - cp.position.z) / sz);
+                }
+                var spawn = cp.Find("Spawn");
+                if (spawn != null) { Undo.RecordObject(spawn, "Z7 pit"); spawn.position = new Vector3(spawn.position.x, spawn.position.y, PitSpawnZ); }
+                log.Append("체크포인트 부활 자리 z " + PitSpawnZ + ", ");
+            }
+
+            // 4) 구덩이: 안쪽 벽(아래가 뚫려 보이지 않게) + 낙사 범위
+            var old = corridor.Find("Pit"); if (old) Undo.DestroyObjectImmediate(old.gameObject);
+            var pit = new GameObject("Pit").transform; Undo.RegisterCreatedObjectUndo(pit.gameObject, "Z7 pit");
+            pit.SetParent(corridor, true);
+            var wallsMat = FindMat("Walls");
+            float top = link.position.y - link.localScale.y * 0.5f; // 평지 아랫면
+            const float bottom = -2f + DY, wallX = 6.6f;
+            // 체크포인트 쪽 면, 양옆 면 (오르막 쪽은 오르막 덩어리가 y 0까지 내려와 있다)
+            Box(pit, "Pit_Wall_South", wallsMat, new Vector3(0f, (top + bottom) * 0.5f, PitMinZ - 0.6f), new Vector3(wallX * 2f + 1.2f, top - bottom, 1.2f), false);
+            for (int s = 0; s < 2; s++)
+            {
+                float side = s == 0 ? -1f : 1f;
+                Box(pit, "Pit_Wall_" + (side < 0 ? "L" : "R"), wallsMat, new Vector3(side * wallX, (8f + DY + bottom) * 0.5f, (PitMinZ + PitMaxZ) * 0.5f), new Vector3(1.2f, 8f + DY - bottom, PitMaxZ - PitMinZ + 0.1f), false);
+            }
+            var kill = new GameObject("Pit_KillZone"); Undo.RegisterCreatedObjectUndo(kill, "Z7 pit");
+            kill.transform.SetParent(pit, true);
+            kill.transform.position = new Vector3(0f, 3f + DY, (PitMinZ + PitMaxZ) * 0.5f);
+            kill.tag = "KillZone";
+            var kc = kill.AddComponent<BoxCollider>(); kc.isTrigger = true; kc.size = new Vector3(12f, 4f, PitMaxZ - PitMinZ);
+            log.Append("구덩이 벽 3 + KillZone, ");
+
+            // 5) 롤러 값: 사라지는 조건·낭떠러지 범위 + 2026-12-09 빠르기 값
+            var dc = Object.FindAnyObjectByType<DebrisCourse>();
+            if (dc != null)
+            {
+                var so = new SerializedObject(dc);
+                so.FindProperty("pitZ").vector2Value = new Vector2(PitMinZ, PitMaxZ);
+                so.FindProperty("despawnZ").floatValue = PitMinZ - 5f;   // 안전망 (보통은 높이로 사라진다)
+                so.FindProperty("despawnY").floatValue = 4f + DY;
+                so.FindProperty("activeZ").vector2Value = new Vector2(LinkMinZ, so.FindProperty("activeZ").vector2Value.y);
+                so.FindProperty("gapSeconds").vector2Value = new Vector2(1.0f, 1.8f);
+                so.FindProperty("giantChance").floatValue = 0.35f;
+                so.FindProperty("launchSpeed").vector2Value = new Vector2(4f, 7f);
+                so.FindProperty("rollSpeed").vector2Value = new Vector2(10f, 13f);
+                so.ApplyModifiedProperties();
+                log.Append("롤러: 간격 1.0~1.8초, 거대 35%, 출발 4~7m/s, 굴림 10~13m/s");
+            }
+            EditorSceneManager.MarkSceneDirty(link.gameObject.scene);
+            return log.ToString();
         }
 
         // 한쪽 통로 벽 z0~z1. 꼭대기 쪽은 오르막이 ±5m보다 좁아 그 폭을 따른다. 4m 단위로 나눠 높이를 계단처럼 맞춘다.

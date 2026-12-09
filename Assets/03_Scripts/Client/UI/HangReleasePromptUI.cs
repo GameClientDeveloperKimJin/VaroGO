@@ -16,6 +16,8 @@ namespace VaroGO.Client
         [SerializeField] Sprite pillSprite;
         [SerializeField] Sprite keySprite;
         [SerializeField] string label = "놓고 떨어지기";
+        [Tooltip("키 그림 위에 쓰는 글자 (Space, E 등)")]
+        [SerializeField] string keyText = "Space";
 
         [Header("크기 (기준 해상도 1920×1080)")]
         [SerializeField] float height = 56f;
@@ -33,7 +35,15 @@ namespace VaroGO.Client
         PlayerController owner;
         RectTransform root;
 
+        bool manualVisible;
+
         public void Bind(PlayerController p) => owner = p;
+
+        /// <summary>
+        /// 플레이어에 묶지 않고 쓰는 경우(Z1 관측 장치의 "[E] 돌아가기" 등): 띄우는 쪽이 직접 켜고 끈다.
+        /// 메뉴·일시정지 중에는 켜 두어도 숨는다.
+        /// </summary>
+        public void SetVisible(bool on) => manualVisible = on;
 
         void Awake()
         {
@@ -43,7 +53,7 @@ namespace VaroGO.Client
 
         void LateUpdate()
         {
-            bool on = owner != null && owner.HangReleasePrompt
+            bool on = (owner != null ? owner.HangReleasePrompt : manualVisible)
                 && !PlayerInputReader.MenuOpen && !PlayerInputReader.PauseOpen;
             if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
         }
@@ -94,7 +104,8 @@ namespace VaroGO.Client
             kt.anchorMin = Vector2.zero;
             kt.anchorMax = Vector2.one;
             kt.offsetMin = kt.offsetMax = Vector2.zero;
-            Text(kt, "Space", Mathf.Round(k * 0.42f), keyTextColor);
+            // 한 글자 키(E)는 글자를 키우고, 긴 글자(Space)는 기존 크기
+            Text(kt, keyText, Mathf.Round(k * (keyText != null && keyText.Length <= 1 ? 0.6f : 0.42f)), keyTextColor);
 
             var lbl = NewRect("Label", root);
             lbl.gameObject.AddComponent<LayoutElement>().preferredHeight = height;

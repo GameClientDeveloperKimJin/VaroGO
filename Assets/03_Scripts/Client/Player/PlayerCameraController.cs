@@ -38,6 +38,8 @@ namespace VaroGO.Client
             }
 
             if (input == null || !input.enabled) return;
+            // 엎드리기 1인칭 동안은 그쪽이 시선을 돌린다 (두 카메라가 같은 입력으로 따로 돌면 일어날 때 방향이 튄다)
+            if (ProneFirstPersonCamera.DrivesLook(input)) return;
 
             Vector2 delta = input.LookIsPointer
                 ? input.Look * (tuning.mouseSensitivity * GameSettings.MouseSensitivity) // 옵션 창 마우스 감도 (1 = 튜닝 그대로)

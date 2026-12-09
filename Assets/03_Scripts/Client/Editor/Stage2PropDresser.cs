@@ -77,6 +77,8 @@ namespace VaroGO.Client.EditorTools
             }
             foreach (var mr in parent.GetComponentsInChildren<MeshRenderer>(true))
                 GameObjectUtility.SetStaticEditorFlags(mr.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+            // 리프트 가이드·매달린 레일 같은 장식은 원래 충돌이 없다 → Z2는 겉모습 크기로 충돌 상자를 다시 만든다 (2026-12-09)
+            log.AppendLine("Z2 장식 충돌: " + Stage2Z2Collision.Build());
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             return string.Join(", ", counts.Select(kv => kv.Key + " " + kv.Value)) + "\n" + log;
         }
@@ -414,13 +416,10 @@ namespace VaroGO.Client.EditorTools
                 sb.AppendLine("발판 " + pads);
             }
 
-            // Z8 골 표시: 보라 수정 마법진 (높이 0.15, 발광)
+            // Z8 골 표시: 가운데 마법진은 두지 않는다 (사용자 결정 2026-12-09). 원래 도형만 숨긴다
             foreach (var t in targets.Where(t => t.name == "GoalMarker"))
             {
-                if (Visual("Z8_GoalCircle") == null) break;
-                var bb = t.GetComponent<Renderer>().bounds;
-                Place(Visual("Z8_GoalCircle"), parent, bb.center, bb.min.y, Quaternion.identity, bb.size.x, 0.15f).name = "GoalCircle";
-                Stage2Dresser.Hide(t); sb.AppendLine("골 1");
+                Stage2Dresser.Hide(t); sb.AppendLine("골 표시 숨김 1");
             }
 
             // 깃발: 천(Banner) + 막대(Banner_Rod) + 문장(Diamond_Emblem) → 깃발 모델 하나. 천 재질 이름(Blue/Red)으로 색

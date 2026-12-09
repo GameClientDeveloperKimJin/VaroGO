@@ -57,11 +57,11 @@ namespace VaroGO.Client.EditorTools
             // Z5 미로: 벽(SquareRoom_ReinforcedWall)은 붕괴 때 내려앉으므로 겉모습을 벽의 자식으로 단다. 방 바닥은 6m 모듈(개수 절반 이하).
             new Zone { name = "Z5", roots = new[] { "Z3_Z5_Link/Split_Link", "Z3_Z5_Link/A_Approach", "Z3_Z5_Link/B_Approach", "Z5_Cooperative_Maze", "Z5_Cooperative_Maze/Room_*" }, area = MinMax(new Vector3(-31, 0, 128), new Vector3(67, 30, 233)),
                 alias = new Dictionary<string, string> { { "Floor", "Stone" } }, skip = Z5Skip, moving = new[] { "SquareRoom_ReinforcedWall" }, floor = "P_FW01_Ruins_Int_Floor_6x6_01", noLowWall = true },
-            new Zone { name = "Z6", roots = new[] { "Z6_Lava_IronSwings", "Z6_Playable_ChainChasm" }, area = MinMax(new Vector3(-16, -5, 233), new Vector3(16, 35, 297.5f)), skip = Z6Skip, extraHidden = new[] { "Overhead_Anchor_Beam", "Saw_Travel_Rail" } },
-            new Zone { name = "Z7", roots = new[] { "Z7_Narrowing_Roller_Ascent", "Z7_Narrowing_Roller_Ascent/Z7_Refuges", "Z7_Narrowing_Roller_Ascent/Trapezoid_Ascent/Boundary_Segments", "Z7_Narrowing_Roller_Ascent/Z7_Corridor" }, area = MinMax(new Vector3(-16, -5, 297.5f), new Vector3(16, 40, 365.6f)),
+            new Zone { name = "Z6", roots = new[] { "Z6_Lava_IronSwings", "Z6_Playable_ChainChasm" }, area = MinMax(new Vector3(-16, -5, 233), new Vector3(16, 35, 311.9f)), skip = Z6Skip, extraHidden = new[] { "Overhead_Anchor_Beam", "Saw_Travel_Rail" } },
+            new Zone { name = "Z7", roots = new[] { "Z7_Narrowing_Roller_Ascent", "Z7_Narrowing_Roller_Ascent/Z7_Refuges", "Z7_Narrowing_Roller_Ascent/Trapezoid_Ascent/Boundary_Segments", "Z7_Narrowing_Roller_Ascent/Z7_Corridor" }, area = MinMax(new Vector3(-16, -5, 311.9f), new Vector3(16, 41.35f, 380f)),
                 alias = new Dictionary<string, string> { { "WeatheredStone", "Stone" } }, extraHidden = new[] { "Stored_Rubble", "Trapezoid_Ascent" } },
             // Z8 수정 홀: 원형 홀이라 천장은 교차 궁륭(4m 그대로, 홀 높이 약 11m)
-            new Zone { name = "Z8", roots = new[] { "Z8_Reunion_CrystalHall" }, area = MinMax(new Vector3(-16, 15, 365.6f), new Vector3(16, 45, 400)),
+            new Zone { name = "Z8", roots = new[] { "Z8_Reunion_CrystalHall" }, area = MinMax(new Vector3(-16, 16.35f, 380f), new Vector3(16, 46.35f, 414.4f)),
                 ceiling = "P_FW01_Ruins_Int_Ceiling_A_6x6_01", extraHidden = new[] { "Pillar", "Dais" } },
         };
 
@@ -190,7 +190,14 @@ namespace VaroGO.Client.EditorTools
             DressDecorStones(zone, parent, root);
             torches += DressBrackets(zone, parent, root);
             int ceilings = DressCeilings(zone, parent, root);
-            if (zoneName == "Z5") { doors += DressMazeDoors(root); ceilings += DressMazeCeilings(root); DressMazeProps(root, NewChild(parent, "Props")); log.AppendLine("미로 안 그림자 끔: " + MazeShadowsOff()); }
+            if (zoneName == "Z5")
+            {
+                doors += DressMazeDoors(root); ceilings += DressMazeCeilings(root); DressMazeProps(root, NewChild(parent, "Props")); log.AppendLine("미로 안 그림자 끔: " + MazeShadowsOff());
+                // 앞마당 바닥 겉모습(Stage2_Dress/Z5/FillPlaza)은 위 Restore에서 같이 지워진다 → 다시 깐다
+                // (2026-12-06 Z5 재구현 때 이게 빠져 Z3 출구~Z5 앞마당이 비어 보였음)
+                log.AppendLine("앞마당 바닥: " + FillForecourt());
+            }
+            if (zoneName == "Z2") log.AppendLine("Z2 장식 충돌: " + Stage2Z2Collision.Build());
             if (zoneName == "Z6") DressZ6Extras(root, parent);
             if (zoneName == "Z7") DressZ7Extras(root, parent);
             if (zoneName == "Z8") DressZ8Extras(root, parent);
@@ -270,15 +277,16 @@ namespace VaroGO.Client.EditorTools
             ("Z3_North", -84f, -30.5f, 122f, 134f, 21.5f),
             ("Plaza", -31f, 67.3f, 103.5f, 132.5f, 17f),
             ("Z5_Over", -31f, 67.3f, 132.5f, 232.5f, 11.45f), // 함정 천장(11.04~11.39) 바로 위: 무너졌을 때 하늘이 보이지 않게
-            ("Z6", -15f, 15f, 232.5f, 298f, 18.2f),
-            ("Z7_298", -12.5f, 12.5f, 298f, 306f, 16f),
-            ("Z7_306", -12.5f, 12.5f, 306f, 314f, 17.5f),
-            ("Z7_314", -12.5f, 12.5f, 314f, 322f, 19.5f),
-            ("Z7_322", -12.5f, 12.5f, 322f, 330f, 21f),
-            ("Z7_330", -12.5f, 12.5f, 330f, 338f, 22.2f),
-            ("Z7_338", -12.5f, 12.5f, 338f, 346f, 23.9f),
-            ("Z7_346", -12.5f, 12.5f, 346f, 354f, 25.5f),
-            ("Z7_354", -12.5f, 12.5f, 354f, 369.5f, 26.4f),
+            // 2026-12-09 Z6 확장: Z6 천장 14.4m 늘림, Z7 칸은 z +14.4·높이 +1.35 (이름은 옮기기 전 z 그대로)
+            ("Z6", -15f, 15f, 232.5f, 312.4f, 18.2f),
+            ("Z7_298", -12.5f, 12.5f, 312.4f, 320.4f, 17.35f),
+            ("Z7_306", -12.5f, 12.5f, 320.4f, 328.4f, 18.85f),
+            ("Z7_314", -12.5f, 12.5f, 328.4f, 336.4f, 20.85f),
+            ("Z7_322", -12.5f, 12.5f, 336.4f, 344.4f, 22.35f),
+            ("Z7_330", -12.5f, 12.5f, 344.4f, 352.4f, 23.55f),
+            ("Z7_338", -12.5f, 12.5f, 352.4f, 360.4f, 25.25f),
+            ("Z7_346", -12.5f, 12.5f, 360.4f, 368.4f, 26.85f),
+            ("Z7_354", -12.5f, 12.5f, 368.4f, 383.9f, 27.75f),
         };
         // 채움 벽 (이름, x0, x1, z0, z1, 아래, 위): 천장이 기존 벽보다 높은 곳·바깥으로 열린 곳
         static readonly (string name, float x0, float x1, float z0, float z1, float y0, float y1)[] EnclosureFills =
@@ -301,13 +309,14 @@ namespace VaroGO.Client.EditorTools
             ("Z2_South_Header", -3f, 3f, 58.7f, 59.9f, 9.5f, 16.3f),  // Z1 경사로 → Z2 입구 위 (Z2 천장을 16으로 올리며 생긴 틈)
             ("Z5Fore_West", -31.2f, -30f, 131.5f, 136.5f, 5.4f, 11.5f), // Z5 앞마당 양 끝
             ("Z5Fore_East", 66f, 67.5f, 131.5f, 136.5f, 5.4f, 11.5f),
-            ("Z6_North_West", -14.2f, -3.3f, 292f, 293.2f, -2f, 18.2f), // Z6 출구 발판 → Z7 통로 바깥 비탈
-            ("Z6_North_East", 3.3f, 14.2f, 292f, 293.2f, -2f, 18.2f),
-            ("Z6_North_Top", -3.3f, 3.3f, 292f, 293.2f, 14.4f, 18.2f),
-            ("Summit_West", -5.7f, -4.5f, 358f, 366f, 19.8f, 26.5f),   // Z7 꼭대기 양옆
-            ("Summit_East", 4.5f, 5.7f, 358f, 366f, 19.8f, 26.5f),
-            ("Z8Entry_West", -4.7f, -3.3f, 366f, 370f, 19.8f, 27.5f), // 꼭대기 → Z8 입구 통로 양옆
-            ("Z8Entry_East", 3.3f, 4.7f, 366f, 370f, 19.8f, 27.5f),
+            // 2026-12-09 Z6 확장: 아래 7개는 z +14.4, 높이 +1.35 (Z6 북쪽 벽 아래·위 끝은 Z6 벽·천장에 맞춰 그대로)
+            ("Z6_North_West", -14.2f, -3.3f, 306.4f, 307.6f, -2f, 18.2f), // Z6 출구 발판 → Z7 통로 바깥 비탈
+            ("Z6_North_East", 3.3f, 14.2f, 306.4f, 307.6f, -2f, 18.2f),
+            ("Z6_North_Top", -3.3f, 3.3f, 306.4f, 307.6f, 15.75f, 18.2f),
+            ("Summit_West", -5.7f, -4.5f, 372.4f, 380.4f, 21.15f, 27.85f),   // Z7 꼭대기 양옆
+            ("Summit_East", 4.5f, 5.7f, 372.4f, 380.4f, 21.15f, 27.85f),
+            ("Z8Entry_West", -4.7f, -3.3f, 380.4f, 384.4f, 21.15f, 28.85f), // 꼭대기 → Z8 입구 통로 양옆
+            ("Z8Entry_East", 3.3f, 4.7f, 380.4f, 384.4f, 21.15f, 28.85f),
             ("Z2Reunion_East", 17f, 18.6f, 96f, 103f, -5f, 16.2f),   // Z2 재회 발판 동쪽 끝 (Z2 벽이 z 96에서 끝남)
             ("Plaza_West", -31f, -30f, 110f, 131.6f, 4.8f, 13f),      // 광장 서쪽 끝 → Z3 위층 회랑 아래 빈 곳 (Z3 출구 문은 y 13.2 위라 그대로)
         };
@@ -505,7 +514,7 @@ namespace VaroGO.Client.EditorTools
             log.AppendLine("Z7 비탈 타일 " + tiles + " (" + rows + "줄), 잡동사니 " + rubble);
         }
 
-        // Z8: 둥근 바닥에 6m 타일(홀 안쪽만), 벽 사이 원기둥 → FW01 기둥, 제단 받침 → 받침대
+        // Z8: 둥근 바닥에 6m 타일(홀 안쪽만), 벽 사이 원기둥 → 끔, 제단 받침 → 받침대
         static void DressZ8Extras(Transform root, Transform parent)
         {
             var z8 = root.Find("Z8_Reunion_CrystalHall");
@@ -523,15 +532,16 @@ namespace VaroGO.Client.EditorTools
                     Fit("P_FW01_Ruins_Int_Floor_6x6_01", g, c, Quaternion.identity, new Vector3(cell, fb.size.y, cell), true); tiles++;
                 }
             int pillars = 0;
+            // 2026-12-09 사용자 결정: 홀 기둥은 모두 뺀다(그 자리 일부에 선돌 — Stage2GimmickSetup.SetupZ8Stones). 원래 도형은 오브젝트째 끈다
             foreach (var t in z8.Cast<Transform>().Where(t => t.name == "Pillar").ToList())
             {
-                var b = t.GetComponent<Renderer>().bounds;
-                Fit("P_FW01_Ruins_Int_Pillar_C_1x6_01", parent, b.center, Quaternion.LookRotation(Flat(floor.position - t.position).normalized), new Vector3(b.size.x * 1.15f, b.size.y, b.size.z * 1.15f)).name = "HallPillar";
-                Hide(t); pillars++;
+                Hide(t);
+                if (t.gameObject.activeSelf) { Undo.RecordObject(t.gameObject, "Dress"); t.gameObject.SetActive(false); }
+                pillars++;
             }
             var dais = z8.Find("Dais");
             if (dais != null) { var b = dais.GetComponent<Renderer>().bounds; Fit("P_fwOF_Pedestal_01", parent, b.center, Quaternion.identity, new Vector3(b.size.x, Mathf.Max(0.5f, b.size.y), b.size.z)).name = "Dais"; Hide(dais); }
-            log.AppendLine("Z8 홀 바닥 " + tiles + ", 기둥 " + pillars);
+            log.AppendLine("Z8 홀 바닥 " + tiles + ", 끈 기둥 " + pillars);
         }
 
         // ── Z5 문 미로 ──────────────────────────────────────────────
@@ -1279,7 +1289,8 @@ namespace VaroGO.Client.EditorTools
             {
                 var c = CenterOf(pier); if (!zone.In(c)) continue;
                 var rs = pier.GetComponentsInChildren<Renderer>(true); var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-                Fit(Pillar, parent, b.center, Quaternion.identity, b.size).name = "Pier";
+                // Z8 홀은 기둥을 두지 않는다 (사용자 결정 2026-12-09: 선돌만). 원래 도형만 끈다
+                if (zone.name != "Z8") Fit(Pillar, parent, b.center, Quaternion.identity, b.size).name = "Pier";
                 Undo.RecordObject(pier.gameObject, "Dress"); pier.gameObject.SetActive(false);
             }
             // 출구 옆 장식 벽(Exit_StoneWall, 충돌 없음) → 벽돌 벽
@@ -1313,9 +1324,11 @@ namespace VaroGO.Client.EditorTools
             return best;
         }
 
-        // 기획자 장식 돌덩이(충돌 없음): 대기석 옆 계단식 받침은 돌기둥과 겹쳐 끄고, 구덩이 옆 갈비뼈 돌은 FW01 기둥으로 바꾼다
-        static readonly string[] HideDecor = { "Terrace_Buttress", "UpperGallery_FrontMasonry", "Crate_Plank", "Crate_IronBand" };
-        static readonly string[] PillarDecor = { "Broken_Chasm_Rib" };
+        // 기획자 장식 돌덩이(충돌 없음): 대기석 옆 계단식 받침은 돌기둥과 겹쳐 끈다.
+        // 구덩이 옆 갈비뼈 돌(Broken_Chasm_Rib, Z2에만 있음)도 끈다 — 예전엔 FW01 기둥(Rib)으로 바꿨지만 충돌이 없어 통과되고,
+        // 충돌을 넣으면 낙하 리셋 높이보다 머리가 높아 위에 서서 갇힌다 → 삭제 (사용자 결정 2026-12-09)
+        static readonly string[] HideDecor = { "Terrace_Buttress", "UpperGallery_FrontMasonry", "Crate_Plank", "Crate_IronBand", "Broken_Chasm_Rib" };
+        static readonly string[] PillarDecor = { };
         static void DressDecorStones(Zone zone, Transform parent, Transform root)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(false).Where(x => HideDecor.Contains(x.name) || PillarDecor.Contains(x.name)).ToList())

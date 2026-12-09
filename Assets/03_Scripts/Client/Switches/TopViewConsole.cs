@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 namespace VaroGO.Client
 {
     // Stage2 Z1 관측 장치. 범위(트리거) 안에서 상호작용 키(E)를 누르면 내 화면만 위에서 내려다보는 시점으로 바뀐다.
+    // 화면은 바로 바뀌고(컷) 카메라가 다리 가운데 위에서 위로만 올라가 멈춘다. 돌아갈 때도 컷.
     // 켜져 있는 동안: 움직일 수 없고, GlassBridge의 내 색 안전 칸 표시가 보인다. 다시 E를 누르면 돌아온다.
     // 각자 화면 연출이라 동기화하지 않는다. 횟수 제한 없음.
     [RequireComponent(typeof(Collider))]
@@ -20,6 +21,23 @@ namespace VaroGO.Client
         [SerializeField] Transform promptPoint;
         [Tooltip("표시에 붙일 동작 문구. 비우면 링+화살표+E 키만")]
         [SerializeField] string promptLabel = "위에서 보기";
+        [Tooltip("탑뷰 동안 화면 아래에 띄우는 '[E] 돌아가기' 안내 프리팹 (UI_TopViewReturnPrompt). 비우면 안내 없음")]
+        [SerializeField] GameObject returnPromptUi;
+        HangReleasePromptUI returnPrompt;
+
+        [Header("카메라 연출")]
+        // E → 화면이 바로 바뀌고(컷), 카메라가 제자리에서 위로만 올라가 씬에 놓인 위치에서 멈춘다. 돌아갈 때도 컷.
+        // 예전에는 플레이어 카메라에서 2초 동안 부드럽게 넘어가 옆으로 끌려가며 멀미가 났다 (2026-12-09 빌드 테스트)
+        [Tooltip("올라가는 거리 (m). 씬에 놓인 Top Camera 위치보다 이만큼 아래에서 시작해 그 위치에서 멈춘다 (기본 22 = 높이 8m → 30m)")]
+        [SerializeField, Min(0f)] float riseDistance = 22f;
+        [Tooltip("올라가는 시간 (초). 0이면 바로 끝 높이")]
+        [SerializeField, Min(0f)] float riseSeconds = 1.2f;
+        Vector3 cameraEnd;
+        bool cameraEndKnown;
+        float riseStartedAt;
+        CinemachineCore.GetBlendOverrideDelegate previousBlendOverride, myBlendOverride;
+        bool blendHooked;
+
         bool[] hiddenStates;
         Renderer[] modelRenderers;
 
@@ -43,13 +61,47 @@ namespace VaroGO.Client
             {
                 topCamera.Priority = 50;
                 topCamera.enabled = false;
+                cameraEnd = topCamera.transform.position;
+                cameraEndKnown = true;
             }
+        }
+
+        void OnEnable()
+        {
+            if (blendHooked) return;
+            previousBlendOverride = CinemachineCore.GetBlendOverride;
+            myBlendOverride = CutForTopCamera;
+            CinemachineCore.GetBlendOverride = myBlendOverride;
+            blendHooked = true;
         }
 
         void OnDisable()
         {
             Close();
             SetInRange(null);
+            // 내가 건 가로채기가 아직 맨 앞일 때만 되돌린다 (그 뒤에 다른 것이 걸었으면 그대로 둔다)
+            if (blendHooked && CinemachineCore.GetBlendOverride == myBlendOverride)
+                CinemachineCore.GetBlendOverride = previousBlendOverride;
+            blendHooked = false;
+            previousBlendOverride = null;
+        }
+
+        // 탑뷰 카메라가 낀 화면 전환만 컷으로 바꾼다. 다른 카메라끼리의 전환은 그대로
+        CinemachineBlendDefinition CutForTopCamera(ICinemachineCamera from, ICinemachineCamera to, CinemachineBlendDefinition blend, Object owner)
+        {
+            if (previousBlendOverride != null) blend = previousBlendOverride(from, to, blend, owner);
+            if (topCamera != null && (ReferenceEquals(from, topCamera) || ReferenceEquals(to, topCamera)))
+                return new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
+            return blend;
+        }
+
+        // 카메라를 올라가는 중의 자리로 옮긴다 (x·z와 방향은 그대로, 높이만)
+        void PlaceCamera()
+        {
+            if (topCamera == null || !cameraEndKnown) return;
+            float k = riseSeconds > 0.001f ? Mathf.Clamp01((Time.time - riseStartedAt) / riseSeconds) : 1f;
+            k = k * k * (3f - 2f * k); // 처음·끝 감속
+            topCamera.transform.position = cameraEnd + Vector3.down * (riseDistance * (1f - k));
         }
 
         void OnTriggerEnter(Collider other)
@@ -93,8 +145,21 @@ namespace VaroGO.Client
             viewer = player;
             openedFrame = Time.frameCount;
             wasHeld = true; // 켤 때 누른 키를 떼기 전까지는 끄지 않는다
-            if (topCamera != null) topCamera.enabled = true;
+            riseStartedAt = Time.time;
+            PlaceCamera(); // 켜기 전에 시작 높이에 놓는다 → 컷으로 바뀐 첫 화면이 시작 자리
+            if (topCamera != null)
+            {
+                topCamera.PreviousStateIsValid = false;
+                topCamera.enabled = true;
+            }
             if (bridge != null) bridge.SetHintsVisible(true, player.Role);
+            if (returnPrompt == null && returnPromptUi != null)
+            {
+                var go = Instantiate(returnPromptUi);
+                go.name = returnPromptUi.name + " (" + name + ")";
+                returnPrompt = go.GetComponent<HangReleasePromptUI>();
+            }
+            if (returnPrompt != null) returnPrompt.SetVisible(true);
             if (hideWhileViewing != null)
             {
                 hiddenStates = new bool[hideWhileViewing.Length];
@@ -112,13 +177,21 @@ namespace VaroGO.Client
         {
             if (viewer == null) return;
             viewer.InputLocked = false;
+            // 컷으로 돌아온 플레이어 카메라가 예전 자리에서 미끄러져 오지 않게 (GlassBridge.ReleaseCamera와 같은 방식)
+            var playerCam = viewer.GetComponentInChildren<CinemachineCamera>(true);
+            if (playerCam != null) playerCam.PreviousStateIsValid = false;
             viewer = null;
             closedAt = Time.unscaledTime;
+            if (returnPrompt != null) returnPrompt.SetVisible(false);
             if (hideWhileViewing != null && hiddenStates != null)
                 for (int i = 0; i < hideWhileViewing.Length && i < hiddenStates.Length; i++)
                     if (hideWhileViewing[i] != null) hideWhileViewing[i].enabled = hiddenStates[i];
             hiddenStates = null;
-            if (topCamera != null) topCamera.enabled = false;
+            if (topCamera != null)
+            {
+                topCamera.enabled = false;
+                if (cameraEndKnown) topCamera.transform.position = cameraEnd;
+            }
             if (bridge != null) bridge.SetHintsVisible(false);
         }
 
@@ -132,6 +205,7 @@ namespace VaroGO.Client
             // 죽거나 다른 연출(좌석 등)에 들어가면 닫는다
             if (viewer.IsDead || viewer.IsSeated || !viewer.isActiveAndEnabled) { Close(); return; }
             viewer.InputLocked = true; // 잠그는 쪽이 매 프레임 정한다 (PlayerController.InputLocked 규칙)
+            PlaceCamera();
             // 잠긴 동안은 Interacted가 오지 않으므로 상호작용 입력을 직접 읽는다 (새로 눌렀을 때만). 켠 프레임의 같은 입력은 무시
             if (reader == null || reader.gameObject != viewer.gameObject) reader = viewer.GetComponent<PlayerInputReader>();
             bool held = reader != null ? reader.InteractHeld : (Keyboard.current != null && Keyboard.current.eKey.isPressed);
@@ -147,13 +221,17 @@ namespace VaroGO.Client
             return PromptPoints.TopOf(modelRenderers, transform.position + Vector3.up);
         }
 
-        // 상호작용 표시 UI가 없을 때만 회색 글자. 탑뷰 중 "돌아가기"는 화면 안내라 계속 글자로 둔다
+        void OnDestroy()
+        {
+            if (returnPrompt != null) Destroy(returnPrompt.gameObject);
+        }
+
+        // 상호작용 표시 UI가 없을 때만 회색 글자. 탑뷰 중 "돌아가기"는 화면 아래 알약(returnPromptUi)이 맡는다
         void OnGUI()
         {
-            if (inRange == null) return;
-            if (viewer == null && InteractPrompt.HasUi) return;
+            if (inRange == null || viewer != null || InteractPrompt.HasUi) return;
             var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 20 };
-            GUI.Label(new Rect(0, Screen.height * 0.65f, Screen.width, 30), viewer != null ? "E: 돌아가기" : "E: 위에서 보기", style);
+            GUI.Label(new Rect(0, Screen.height * 0.65f, Screen.width, 30), "E: 위에서 보기", style);
         }
     }
 }

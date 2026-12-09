@@ -5,7 +5,8 @@ namespace VaroGO.Client
 {
     // Stage2 Z8 마법의 돌 (사용자 결정 2026-12-02: 둘 다 도착 → 마법의 돌 연출 → 기존 임시 CLEAR 화면. 엔딩 씬은 나중에 연결).
     // 골 상태(GoalZone + LocalGoalState/NetGoalState)의 ChapterCleared를 받으면 모든 PC에서
-    //   두 사람 조작 잠금 → 돌이 떠오르며 돌고 빛남 → 끝나면 ClearUI를 켠다 (ClearUI는 켜질 때 이미 클리어면 바로 표시).
+    //   두 사람 조작 잠금 → (선돌이 있으면) 선돌이 차례로 켜지며 돌로 빛줄기 → 돌이 떠오르며 돌고 빛남 → 끝나면 ClearUI를 켠다
+    //   (ClearUI는 켜질 때 이미 클리어면 바로 표시). 사용자 결정 2026-12-09: CLEAR 뒤에도 조작 잠금을 풀지 않는다.
     // 엔딩 씬이 정해지면 nextScenePath에 넣고 StageExit을 연결한다 (지금은 비워 둔다).
     public class MagicStoneFinale : MonoBehaviour
     {
@@ -17,6 +18,8 @@ namespace VaroGO.Client
         [SerializeField] Light stoneLight;
         [Tooltip("연출이 끝나면 켤 CLEAR 화면 (처음엔 꺼 둔다)")]
         [SerializeField] ClearUI clearUI;
+        [Tooltip("둘레 선돌 (있으면 돌이 떠오르기 전에 차례로 켜진다. 없으면 생략)")]
+        [SerializeField] SanctumStones stones;
         [Tooltip("떠오르는 높이 (m)")]
         [SerializeField] float riseHeight = 2f;
         [Tooltip("떠오르는 시간 (초)")]
@@ -34,6 +37,8 @@ namespace VaroGO.Client
 
         IGoalState goal;
         Vector3 home;
+        Vector3 riseFrom;
+        bool rising;
         Vector3 baseScale;
         float baseLight;
         float startedAt = -1f;
@@ -71,7 +76,7 @@ namespace VaroGO.Client
         {
             if (startedAt >= 0f) return;
             startedAt = Time.time;
-            Debug.Log("[Z8] 두 사람 도착 → 마법의 돌 연출");
+            Debug.Log("[Z8] 두 사람 발판 도착 → 선돌·마법의 돌 연출");
         }
 
         void Update()
@@ -83,23 +88,33 @@ namespace VaroGO.Client
                 stone.Rotate(0f, idleSpin * Time.deltaTime, 0f, Space.World);
                 return;
             }
-            float t = Time.time - startedAt;
+            // 클리어 순간부터 계속 잠근다 (잠그는 쪽이 매 프레임 정한다 — PlayerController.InputLocked 규칙)
+            foreach (var p in PlayerController.All) if (p != null && p.IsLocal) p.InputLocked = true;
+
+            float all = Time.time - startedAt;
+            float t = all;
+            if (stones != null)
+            {
+                stones.Evaluate(all);
+                t = all - stones.Duration; // 선돌이 다 켜진 뒤부터 돌 연출
+            }
+            if (t < 0f)
+            {
+                stone.position = home + Vector3.up * (Mathf.Sin(Time.time * 1.2f) * 0.15f);
+                stone.Rotate(0f, idleSpin * Time.deltaTime, 0f, Space.World);
+                return;
+            }
+            if (!rising) { rising = true; riseFrom = stone.position; }
             float k = Mathf.Clamp01(t / riseSeconds);
             float ease = k * k * (3f - 2f * k);
-            stone.position = home + Vector3.up * (riseHeight * ease);
+            stone.position = Vector3.Lerp(riseFrom, home + Vector3.up * riseHeight, ease);
             stone.Rotate(0f, Mathf.Lerp(idleSpin, finaleSpin, ease) * Time.deltaTime, 0f, Space.World);
             stone.localScale = baseScale * (1f + 0.15f * ease + 0.05f * Mathf.Sin(t * 12f) * ease);
             if (stoneLight != null) stoneLight.intensity = baseLight * Mathf.Lerp(1f, lightBoost, ease);
 
-            bool locking = t < riseSeconds + holdSeconds;
-            if (locking)
-            {
-                foreach (var p in PlayerController.All) if (p != null && p.IsLocal) p.InputLocked = true;
-            }
-            else if (!clearShown)
+            if (!clearShown && t >= riseSeconds + holdSeconds)
             {
                 clearShown = true;
-                foreach (var p in PlayerController.All) if (p != null && p.IsLocal) p.InputLocked = false;
                 if (clearUI != null) clearUI.enabled = true;
                 Debug.Log("[Z8] CLEAR");
             }

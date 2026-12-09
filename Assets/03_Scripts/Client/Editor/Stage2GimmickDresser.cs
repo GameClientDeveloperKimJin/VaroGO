@@ -85,27 +85,49 @@ namespace VaroGO.Client.EditorTools
                 {
                     // 입구 리프트(돌 판) → 돌바닥 타일. 판 자체가 visible이라 그 아래에 둔다(꺼질 때 같이 꺼짐)
                     var g = Container(av);
-                    var t = av; FitWorld(floor, g.transform, t.position, t.rotation, t.lossyScale);
+                    var t = av; var liftLook = FitWorld(floor, g.transform, t.position, t.rotation, t.lossyScale);
+                    // 리프트는 움직인다: Ruins 바닥 프리팹은 원래 전부 Static이라, 그대로 두면 빌드에서 겉모습만 아래에 남고 충돌만 올라간다
+                    // ("허공인데 서 있었다" — 2026-12-09 빌드 테스트)
+                    foreach (var st in liftLook.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(st.gameObject, 0);
                     var mr = av.GetComponent<MeshRenderer>(); if (mr) mr.enabled = false;
                     lifts++; continue;
                 }
                 var mat = p.role == VaroGO.Shared.PlayerRole.A_Red ? red : blue;
+                RemoveWing(p);
                 var c = Container(av);
                 foreach (Transform part in av)
                 {
                     if (part.name == VisualName) continue;
                     var r = part.GetComponent<MeshRenderer>(); if (r == null) continue;
-                    if (part.name == "Deck" || part.name == "L_Wing")
+                    if (part.name == "Deck")
                     {
                         var go = FitWorld(mp, c.transform, part.position, part.rotation, part.lossyScale);
                         SetMaterial(go, mat); go.name = "Magic_" + part.name;
                         r.enabled = false;
                     }
-                    else if (part.name == "Rim" || part.name == "Wing_Edge") r.enabled = false; // MagicPlatform 모양에 테두리가 있다
+                    else if (part.name == "Rim") r.enabled = false; // MagicPlatform 모양에 테두리가 있다
                 }
                 n++;
             }
             log.AppendLine("Z2 발판 " + n + "개, 입구 리프트 " + lifts + "개");
+        }
+
+        // 발판 옆 작은 날개 판(기획자 Z2CoopBuilder가 만든 L_Wing) 삭제: 큰 판 하나만 둔다 (사용자 결정 2026-12-09).
+        // 겉모습(Active_Visual/L_Wing·Wing_Edge, 겉모습 묶음의 Magic_L_Wing)·충돌(L_Wing_Collision)·감지(L_Wing_Sensor)를 지우고 surfaces에서 뺀다.
+        // 주의: 기획자 빌더(Assets/Stage2_Z2/Editor/Z2CoopBuilder.cs)를 다시 돌리면 날개가 다시 생긴다.
+        public static int RemoveWing(Z2Platform p)
+        {
+            int removed = 0;
+            foreach (var t in p.GetComponentsInChildren<Transform>(true).Where(t => t != p.transform &&
+                     (t.name == "L_Wing" || t.name == "Wing_Edge" || t.name == "Magic_L_Wing" || t.name == "L_Wing_Collision" || t.name == "L_Wing_Sensor")).ToList())
+            { Undo.DestroyObjectImmediate(t.gameObject); removed++; }
+            if (p.surfaces != null && p.surfaces.Any(s => s == null))
+            {
+                Undo.RecordObject(p, "Remove Wing");
+                p.surfaces = p.surfaces.Where(s => s != null).ToArray();
+                EditorUtility.SetDirty(p);
+            }
+            return removed;
         }
 
         static Material CrateMat(string role, Material src)
