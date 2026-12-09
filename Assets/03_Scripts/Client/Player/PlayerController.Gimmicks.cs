@@ -21,6 +21,9 @@ namespace VaroGO.Client
         static readonly int PickUpHash = Animator.StringToHash("PickUp");               // 줍기 시작 (로컬 + 원격 PickedUp 이벤트)
         static readonly int ThrowHash = Animator.StringToHash("Throw");                 // 손을 떠나는 순간 (로컬 + 원격 Thrown 이벤트)
         static readonly int ThrowChargingHash = Animator.StringToHash("ThrowCharging"); // 파워 충전 중 (로컬만)
+        // 든 물건 종류별 윗몸 자세 (2026-12-09): 0 = 한 손 들기(돌 등), 1 = 상자(두 손), 2 = 방패(왼손).
+        // 동기화하지 않는다: 이 역할이 든 물건(CarryItem.Holder)은 모든 PC에서 같으므로 각 PC가 직접 정한다
+        static readonly int CarryPoseHash = Animator.StringToHash("CarryPose");
 
         RuntimeAnimatorController animParamsFor;
         readonly Dictionary<int, AnimatorControllerParameterType> animParams = new Dictionary<int, AnimatorControllerParameterType>();
@@ -75,10 +78,39 @@ namespace VaroGO.Client
         readonly RaycastHit[] pushHits = new RaycastHit[8];
         const float PushReportInterval = 0.1f;
 
-        // 줍기·던지기
-        ThrowableStone carried;
+        // 줍기·던지기 (돌·상자·방패 — CarryItem, 2026-12-09 일반화)
+        CarryItem carried;
         float carryRequestTime;
         bool remoteCarrying;
+
+        /// <summary>내가(이 PC가 조종하는 캐릭터가) 들고 있는 물건</summary>
+        public CarryItem CarriedItem => carried;
+        /// <summary>이 캐릭터가 든 물건 (로컬·원격 모두, 물건의 공유 상태 기준)</summary>
+        public CarryItem HeldItem
+        {
+            get
+            {
+                if (carried != null) return carried;
+                var role = Role;
+                if (role == PlayerRole.None) return null;
+                foreach (var it in CarryItem.All)
+                    if (it != null && it.Holder == role) return it;
+                return null;
+            }
+        }
+        // 든 물건 때문에 턱 매달리기를 못 하는가 (방패는 들고도 매달린다)
+        bool CarryBlocksLedge => carried != null && !carried.CarryAllowsLedge;
+
+        // 화면 알림 한 줄 (방패 "한 명만" 등). LedgeRescuePromptUI가 띄운다
+        string notice;
+        float noticeUntil = float.NegativeInfinity;
+        public string NoticeText => IsLocal && Time.time < noticeUntil ? notice : null;
+        public void ShowNotice(string text, float seconds = 2.2f)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            notice = text;
+            noticeUntil = Time.time + seconds;
+        }
 
         // 수액
         readonly List<SapZone> saps = new List<SapZone>();
@@ -146,7 +178,17 @@ namespace VaroGO.Client
         public int RescueLastSign => lastShakeSign;
         // 든 돌멩이가 따라갈 위치. 캐릭터 모델이 있으면 오른손(애니메이션을 따라 움직임), 없으면 carryOffset(머리 위)
         const string CarryHandBone = "hand.R", CarryHandBoneL = "hand.L";
-        Transform carryHand, carryHandL;
+        // 가슴 뼈 (어깨·가슴의 부모). 엎드린 동작에서는 등이 위를 본다 → 방패를 등에 붙이는 기준 (2026-12-09)
+        const string CarryBackBone = "spine.003";
+        Transform carryHand, carryHandL, carryBack;
+
+        static Transform ActiveOrNull(Transform t) => t != null && t.gameObject.activeInHierarchy ? t : null;
+        /// <summary>보이는 모델의 왼손 뼈 (없으면 null). 방패가 붙는다</summary>
+        public Transform LeftHandBone => ActiveOrNull(carryHandL);
+        /// <summary>보이는 모델의 오른손 뼈 (없으면 null)</summary>
+        public Transform RightHandBone => ActiveOrNull(carryHand);
+        /// <summary>보이는 모델의 가슴(등) 뼈 spine.003 (없으면 null). 엎드렸을 때 방패가 붙는다</summary>
+        public Transform BackBone => ActiveOrNull(carryBack);
 
         // 줍기 애니(PickUp 1.14초): 0.57초에 오른손이 바닥에 닿는다. 그때까지 돌은 제자리에 두고, 그 뒤 손에 붙인다.
         // 끝(약 1초)에 가슴 앞에 든 자세로 이어지므로 위팔 레이어의 "든 자세"(Carrying)도 그때 켠다
@@ -161,7 +203,9 @@ namespace VaroGO.Client
         }
 
         /// <summary>줍는 동안 돌이 따라갈 위치. 손이 바닥에 닿기 전에는 돌 자리(current) 그대로, 닿은 뒤에는 손</summary>
-        public Vector3 CarryPointFor(Vector3 current) => Time.time - pickUpStartedAt < PickUpContactTime ? current : CarryPoint;
+        public Vector3 CarryPointFor(Vector3 current) => HandReachedItem ? CarryPoint : current;
+        /// <summary>줍기 동작에서 손이 물건에 닿았나 (그 전까지 물건은 제자리)</summary>
+        public bool HandReachedItem => Time.time - pickUpStartedAt >= PickUpContactTime;
         public Vector3 CarryPoint
         {
             get
@@ -394,10 +438,10 @@ namespace VaroGO.Client
                 if (assistArmed && simTime - armedAt > 0.1f) DisarmLedgeAssist(); // 붙잡기 점프 실패 후 착지
                 return;
             }
-            if (bound || carried != null || knockedBack) DisarmLedgeAssist();
+            if (bound || CarryBlocksLedge || knockedBack) DisarmLedgeAssist();
             if (TryAssistGrab(center, feetY, r, h)) return; // 붙잡기 점프는 올라가는 중에도 잡는다
             if (!tuning.ledgeGrabEnabled || verticalVelocity > 0f) return;
-            if (bound || carried != null || simTime < ledgeRegrabAt) return;
+            if (bound || CarryBlocksLedge || simTime < ledgeRegrabAt) return;
             if (tuning.ledgeFallGrab && TryFallGrab(center, feetY, r, h)) return;
             if (tuning.ledgeJumpGrab && !knockedBack) TryJumpGrab(center, feetY, r, h);
         }
@@ -730,7 +774,7 @@ namespace VaroGO.Client
                 ShowAssistHint(armedTop.point);
                 return;
             }
-            bool usable = IsLocal && tuning.ledgeAssist && !bound && carried == null && !knockedBack && !dead && simTime >= ledgeRegrabAt;
+            bool usable = IsLocal && tuning.ledgeAssist && !bound && !CarryBlocksLedge && !knockedBack && !dead && simTime >= ledgeRegrabAt;
             if (usable && grounded && FindAssistLedge()) assistReadyAt = simTime;
             // 끝에서 발이 막 떨어진 직후(코요테 시간)에 점프해도 잡히게, 마지막으로 찾은 끝을 잠깐 유지한다
             assistReady = usable && simTime - assistReadyAt <= (grounded ? 0f : tuning.coyoteTime);
@@ -994,6 +1038,7 @@ namespace VaroGO.Client
         {
             speed = tuning.moveSpeed * SapSpeedMultiplier;
             if (pushTarget != null) speed = Mathf.Min(speed, tuning.objectPushWalkSpeed);
+            if (carried != null) speed *= carried.CarrySpeedMultiplier; // 무거운 물건(상자)은 느리게
             speed *= ProneSpeedMultiplier; // 엎드리기
             return dir;
         }
@@ -1052,15 +1097,22 @@ namespace VaroGO.Client
             if (carried != null)
             {
                 if (puttingDown) return true; // 놓는 중에는 던지기 안 함
+                // 던질 수 없는 물건(상자·방패): E는 꽂는 곳 등 다른 상호작용으로 넘긴다
+                if (!carried.CanThrow) return false;
                 // 누르고 있는 동안 파워를 모으고, 떼면 던진다 (UpdateThrowCharge)
                 throwCharging = true;
                 throwChargeStart = simTime;
                 return true;
             }
-            var stone = ThrowableStone.FindNearest(transform.position, tuning.pickUpRange);
-            if (stone == null) return false;
-            stone.RequestPickUp(Role);
-            carried = stone;
+            var item = CarryItem.FindNearest(transform.position, tuning.pickUpRange);
+            if (item == null) return false;
+            if (!item.CanPickUp(this, out string reason))
+            {
+                ShowNotice(reason);
+                return true;
+            }
+            item.RequestPickUp(Role);
+            carried = item;
             carryRequestTime = simTime;
             StartPickUpAnim();
             Raise(PlayerEvent.PickedUp);
@@ -1086,7 +1138,7 @@ namespace VaroGO.Client
         void UpdateThrowCharge()
         {
             if (!throwCharging) return;
-            if (carried == null || bound || hanging || climbing || dead || seat != null ||
+            if (carried == null || !carried.CanThrow || bound || hanging || climbing || dead || seat != null ||
                 PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen)
             {
                 CancelThrowCharge();
@@ -1153,6 +1205,7 @@ namespace VaroGO.Client
             // 손 자리가 바닥보다 낮으면 바닥 위로 올린다 (돌 반지름만큼)
             if (Physics.Raycast(origin + Vector3.up * 0.6f, Vector3.down, out var g, 1.5f, ~0, QueryTriggerInteraction.Ignore) && g.collider != cc)
                 origin.y = Mathf.Max(origin.y, g.point.y + 0.26f);
+            carried.AdjustPutDown(this, ref origin); // 큰 물건(상자)은 몸 앞 바닥에
             carried.RequestThrow(Role, origin, Vector3.down * 0.3f);
             carried = null; // Thrown 이벤트는 안 쓴다. 상대 화면의 '들고 있음'은 NetPlayer의 carrying 값으로 풀린다
         }
@@ -1226,11 +1279,24 @@ namespace VaroGO.Client
 
         const float ReleaseClearance = 0.35f; // 몸 바깥 여유 (돌 반지름 0.25 + 여유)
 
+        /// <summary>든 물건을 그 자리에 바로 놓는다 (Z3 방패 꽂기 등, 애니 없음). 내 캐릭터만</summary>
+        public void ReleaseCarriedTo(Vector3 position)
+        {
+            if (!IsLocal || carried == null) return;
+            CancelThrowCharge();
+            puttingDown = false;
+            carried.RequestThrow(Role, position, Vector3.zero);
+            carried = null;
+            Raise(PlayerEvent.PutDown);
+        }
+
         void DropCarried()
         {
             CancelThrowCharge();
             if (carried == null) { carried = null; return; }
-            carried.RequestThrow(Role, ReleasePoint(Vector3.zero), Vector3.zero);
+            Vector3 origin = ReleasePoint(Vector3.zero);
+            carried.AdjustPutDown(this, ref origin);
+            carried.RequestThrow(Role, origin, Vector3.zero);
             carried = null;
         }
 
@@ -1461,7 +1527,12 @@ namespace VaroGO.Client
             SetAnimBool(BoundHash, IsBound);
             UpdateStunFx();
             SetAnimBool(StruggleHash, InSap);
-            SetAnimBool(CarryingHash, IsCarrying && Time.time - pickUpStartedAt >= PickUpCarryBlendTime && Time.time - putDownStartedAt >= PutDownAnimTime);
+            int carryPose = HeldCarryPose();
+            bool carryAnim = IsCarrying && Time.time - pickUpStartedAt >= PickUpCarryBlendTime && Time.time - putDownStartedAt >= PutDownAnimTime;
+            // 방패를 든 채 엎드리면 방패는 등에 붙고, 팔은 기어가는 동작 그대로 둔다
+            if (carryPose == 2 && IsProne) carryAnim = false;
+            SetAnimInt(CarryPoseHash, carryPose);
+            SetAnimBool(CarryingHash, carryAnim);
             SetAnimBool(ThrowChargingHash, Simulated ? throwCharging : remoteThrowCharging);
             SetAnimBool(PushingHash, Simulated ? IsPushingObject : remotePushing);
             SetAnimBool(ProneHash, IsProne);
@@ -1474,9 +1545,13 @@ namespace VaroGO.Client
             if (controller == null) return false;
             if (controller != animParamsFor)
             {
+                // 모델을 바꾼 직후 등 Animator가 아직 준비되지 않으면 파라미터 목록이 비어 온다.
+                // 빈 목록을 기억하면 그 뒤로 Carrying 등을 영영 못 넣으므로(2026-12-09 레드 봇에서 발견) 다음 프레임에 다시 읽는다
+                var ps = animator.parameters;
+                if (ps.Length == 0) return false;
                 animParamsFor = controller;
                 animParams.Clear();
-                foreach (var p in animator.parameters) animParams[p.nameHash] = p.type;
+                foreach (var p in ps) animParams[p.nameHash] = p.type;
             }
             return animParams.TryGetValue(hash, out var t) && t == type;
         }
@@ -1494,6 +1569,24 @@ namespace VaroGO.Client
         void SetAnimTrigger(int hash)
         {
             if (HasAnimParam(hash, AnimatorControllerParameterType.Trigger)) animator.SetTrigger(hash);
+        }
+
+        void SetAnimInt(int hash, int value)
+        {
+            if (HasAnimParam(hash, AnimatorControllerParameterType.Int)) animator.SetInteger(hash, value);
+        }
+
+        /// <summary>이 역할이 든 물건 종류: 0 = 한 손(돌 등), 1 = 상자, 2 = 방패. 로컬은 들고 있는 물건, 원격은 물건의 Holder로 찾는다</summary>
+        int HeldCarryPose()
+        {
+            if (!IsCarrying) return 0;
+            CarryItem held = carried;
+            if (held == null)
+                foreach (var it in CarryItem.All)
+                    if (it != null && it.Holder == Role) { held = it; break; }
+            if (held is CarryShield) return 2;
+            if (held is CarryCrate) return 1;
+            return 0;
         }
 
         // 원격 캐릭터는 시뮬레이션하지 않으므로, 동기화된 위치가 움직인 만큼으로 달리기 애니 Speed를 정한다
@@ -1609,19 +1702,13 @@ namespace VaroGO.Client
         {
             if (carried != null || bound || hanging || climbing) return;
             // 먼 표시: 주울 수 있는 돌 전부 (거리 컷은 UI가 한다)
-            foreach (var s in ThrowableStone.All)
-                if (s != null && s.Pickable) InteractPrompt.Hint(StonePromptPoint(s));
+            foreach (var s in CarryItem.All)
+                if (s != null && s.Pickable) InteractPrompt.Hint(s.PromptPoint);
             if (ledgeRescuer || grabbedPushable != null) return;
             if (grounded && FindPushable() != null) return;
-            var stone = ThrowableStone.FindNearest(transform.position, tuning.pickUpRange);
-            if (stone == null) return;
-            InteractPrompt.Show(this, StonePromptPoint(stone));
-        }
-
-        static Vector3 StonePromptPoint(ThrowableStone s)
-        {
-            var r = s.GetComponentInChildren<Renderer>();
-            return r != null ? r.bounds.center : s.transform.position;
+            var item = CarryItem.FindNearest(transform.position, tuning.pickUpRange);
+            if (item == null) return;
+            InteractPrompt.Show(this, item.PromptPoint);
         }
 
         GUIStyle promptStyle;
@@ -1640,16 +1727,17 @@ namespace VaroGO.Client
             {
                 // 끌어올리기·던지기·잡기·놓기는 E 안내 알약(LedgeRescuePromptUI). 돌 위 표시 UI가 없을 때만 회색 "E 줍기"
                 if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && !TryGetKeyPrompt(out _, out _)
-                    && ThrowableStone.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
+                    && CarryItem.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
             }
             else if (ledgeRescuer) text = "E 끌어올리기";
-            else if (carried != null) text = $"E 던지기 · {input.DropKeyName} 놓기";
+            else if (carried != null) text = carried.CanThrow ? $"E 던지기 · {input.DropKeyName} 놓기" : $"{input.DropKeyName} {carried.DropLabel}";
             else if (grabbedPushable != null)
                 text = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving
                     ? "무거워요! 파트너도 잡고 같은 방향으로 같이 밀어요 · E 놓기"
                     : "앞으로 걸어 밀기 · E 놓기";
             else if (Event.current.type == EventType.Repaint && grounded && FindPushable() != null) text = "E 잡기";
-            else if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && ThrowableStone.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
+            else if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && CarryItem.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
+            if (text == null && !hasRescuePromptUi) text = NoticeText;
             if (text == null) return;
             if (promptStyle == null)
             {

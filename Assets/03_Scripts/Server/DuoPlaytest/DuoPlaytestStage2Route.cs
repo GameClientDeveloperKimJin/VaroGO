@@ -52,14 +52,23 @@ namespace VaroGO.Client
             return 1.7f;
         }
 
-        // 줄 사이 2.45m 틈은 걸어서 못 건넌다 → 지금 칸의 다음 칸 쪽 가장자리까지 걸어가(가운데는 그 칸 안에 둠) 달리며 점프
+        // 줄 간격·틈은 씬에서 읽는다 (2026-12-09: 출발 바닥과 첫 줄 사이도 줄 사이와 같은 틈)
+        static float RowZ(GlassBridge g, int row) => TileXZ(g, row * 5).y;
+        static float GlassGap(GlassBridge g) => (RowZ(g, 1) - RowZ(g, 0)) - TileHalf(g) * 2f;
+        // 출발 바닥 끝에서 0.4m 안쪽 (여기서 첫 줄로 뛴다)
+        public static float DeckLaunchZ(GlassBridge g) => RowZ(g, 0) - TileHalf(g) - GlassGap(g) - 0.4f;
+        // 마지막 줄에서 뛰어 도착 바닥에 내릴 자리 (도착 바닥 시작 + 1m)
+        public static float ArrivalLandZ(GlassBridge g) => RowZ(g, GlassBridge.Rows - 1) + TileHalf(g) + GlassGap(g) + 1.0f;
+
+        // 줄 사이 틈은 걸어서 못 건넌다 → 지금 칸의 다음 칸 쪽 가장자리까지 걸어가(가운데는 그 칸 안에 둠) 달리며 점프.
+        // 첫 칸도 출발 바닥 끝에서 뛰어 오른다 (호출 전에 출발 바닥 끝 DeckLaunchZ, 첫 칸 x 앞에 서 있어야 함)
         static string GlassCrossing(GlassBridge g, List<Vector2> path, float arrivalZ)
         {
             float half = TileHalf(g), edge = half - 0.4f;
             var sb = new StringBuilder();
             for (int i = 0; i < path.Count; i++)
             {
-                if (i == 0) { sb.Append(string.Format(Ci, "goto {0:F1} {1:F1} 0.5; ", path[0].x, path[0].y)); continue; }
+                if (i == 0) { sb.Append(string.Format(Ci, "jumpto {0:F1} {1:F1} 0.6; ", path[0].x, path[0].y)); continue; }
                 Vector2 p = path[i - 1], n = path[i];
                 float ex = p.x + Mathf.Clamp(n.x - p.x, -edge, edge);
                 sb.Append(string.Format(Ci, "goto {0:F2} {1:F2} 0.3; jumpto {2:F1} {3:F1} 0.6; ", ex, p.y + edge, n.x, n.y));
@@ -124,9 +133,9 @@ namespace VaroGO.Client
             for (int c = 0; c < 5; c++) if (g.KindOf(c) == 0) { fake = c; break; }
             if (fake < 0) return "Z1 첫 줄에 가짜 칸 없음";
             var pf = TileXZ(g, fake);
-            string x = pf.x.ToString("F1", Ci), z = pf.y.ToString("F1", Ci);
-            // 관측 발판 끝(z 14.2)에서 첫 줄 칸으로 걸어 들어간다 (발판과 첫 줄 사이는 0.2m)
-            DuoPlaytest.Run("blue", $"wait 0.5; goto 1.6 8 0.4; goto 1.0 14.2 0.4; goto {x} 14.2 0.4; goto {x} {z} 0.6; wait 6; mark z1fell");
+            string x = pf.x.ToString("F1", Ci), z = pf.y.ToString("F1", Ci), dz = DeckLaunchZ(g).ToString("F2", Ci);
+            // 관측 발판 끝에서 첫 줄 가짜 칸으로 뛰어 오른다 (2026-12-09: 발판과 첫 줄 사이도 2.45m 틈)
+            DuoPlaytest.Run("blue", $"wait 0.5; goto 1.6 8 0.4; goto 1.0 {dz} 0.4; goto {x} {dz} 0.4; jumpto {x} {z} 0.6; wait 6; mark z1fell");
             DuoPlaytest.Run("red", "waitfor partnerLog z1fell");
             return "OK 가짜 칸 열=" + fake;
         }
@@ -285,7 +294,7 @@ namespace VaroGO.Client
 
             // Z7B: 둘 다 기절 → 둘 다 체크포인트 (2026-12-04 2차 피드백). 롤러 오기 전 오르막 아래에서 동시에 맞은 것처럼
             if (On("Z7B")) {
-            Tp("red", -1f, 10.8f, 296f); Tp("blue", 1f, 10.8f, 296f);
+            Tp("red", -1f, 12.15f, 307.9f); Tp("blue", 1f, 12.15f, 307.9f);
             yield return new WaitForSeconds(3f);
             Begin("Z7B", "둘 다 기절");
             DuoPlaytest.Run("red", "grounded; mark bsR; waitfor partnerLog bsB; stunhit; wait 4; mark bsDoneR");
@@ -295,32 +304,32 @@ namespace VaroGO.Client
 
             // Z7: 오르기 → 아래로 돌아가 블루 엎드림·레드 서 있기 24초 → 다시 오르기
             if (On("Z7")) {
-            Tp("red", -1f, 10.8f, 296f); Tp("blue", 1f, 10.8f, 296f);
+            Tp("red", -1f, 12.15f, 307.9f); Tp("blue", 1f, 12.15f, 307.9f);
             yield return new WaitForSeconds(3f);
             Begin("Z7", "");
-            DuoPlaytest.Run("red", "z7climb; mark redZ7; waitfor partnerLog blueZ7; tp -1.5 9.3 296; wait 1.5; grounded; goto -1.5 318 0.6; mark z7xr; waitfor partnerLog z7xb; log 서있기시작; wait 24; log 서있기끝; " + (shots ? "shot Z7_extra; " : "") + "z7climb; mark redZ7x");
-            DuoPlaytest.Run("blue", "z7climb; mark blueZ7; waitfor partnerLog redZ7; tp 1.5 9.3 296; wait 1.5; grounded; goto 1.5 318 0.6; prone on; mark z7xb; waitfor partnerLog z7xr; log 엎드림시작; wait 24; prone off; log 엎드림끝; z7climb; mark blueZ7x");
+            DuoPlaytest.Run("red", "z7climb; mark redZ7; waitfor partnerLog blueZ7; tp -1.5 10.65 307.9; wait 1.5; grounded; z7gap; goto -1.5 332.4 0.6; mark z7xr; waitfor partnerLog z7xb; log 서있기시작; wait 24; log 서있기끝; " + (shots ? "shot Z7_extra; " : "") + "z7climb; mark redZ7x");
+            DuoPlaytest.Run("blue", "z7climb; mark blueZ7; waitfor partnerLog redZ7; tp 1.5 10.65 307.9; wait 1.5; grounded; z7gap; goto 1.5 332.4 0.6; prone on; mark z7xb; waitfor partnerLog z7xr; log 엎드림시작; wait 24; prone off; log 엎드림끝; z7climb; mark blueZ7x");
             yield return Wait("Z7", 420f, "redZ7x", "blueZ7x");
             }
 
-            // Z8: 원형 홀 → 둘 다 도착 → CLEAR
+            // Z8: 원형 홀 → 레드는 빨간 발판(-2,394.4), 블루는 파란 발판(2,394.4) → 선돌·마법의 돌 연출(약 6.5초) → CLEAR (2026-12-09)
             // Z7L: 같은 줄 시험 — 블루가 가운데 줄에서 엎드리고 레드가 그 뒤(아래)에 서서 45초.
             // 물건이 블루를 넘어가는지(방장 넘김 판정)와, 레드가 맞을 때 상대 색 물건이 잠깐 보이는지([Vis])를 한 번에 본다
             if (On("Z7L")) {
-            Tp("red", -1f, 10.8f, 296f); Tp("blue", 1f, 10.8f, 296f);
+            Tp("red", -1f, 12.15f, 307.9f); Tp("blue", 1f, 12.15f, 307.9f);
             yield return new WaitForSeconds(3f);
             Begin("Z7L", "같은 줄 시험");
-            DuoPlaytest.Run("red", "goto 0 311 0.4; mark laneR; waitfor partnerLog laneB; log 줄시험시작; wait 45; log 줄시험끝; mark laneDoneR");
-            DuoPlaytest.Run("blue", "goto 0 318 0.4; prone on; mark laneB; waitfor partnerLog laneR; log 줄엎드림시작; wait 45; prone off; log 줄엎드림끝; mark laneDoneB");
+            DuoPlaytest.Run("red", "goto 0 325.4 0.4; mark laneR; waitfor partnerLog laneB; log 줄시험시작; wait 45; log 줄시험끝; mark laneDoneR");
+            DuoPlaytest.Run("blue", "goto 0 332.4 0.4; prone on; mark laneB; waitfor partnerLog laneR; log 줄엎드림시작; wait 45; prone off; log 줄엎드림끝; mark laneDoneB");
             yield return Wait("Z7L", 120f, "laneDoneR", "laneDoneB");
             }
 
             if (On("Z8")) {
-            Tp("red", -1f, 22.8f, 371f); Tp("blue", 1f, 22.8f, 371f);
+            Tp("red", -1f, 24.15f, 385.4f); Tp("blue", 1f, 24.15f, 385.4f);
             yield return new WaitForSeconds(3f);
             Begin("Z8", "");
-            DuoPlaytest.Run("red", "goto -2 381 0.6; wait 5; " + (shots ? "look 0 386 10; shot Z8_clear; " : "") + "mark phaseZ8");
-            DuoPlaytest.Run("blue", "goto 2 381 0.6; wait 5; mark blueZ8");
+            DuoPlaytest.Run("red", "goto -2 394.4 0.3; wait 8; " + (shots ? "look 0 400.4 10; shot Z8_clear; " : "") + "mark phaseZ8");
+            DuoPlaytest.Run("blue", "goto 2 394.4 0.3; wait 8; mark blueZ8");
             yield return Wait("Z8", 90f, "phaseZ8", "blueZ8");
             }
 
@@ -338,10 +347,12 @@ namespace VaroGO.Client
             var path = GlassPath();
             if (path.Count == 0) return "Z1 경로 없음";
             string S(string s) => shots ? s : "";
-            // 2026-12-04: 줄 사이 2.45m 틈 → 점프로 건넌다. 5줄로 줄며 도착 발판은 z 44.15~52 (점프 착지 45.5)
-            string glass = GlassCrossing(Object.FindAnyObjectByType<GlassBridge>(), path, 45.5f), sx = path[0].x.ToString("F1", Ci);
-            // 관측 장치(x ±0.8, z 12~13) 옆에서 발판 앞끝(z 14.2)으로 먼저 나온 뒤 첫 칸 앞으로 옆걸음
-            string Approach(float side, float x) => string.Format(Ci, "goto {0:F1} 14.2 0.4; goto {1:F1} 14.2 0.4; ", side, x);
+            // 줄 사이 2.45m 틈 → 점프로 건넌다. 2026-12-09: 출발 바닥~첫 줄도 같은 틈, 도착 바닥은 z 46.4~52 → 착지·출발 자리는 씬에서 계산
+            var gb = Object.FindAnyObjectByType<GlassBridge>();
+            string glass = GlassCrossing(gb, path, ArrivalLandZ(gb)), sx = path[0].x.ToString("F1", Ci);
+            float launchZ = DeckLaunchZ(gb);
+            // 관측 장치(x ±0.8, z 12~13) 옆에서 발판 앞끝으로 먼저 나온 뒤 첫 칸 앞으로 옆걸음
+            string Approach(float side, float x) => string.Format(Ci, "goto {0:F1} {2:F2} 0.4; goto {1:F1} {2:F2} 0.4; ", side, x, launchZ);
             string z1Red = Approach(-1.2f, path[0].x) + $"look {sx} 40 20; " + glass.Replace("SHOT", S("shot Z1_bridge; ")) + "; goto -4 49.5 0.6; mark redCrossed; ";
             string z1Blue = "waitfor partnerLog redCrossed; " + Approach(1.0f, path[0].x) + glass.Replace("SHOT", "") + "; goto 2 49 0.6; mark blueCrossed; ";
 
@@ -362,17 +373,26 @@ namespace VaroGO.Client
                 "goto 1 50.5 0.5; goto 1 55 0.5; §goto 1 61 0.6; goto 14 63 0.4; waitfor partnerLog redOnR0; goto 14 65.3 0.3; waitfor platLow Neutral_Entry_Lift 2.25; goto 14 68 0.5; waitfor y 6.25; jumpto 12.4 70.4 0.5; mark blueWS1; " +
                 "waitfor partnerLog redWS1; waitfor plat B2_Horizontal 12 73 0.8; jumpto 12 73 0.6; waitfor plat B2_Horizontal 3 73 0.5; jumpto 2.1 75.4 0.5; mark blueWS2; waitfor partnerLog redWS2; jumpto 6 78 0.8; jumpto 9.3 80.4 0.5; goto 9.0 79.6 0.3; mark blueWS3; " +
                 "waitfor partnerLog redWS3; waitfor platLow B4_Vertical 7.1; jumpto 10 83 0.6; waitfor y 10.8; jumpto 13.4 85.4 0.5; mark blueWS4; waitfor partnerLog redWS4; waitfor plat B5_Horizontal 12 88 0.8; jumpto 12 88 0.6; waitfor plat B5_Horizontal 3 88 0.5; jumpto 2.1 90.4 0.5; mark blueWS5; " +
-                "waitfor partnerLog redWS5; jumpto 6 93 0.8; mark blueB6; goto 6 98 0.6; mark blueDeck; waitfor partnerLog phaseD; ¤goto -20 99.5 0.6; goto -36 99 0.4; goto -54.2 84.5 0.4; goto -54.2 85.6 0.25; face -54.2 90; mark blueAt2; waitfor partnerLog redAt2; e; wait 0.3; run 0 1 9; e; goto -52 97 0.5; waitfor partnerLog redReady; " +
-                "goto -55.3 96.6 0.3; jumpto -55.3 99.3 0.5; jumpto -55.2 102 0.5; jumpto -55 104.6 0.5; jumpto -55 107.5 0.5; wait 0.3; jumpto -55 109 0.45; wait 0.8; prone on; wait 0.5; goto -55 112.8 0.3; prone off; jump; wait 1; mark blueUp; " +
-                "goto -64 126.5 0.8; goto -76 126.5 1.2; e; goto -64 126.5 0.8; goto -59 126.5 0.8; goto -40 114 1; goto -36 114.2 0.8; e; waitfor rope 2; waitfor partnerLog redWaiting; wait 0.5; e; waitfor rope 3; goto -30 119.5 0.6; mark blueDone");
+                "waitfor partnerLog redWS5; jumpto 6 93 0.8; mark blueB6; goto 6 98 0.6; mark blueDeck; waitfor partnerLog phaseD; ¤goto -20 99.5 0.6; goto -36 99 0.4; goto -39 95.2 0.3; face -39 96.6; e; waitfor holding ~4; mark blueShield; z3escort redReady; goto -52 97 0.5; " +
+                // 2026-12-09 Z3 방패·불화살: 블루가 방패를 들고 레드를 호위(z3escort) → 레드가 받침대에 오르면 계단(앞 칸 → 뒤 칸 → 받침대) → 레드 머리 → 턱 → 개구멍(방패는 등) → 꽂기 → 밧줄.
+                // 계단 앞 칸은 West 화살 줄(z 101.4) 위라 화살이 없는 때 오른다 (앞 칸 상자가 화살을 막지만 혹시 몰라)
+                "goto -55 99.4 0.3; waitfor arrowfree -55 101.4 2.5; face -55 103; run 0 1 0.9 0.2; wait 0.5; run 0 1 0.5 0.05; wait 0.4; run 0 1 0.7 0.05; wait 0.5; grounded; goto -55 105.2 0.3; face -55 110; wait 0.4; run 0 1 0.45 0.02; wait 0.15; run 0 1 0.6 0.05; wait 0.8; " +
+                "face -55 112; prone on; wait 0.6; run 0 1 1.2; run 0 1 1.5; prone off; jump; wait 1; mark blueUp; goto -59.8 121.5 0.4; goto -60.2 125.6 0.4; goto -64.25 125.9 0.3; goto -64.25 121.5 0.3 ~3; log 문닫힘시험; goto -64.25 126.8 0.3; goto -64.25 125.9 0.3; wait 0.3; e; waitfor z3open ~5; wait 2.5; " +
+                // 2026-12-09 밧줄은 문 있는 남쪽 방(x -83~-62.5, z 110~123) 안. 꽂힌 방패(x -64.25, 문 바로 앞) 동쪽 틈(x -63.1)으로 드나든다
+                "goto -63.1 125.9 0.3; goto -63.1 121.5 0.3; goto -76 116.5 0.8; face -76 115.5; e; goto -63.1 121.5 0.6; goto -63.1 125.9 0.3; goto -59 126.5 0.8; goto -40 114 1; goto -36 114.2 0.8; e; waitfor rope 2 ~20; waitfor partnerLog redWaiting; wait 0.5; e; waitfor rope 3 ~40; goto -30 119.5 0.6; mark blueDone");
             Send2("red", "wait 1; cam red; look 0 14; " + S("shot Z0_start; perf Z0_hall 4; ") + "goto -0.6 8 0.4; goto -1.2 12.7 0.35; mark redAtConsole; waitfor partnerLog blueConsole; look 0 30; " + S("shot Z1_console; ") + "cam blue; mark topReq; waitfor partnerLog topOn; " + S("shot Z1_topview; ") + "mark topShot; waitfor partnerLog topOff; cam red; " + z1Red +
                 "waitfor partnerLog blueCrossed; " + S("look 0 30 15; perf Z1_arrival 4; ") + "goto -1 50.5 0.5; goto -1 55 0.5; §goto -1 61 0.6; goto -8 63 0.4; look -8 82 15; " + S("shot Z2_entry; ") + "goto -8 65.3 0.3; waitfor platLow R1_Vertical 2.35; goto -8 68 0.5; mark redOnR0; waitfor y 6.25; jumpto -12.4 70.4 0.5; mark redWS1; " +
                 "waitfor partnerLog blueWS2; waitfor plat R2_Horizontal -12 73 0.8; jumpto -12 73 0.6; waitfor plat R2_Horizontal -3 73 0.5; jumpto -2.1 75.4 0.5; mark redWS2; waitfor partnerLog blueWS3; jumpto -6 78 0.8; jumpto -9.3 80.4 0.5; goto -9.0 79.6 0.3; mark redWS3; " +
                 "waitfor partnerLog blueWS4; waitfor platLow R4_Vertical 7.1; jumpto -10 83 0.6; waitfor y 10.8; jumpto -13.4 85.4 0.5; mark redWS4; waitfor partnerLog blueWS5; waitfor plat R5_Horizontal -12 88 0.8; jumpto -12 88 0.6; waitfor plat R5_Horizontal -3 88 0.5; jumpto -2.1 90.4 0.5; mark redWS5; " +
                 "waitfor partnerLog blueB6; jumpto -6 93 0.8; goto -6 98 0.6; mark redDeck; waitfor partnerLog blueDeck; look 0 75 25; " + S("shot Z2_deck; perf Z2_deck 4; ") + "mark phaseD; ¤" +
-                "goto -20 98.5 0.6; goto -36 97 0.4; look -58 96 12; " + S("shot Z3_entry; perf Z3_lower 4; ") + "goto -55.8 84.5 0.4; goto -55.8 85.6 0.25; face -55.8 90; mark redAt2; waitfor partnerLog blueAt2; e; wait 0.3; run 0 1 9; e; " +
-                "goto -50 84 0.5; goto -41 84 0.5; goto -41 86 0.3; goto -41.9 86 0.2; face -50 86; e; wait 0.3; run -1 0 6.9; e; goto -52 83.4 0.4; goto -55 83.4 0.3; goto -55 84.2 0.2; face -55 90; e; wait 0.3; run 0 1 9.5; e; look -55 104 25; " + S("shot Z3_stairs; ") +
-                "goto -55.3 96.6 0.3; jumpto -55.3 99.3 0.5; jumpto -55.2 102 0.5; jumpto -55 105 0.5; goto -55 107.5 0.3; face -55 112; mark redReady; waitfor partnerLog blueUp; goto -55 104.5 0.4; goto -49 104.5 0.5; goto -40 105 0.5; goto -36 107.0 0.4; mark redWaiting; waitfor rope 3; " +
+                // 2026-12-09 Z3: 레드가 상자 3개를 날라 쌓는 자리(앞 칸 1, 뒤 칸 2)에 G → 계단으로 받침대에 올라 블루의 발판이 된다. 불화살은 켠 채, 방패 든 블루가 호위(z3escort)한다.
+                // 세 번째 상자(-75, 79.6)는 East 화살 줄(z 80) 위라 화살이 막 지나간 뒤 들어간다 (호위가 다른 줄을 막다 늦으면 기절한 채 두 번 맞음, 2026-12-09 시험).
+                // 받침대에서 내려와 구조 자리로 갈 때는 호위가 없어 South 화살 줄(x -44)을 화살이 없는 때 건넌다
+                "waitfor partnerLog blueShield; goto -20 98.5 0.6; goto -36 97 0.4; look -58 96 12; " + S("shot Z3_entry; perf Z3_lower 4; ") +
+                "goto -40 77.6 0.4; face -40 76; e; waitfor holding ~4; goto -55 98.2 0.4; goto -55 99.4 0.3; wait 0.3; g; waitfor z3slots 1 ~8; " +
+                "goto -71 96.6 0.4; face -71 95; e; waitfor holding ~4; goto -55 98.2 0.4; goto -55 99.4 0.3; wait 0.3; g; waitfor z3slots 2 ~8; " +
+                "goto -62 90 0.8; waitfor arrowfree -75 79.6 5.2; goto -75 79.6 0.4; face -75 78; e; waitfor holding ~4; goto -62 90 0.8; goto -55 98.2 0.4; goto -55 99.4 0.3; wait 0.3; g; waitfor z3slots 3 ~8; look -55 104 25; " + S("shot Z3_stairs; ") +
+                "goto -55 99.4 0.3; face -55 103; run 0 1 0.9 0.2; wait 0.5; run 0 1 0.5 0.05; wait 0.4; run 0 1 0.7 0.05; wait 0.5; grounded; goto -55 107.6 0.3; face -55 110; mark redReady; waitfor partnerLog blueUp; goto -55 104.5 0.4; goto -49 104.5 0.5; waitfor arrowfree -44 104.8 2.5; goto -40 105 0.5; goto -36 107.0 0.4; mark redWaiting; waitfor rope 3; " +
                 "look -20 118 15; " + S("shot Z3_rescued; ") + "goto -33 118.8 0.8; goto -12 118 0.5; look 0 118 30; " + S("shot Z3_bridge; perf Z3_upper 4; ") + "goto -8 118 0.4; jumpto -4 118 0.8; wait 1.5; grounded; look -5 112 35; " + S("shot Z3_landing; ") + "mark phaseE");
             return "OK Z1경로=" + glass.Replace("SHOT", "");
         }
@@ -402,9 +422,11 @@ namespace VaroGO.Client
             string G(Vector3 v, string tol) => $"goto {F2(v.x)} {F2(v.z)} {tol}; ";
 
             // 앞에 @clear(예전 명령 버림)와 표시 꼬리 초기화 (Z2 재시도에서 꼬리가 붙었을 수 있음)
-            var red = new StringBuilder("@clear; marksuffix ; " + (fromForecourt ? "wait 1; " : waitPhaseE ? "waitfor partnerLog phaseE; " : "tp -2 6.3 118; wait 0.4; grounded; "));
+            // waitPhaseE(RunAll): 앞서 넣은 Z0~Z3 명령 뒤에 이어 붙인다 — @clear를 붙이면 그 명령이 지워져 둘 다 출발 자리에서 600초 기다렸다 (2026-12-09)
+            string head = (waitPhaseE && !fromForecourt ? "" : "@clear; ") + "marksuffix ; ";
+            var red = new StringBuilder(head + (fromForecourt ? "wait 1; " : waitPhaseE ? "waitfor partnerLog phaseE; " : "tp -2 6.3 118; wait 0.4; grounded; "));
             // waitPhaseE: Z0~Z3 경로 끝에 블루는 Z3 위층(-30,119.5)에 남는다 → 레드처럼 다리를 건너 착지 발판으로 내려온다
-            var blue = new StringBuilder("@clear; marksuffix ; " + (fromForecourt ? "wait 1; " : waitPhaseE ? "waitfor partnerLog phaseE; goto -12 118.4 0.5; goto -8 118.4 0.4; jumpto -4 118.4 0.8; wait 1.5; grounded; " : "tp 2 6.3 118; wait 0.4; grounded; "));
+            var blue = new StringBuilder(head + (fromForecourt ? "wait 1; " : waitPhaseE ? "waitfor partnerLog phaseE; goto -12 118.4 0.5; goto -8 118.4 0.4; jumpto -4 118.4 0.8; wait 1.5; grounded; " : "tp 2 6.3 118; wait 0.4; grounded; "));
             string z5 = Z5Script(dm, red, blue, shots, eval, trapTest, fromForecourt);
             if (!z5.StartsWith("OK")) return z5;
             if (stopAfterZ5)
@@ -419,17 +441,17 @@ namespace VaroGO.Client
             red.Append("waitfor maze cleared; waitfor cp 5; wait 1; " + S("look 0 270 10; shot Z6_entry; perf Z6_entry 4; ") + "z6cross; " + E("look 0 255 10; shot Z6_back; perf Z6_back 4; ") + "mark redZ6; ");
             blue.Append("waitfor maze cleared; waitfor cp 5; waitfor partnerLog redZ6; z6cross; mark blueZ6; ");
             // Z7: 레드 왼쪽, 블루 오른쪽 대피 홈을 따라
-            red.Append("waitfor partnerLog blueZ6; goto -1 296 0.6; " + S("look 0 340 15; shot Z7_bottom; perf Z7_bottom 4; ") + "z7climb; " + E("look 0 320 20; shot Z7_top; perf Z7_top 4; ") + "mark redZ7; ");
-            blue.Append("goto 1 296 0.6; z7climb; mark blueZ7; ");
+            red.Append("waitfor partnerLog blueZ6; goto -1 307.9 0.6; " + S("look 0 354.4 15; shot Z7_bottom; perf Z7_bottom 4; ") + "z7climb; " + E("look 0 334.4 20; shot Z7_top; perf Z7_top 4; ") + "mark redZ7; ");
+            blue.Append("goto 1 307.9 0.6; z7climb; mark blueZ7; ");
             if (z7Extra)
             {
                 // 아래로 돌아가 블루는 통로에서 엎드려(방장 PC 넘김 판정), 레드는 서서(상대 색 물건 맞기·잠깐 보이기) 24초 → 다시 오르기
-                red.Append("waitfor partnerLog blueZ7; tp -1.5 9.3 296; wait 1.5; grounded; goto -1.5 318 0.6; mark z7xr; waitfor partnerLog z7xb; log 서있기시작; wait 24; log 서있기끝; " + S("shot Z7_extra; ") + "z7climb; mark redZ7x; ");
-                blue.Append("waitfor partnerLog redZ7; tp 1.5 9.3 296; wait 1.5; grounded; goto 1.5 318 0.6; prone on; mark z7xb; waitfor partnerLog z7xr; log 엎드림시작; wait 24; prone off; log 엎드림끝; z7climb; mark blueZ7x; ");
+                red.Append("waitfor partnerLog blueZ7; tp -1.5 10.65 307.9; wait 1.5; grounded; z7gap; goto -1.5 332.4 0.6; mark z7xr; waitfor partnerLog z7xb; log 서있기시작; wait 24; log 서있기끝; " + S("shot Z7_extra; ") + "z7climb; mark redZ7x; ");
+                blue.Append("waitfor partnerLog redZ7; tp 1.5 10.65 307.9; wait 1.5; grounded; z7gap; goto 1.5 332.4 0.6; prone on; mark z7xb; waitfor partnerLog z7xr; log 엎드림시작; wait 24; prone off; log 엎드림끝; z7climb; mark blueZ7x; ");
             }
-            // Z8: 원형 홀 → 둘 다 도착 → 마법의 돌 → CLEAR
-            red.Append((z7Extra ? "waitfor partnerLog blueZ7x; " : "waitfor partnerLog blueZ7; ") + "goto -1 370 0.6; " + S("look 0 386 10; shot Z8_hall; perf Z8_hall 4; ") + "goto -2 381 0.6; wait 5; " + S("shot Z8_clear; ") + "mark phaseZ8");
-            blue.Append((z7Extra ? "waitfor partnerLog redZ7x; " : "waitfor partnerLog redZ7; ") + "goto 1 370 0.6; goto 2 381 0.6; wait 5; mark blueZ8");
+            // Z8: 둘 다 꼭대기에 서면 입구 문이 내려간다(2초, 2026-12-09) → 원형 홀 → 각자 자기 색 발판 → 선돌·마법의 돌 → CLEAR
+            red.Append((z7Extra ? "waitfor partnerLog blueZ7x; " : "waitfor partnerLog blueZ7; ") + "wait 3; goto -1 384.4 0.6; " + S("look 0 400.4 10; shot Z8_hall; perf Z8_hall 4; ") + "goto -2 394.4 0.3; wait 8; " + S("shot Z8_clear; ") + "mark phaseZ8");
+            blue.Append((z7Extra ? "waitfor partnerLog redZ7x; " : "waitfor partnerLog redZ7; ") + "wait 3; goto 1 384.4 0.6; goto 2 394.4 0.3; wait 8; mark blueZ8");
             DuoPlaytest.Run("red", red.ToString());
             DuoPlaytest.Run("blue", blue.ToString());
             return z5;
@@ -584,10 +606,10 @@ namespace VaroGO.Client
                 ("V_Z5_room0", new Vector3(-18f, 6.3f, 141f), new Vector2(-18f, 158f), 10f),
                 ("V_Z5_room5", new Vector3(6f, 6.3f, 165f), new Vector2(6f, 180f), 10f),
                 ("V_Z6_entry", new Vector3(0f, 9.3f, 244f), new Vector2(0f, 270f), 10f),
-                ("V_Z6_exit", new Vector3(0f, 9.3f, 284f), new Vector2(0f, 300f), 12f),
-                ("V_Z7_bottom", new Vector3(0f, 9.3f, 297f), new Vector2(0f, 340f), 15f),
-                ("V_Z7_top", new Vector3(0f, 21.3f, 362f), new Vector2(0f, 386f), 10f),
-                ("V_Z8_hall", new Vector3(0f, 21.3f, 372f), new Vector2(0f, 386f), 10f),
+                ("V_Z6_exit", new Vector3(0f, 10.65f, 298.4f), new Vector2(0f, 314.4f), 12f),
+                ("V_Z7_bottom", new Vector3(0f, 10.65f, 311.4f), new Vector2(0f, 354.4f), 15f),
+                ("V_Z7_top", new Vector3(0f, 22.65f, 376.4f), new Vector2(0f, 400.4f), 10f),
+                ("V_Z8_hall", new Vector3(0f, 22.65f, 386.4f), new Vector2(0f, 400.4f), 10f),
             };
             string F1(float v) => v.ToString("F1", Ci);
             var red = new StringBuilder("wait 1; ");

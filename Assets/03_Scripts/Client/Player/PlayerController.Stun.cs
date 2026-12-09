@@ -43,6 +43,9 @@ namespace VaroGO.Client
             return 0;
         }
 
+        /// <summary>날아오는 것(Z3 불화살 등)에 맞음. 롤러와 같은 기절 규칙. 0 = 무시, 1 = 기절, 2 = 체크포인트로</summary>
+        public int ProjectileHit() => RollerHit();
+
         // UpdateBound에서 (bound && stunned일 때)
         void UpdateStun(float dt)
         {

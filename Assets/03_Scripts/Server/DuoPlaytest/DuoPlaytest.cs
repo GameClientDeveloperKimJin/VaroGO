@@ -155,7 +155,40 @@ namespace VaroGO.Client
                     if (d.Active) sb.Append(" " + d.name.Replace("_Pool_", "#") + Fmt(d.transform.position));
             }
             if (z8Cleared) sb.Append(" z8=CLEAR");
+            ProbeZ3(sb);
             Debug.Log(sb.ToString());
+        }
+
+        // Z3 (2026-12-09 온라인 시험): 든 물건·윗몸 자세·손까지 거리·엎드림, 칸·꽂힘·문 높이
+        Z3Armory z3a; Transform z3door; bool z3looked;
+        void ProbeZ3(StringBuilder sb)
+        {
+            if (!z3looked) { z3looked = true; z3a = FindAnyObjectByType<Z3Armory>(); var d = GameObject.Find("Rope_Door"); if (d != null) z3door = d.transform.Find("VisualPivot") ?? d.transform; }
+            if (z3a == null) return;
+            foreach (var r in new[] { Red, Blue })
+            {
+                var pl = r.player; if (pl == null) continue;
+                CarryItem held = null;
+                foreach (var it in CarryItem.All) if (it != null && it.Holder == pl.Role) held = it;
+                var an = pl.GetComponentInChildren<Animator>();
+                string st = "-";
+                if (an != null && an.layerCount > 1)
+                {
+                    var info = an.GetCurrentAnimatorStateInfo(1);
+                    st = info.IsName("CarryShield") ? "Shield" : info.IsName("CarryBox") ? "Box" : info.IsName("CarryHold") ? "Hold" : "-";
+                }
+                float gap = -1f;
+                if (held != null && pl.LeftHandBone != null)
+                {
+                    Vector3 hand = held is CarryCrate && pl.RightHandBone != null ? (pl.LeftHandBone.position + pl.RightHandBone.position) * 0.5f : pl.LeftHandBone.position;
+                    gap = Vector3.Distance(held.transform.position, hand);
+                }
+                sb.Append(string.Format(CultureInfo.InvariantCulture, " {0}[{1} {2} 엎드림={3} 손={4:F2}]", r == Red ? "R" : "B", held != null ? held.name : "-", st, pl.IsProne ? 1 : 0, gap));
+            }
+            sb.Append(" 칸=");
+            foreach (var c in FindObjectsByType<CarryCrate>(FindObjectsSortMode.None)) { int s = z3a.SlotOf(c); if (s >= 0) sb.Append(c.name.Replace("Crate_", "") + ">" + s + ","); }
+            sb.Append(" 꽂힘=" + (z3a.IsOn ? 1 : 0));
+            if (z3door != null) sb.Append(" 문y=" + z3door.position.y.ToString("F2", CultureInfo.InvariantCulture));
         }
 
         void Setup(PlayerController red, bool keyboardRed)
@@ -279,7 +312,7 @@ namespace VaroGO.Client
         void Watch()
         {
             // 큰 프레임 끊김 기록 (셰이더 준비 등). 움직이는 발판에서 떨어지는 원인을 찾을 때 쓴다
-            if (Time.unscaledDeltaTime > 0.15f && Time.frameCount > 10) Log($"프레임 끊김 dt={Time.unscaledDeltaTime:F2}s 레드={Fmt(Red.player.transform.position)} 블루={Fmt(Blue.player.transform.position)}");
+            if (Time.unscaledDeltaTime > 0.15f && Time.frameCount > 10 && Red?.player != null && Blue?.player != null) Log($"프레임 끊김 dt={Time.unscaledDeltaTime:F2}s 레드={Fmt(Red.player.transform.position)} 블루={Fmt(Blue.player.transform.position)}");
             var cp = GameServices.Checkpoints;
             if (cp != null && cp.ActiveOrder != lastCp) { lastCp = cp.ActiveOrder; Log($"체크포인트 활성 order={lastCp}"); }
 
@@ -382,6 +415,7 @@ namespace VaroGO.Client
             string[] cmd;
             float cmdTime;
             float cmdTimeout;
+            float cmdTimeoutOverride = -1f; // 명령 끝 "~초" (2026-12-09): 시간 제한을 직접 준다. waitfor는 넘으면 이 봇을 멈춘다
             bool wasDead;
             bool jumpedThisCmd;
             bool proneOn;
@@ -426,8 +460,18 @@ namespace VaroGO.Client
             {
                 if (!driven || reader == null) return;
                 reader.SetDebugInput(move, jump, interact, held, false, false);
+                if (proneOn && !reader.ProneHeld) pronePressAt = Time.time; // 이번에 누름이 들어감 → 바로 또 누르지 않게
                 reader.SetDebugProne(proneOn);
+                // 엎드리기는 토글 키다: 원하는 상태와 실제(IsProne)가 다르면 한 번 누른다 (2026-12-09: 누름/뗌으로만 보내 상태가 뒤집혀
+                // Z7에서 엎드리려 할 때 일어서고, 걸을 때 엎드린 채 기어 롤러에 맞았다 — 기절 38번 중 26번)
+                if (player != null && proneOn != player.IsProne && Time.time - pronePressAt > 0.35f)
+                {
+                    pronePressAt = Time.time;
+                    reader.SetDebugProne(false); reader.SetDebugProne(true);
+                    if (!proneOn) reader.SetDebugProne(false);
+                }
             }
+            float pronePressAt = -10f;
 
             static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
@@ -470,6 +514,12 @@ namespace VaroGO.Client
                     cmd = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     cmdTime = 0f;
                     cmdTimeout = 25f;
+                    cmdTimeoutOverride = -1f;
+                    if (cmd.Length > 1 && cmd[cmd.Length - 1].StartsWith("~"))
+                    {
+                        cmdTimeoutOverride = F(cmd[cmd.Length - 1].Substring(1));
+                        Array.Resize(ref cmd, cmd.Length - 1);
+                    }
                     jumpedThisCmd = false;
                     owner.Log($"{name} ▶ {line}");
                 }
@@ -478,9 +528,11 @@ namespace VaroGO.Client
                 bool done;
                 try { done = Step(); }
                 catch (Exception e) { owner.Log($"{name} 명령 오류 {string.Join(" ", cmd)}: {e.Message}"); done = true; }
-                if (!done && cmdTime > cmdTimeout)
+                if (!done && cmdTime > (cmdTimeoutOverride >= 0f ? cmdTimeoutOverride : cmdTimeout))
                 {
-                    owner.Log($"{name} ✖ 시간 초과 {string.Join(" ", cmd)} 위치={Fmt(player.transform.position)}");
+                    bool stop = cmdTimeoutOverride >= 0f && cmd[0] == "waitfor";
+                    owner.Log($"{name} ✖ 시간 초과 {string.Join(" ", cmd)} 위치={Fmt(player.transform.position)}" + (stop ? " — 이 봇 중단" : ""));
+                    if (stop) queue.Clear();
                     done = true;
                 }
                 if (done) { cmd = null; Send(Vector2.zero); }
@@ -530,6 +582,14 @@ namespace VaroGO.Client
                     case "e": // 상호작용: 처음 한 프레임만 '눌림', 0.12초 동안 '누르고 있음' (탑뷰처럼 누르고 있는 값을 직접 읽는 장치가 놓치지 않게)
                         Send(Vector2.zero, false, cmdTime <= dtLast, true);
                         return cmdTime >= 0.12f;
+                    case "z3arrows": // z3arrows on|off — Z3 불화살 발사대를 내 화면에서 켜고 끔 (봇은 방패로 호위를 못 해서 경로 시험 때만 끔. 막기·맞기는 따로 시험)
+                        foreach (var l in UnityEngine.Object.FindObjectsByType<ArrowLauncher>(FindObjectsInactive.Include, FindObjectsSortMode.None)) l.enabled = cmd[1] == "on";
+                        Send(Vector2.zero);
+                        return true;
+                    case "g": // 놓기 키(G): 든 물건 내려놓기 (Z3 상자·방패). 내려놓는 동작이 끝날 때까지 1.2초
+                        if (cmdTime <= dtLast && reader != null) reader.DebugDrop();
+                        Send(Vector2.zero);
+                        return cmdTime >= 1.2f;
                     case "face": // face x z : 그 지점을 바로 보게 돌린다 (밀기 잡기 전)
                     {
                         var d = new Vector3(F(cmd[1]) - p.x, 0f, F(cmd[2]) - p.z);
@@ -597,9 +657,15 @@ namespace VaroGO.Client
                     case "z6cross": // Z6 그네 6개를 건너 출구 발판까지 (죽으면 입구부터 다시)
                         cmdTimeout = 240f;
                         return Z6Cross();
+                    case "z7gap": // Z7 오르막 아래 낭떠러지를 뛰어넘는다 (오르막 쪽에 착지하면 끝)
+                        if (player.IsDead) { Send(Vector2.zero); return false; }
+                        return !Z7Gap(player.transform.position);
                     case "z7climb": // Z7 오르막을 대피 홈을 따라 꼭대기까지 (밀리면 가까운 홈부터 다시)
                         cmdTimeout = 240f;
                         return Z7Climb();
+                    case "z3escort": // z3escort 끝표시 : 방패를 든 내가 파트너를 따라다니며, 파트너 자리로 오는 불화살 줄을 막아 선다 (상대 로그에 끝표시가 뜨면 끝)
+                        cmdTimeout = 400f;
+                        return Z3Escort(cmd[1]);
                     default:
                         owner.Log($"{name} 모르는 명령 {cmd[0]}");
                         return true;
@@ -625,7 +691,7 @@ namespace VaroGO.Client
             bool OnDeck(IronSwing s)
             {
                 var p = player.transform.position; var q = s.transform.position;
-                return player.IsGrounded && Mathf.Abs(p.x - q.x) < 1.5f && Mathf.Abs(p.z - q.z) < 1.4f && p.y > q.y;
+                return player.IsGrounded && Mathf.Abs(p.x - q.x) < 1.6f && Mathf.Abs(p.z - q.z) < 1.5f && p.y > q.y;
             }
 
             bool Z6Cross()
@@ -640,12 +706,15 @@ namespace VaroGO.Client
                     for (int k = 0; k < sw.Length; k++) if (OnDeck(sw[k])) on = k;
                     if (on >= 0) z6Next = on + 1;
                     else if (player.IsGrounded && p.z < sw[0].transform.position.z - 2f) z6Next = 0;
-                    else if (player.IsGrounded && p.z > sw[sw.Length - 1].transform.position.z + 3f && p.y > 8.5f) { owner.Log($"{name} ✔ Z6 건넘 {Fmt(p)} {cmdTime:F1}s"); return true; }
+                    else if (player.IsGrounded && p.z > sw[sw.Length - 1].transform.position.z + 3f && p.y > 9.85f) { owner.Log($"{name} ✔ Z6 건넘 {Fmt(p)} {cmdTime:F1}s"); return true; }
                 }
                 if (z6Next < 0) { Send(Vector2.zero); return false; } // 부활 직후 등 아직 어디인지 모름
                 bool last = z6Next >= sw.Length;
                 // 다음 발판의 뒤쪽 절반을 노린다. 마지막은 출구 발판 앞 가장자리 너머 (그네 6 앞 4.5m)
-                Vector3 target = last ? new Vector3(0f, 9f, sw[sw.Length - 1].transform.position.z + 4.5f) : sw[z6Next].transform.position + new Vector3(0f, 0f, -0.5f);
+                // 2026-12-09: 발판이 사람을 싣지 않는다 → 뛸 때는 착지할 때(약 0.75초 뒤)의 발판 자리를 노리고, 서 있을 때는 발판을 계속 따라 걷는다
+                const float AirTime = 0.75f;
+                float lead = z6Air ? Mathf.Max(0f, AirTime - (cmdTime - z6AirAt)) : AirTime;
+                Vector3 target = last ? new Vector3(0f, 10.35f, sw[sw.Length - 1].transform.position.z + 4.5f) : sw[z6Next].PositionAt(sw[z6Next].LocalTime + lead) + new Vector3(0f, 0f, -0.5f);
                 if (z6Air)
                 {
                     Send(InputToward(target - p));
@@ -658,19 +727,19 @@ namespace VaroGO.Client
                 float standX = z6Next == 0 ? sw[0].transform.position.x : sw[z6Next - 1].transform.position.x;
                 var stand = new Vector3(standX, p.y, frontZ);
                 var flat = new Vector2(target.x - p.x, target.z - p.z);
-                bool reachable = flat.magnitude <= 4.2f && Mathf.Abs(target.x - p.x) < (last ? 3f : 1.2f) && target.y < p.y + 1.2f;
-                if (reachable && (p - stand).sqrMagnitude < 1.5f)
+                bool reachable = flat.magnitude <= 4.2f && Mathf.Abs(target.x - p.x) < (last ? 3f : 1.0f) && target.y < p.y + 1.2f;
+                if (reachable && Mathf.Abs(p.z - stand.z) < 0.6f && Mathf.Abs(p.x - stand.x) < 1.2f)
                 {
                     z6Air = true; z6AirAt = cmdTime;
                     Send(InputToward(target - p), true);
                     return false;
                 }
-                Send((new Vector2(stand.x - p.x, stand.z - p.z)).magnitude > 0.25f ? InputToward(stand - p) : Vector2.zero);
+                Send((new Vector2(stand.x - p.x, stand.z - p.z)).magnitude > 0.1f ? InputToward(stand - p) : Vector2.zero);
                 return false;
             }
 
             // ---- Z7 오르막 ----
-            static float TrapHalf(float z) => 12f - (z - 64f - 234f) * (12f - 4.25f) / 60f;
+            static float TrapHalf(float z) => 12f - (z - 78.4f - 234f) * (12f - 4.25f) / 60f; // 2026-12-09 Z6 확장: Z7 전체 z +14.4, y +1.35
             int z7Next = -1;
 
             // 내 앞(위) 가까운 구간에 굴러오는 물건이 없는가 (물건은 계속 나오므로 '전부 없음'은 오지 않는다)
@@ -693,7 +762,7 @@ namespace VaroGO.Client
                 var other = this == owner.Red ? owner.Blue : owner.Red;
                 if (other == null || other.player == null) return true;
                 var q = other.player.transform.position;
-                return q.z > 355f || q.z < 280f;
+                return q.z > 369.4f || q.z < 294.4f;
             }
 
             bool Z7Stun(Vector3 p)
@@ -717,20 +786,39 @@ namespace VaroGO.Client
                 else Send(Vector2.zero);
                 return true;
             }
+            // 2026-12-09 오르막 아래 낭떠러지(z 309.4~312.4): 체크포인트 쪽에서 달려 뛰어넘는다. 건너는 중이면 true (떨어지면 부활 뒤 다시)
+            float hangJumpAt = -10f;
+            bool Z7Gap(Vector3 p)
+            {
+                // 낭떠러지 모서리에 매달리면(뛰기가 짧았을 때) Space로 손을 놓고 떨어져 체크포인트에서 다시 (2026-12-09: 매달린 채 수백 초 멈춰 있었다)
+                if (player.IsHanging && p.z > 308f && p.z < 314f)
+                {
+                    bool j = cmdTime - hangJumpAt > 0.6f; if (j) { hangJumpAt = cmdTime; owner.Log($"{name} Z7 낭떠러지에 매달림 → 놓기 {Fmt(p)}"); }
+                    proneOn = false; Send(Vector2.zero, j); return true;
+                }
+                if (p.z >= 313.9f || (p.z >= 312.7f && player.IsGrounded)) return false;
+                proneOn = false;
+                float tx = Mathf.Clamp(p.x, -4f, 4f);
+                bool jump = player.IsGrounded && p.z > 308.9f && p.z < 309.7f;
+                Send(InputToward(new Vector3(tx - p.x, 0f, 1.5f)), jump);
+                return true;
+            }
+
             bool Z7Climb()
             {
-                // 2026-12-02 재설계: 폭 ±5m 통로, 대피 홈 k=0..5 (z 303+10k), 짝수 왼쪽·홀수 오른쪽 (홈 안 x ±5~7.5).
-                // 굴러오는 물건이 가까우면 엎드려 넘긴다(모든 물건이 엎드린 사람을 넘어감). 홈에서는 위가 비면 나선다.
+                // 2026-12-02 재설계: 폭 ±5m 통로, 대피 홈 k=0..5 (z 317.4+10k), 짝수 왼쪽·홀수 오른쪽 (홈 안 x ±5~7.5).
+                // 굴러오는 물건이 가까우면 옆으로 비킨다(봇은 엎드리지 않음, 2026-12-09). 홈에서는 위가 비면 나선다.
                 var p = player.transform.position;
                 float lane = name == "red" ? -0.8f : 0.8f;
                 if (player.IsDead) { z7Next = -1; proneOn = false; Send(Vector2.zero); return false; }
                 if (Z7Stun(p)) return false;
-                if (p.z > 360f && p.y > 20f && player.IsGrounded && !PartnerDoneZ7()) { Send(Vector2.zero); return false; } // 먼저 올라왔으면 파트너를 기다린다 (기절하면 내려가 깨움)
-                if (p.z > 360f && p.y > 20f && player.IsGrounded) { proneOn = false; owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s 비키기={z7Dodges} 엎드림={z7Prones} 홈={z7Refuges} 기절={z7Stuns} 깨우기E={z7Wakes}"); z7Dodges = z7Prones = z7Refuges = z7Stuns = z7Wakes = 0; return true; }
-                if (z7Next < 0 || (z7Next < 6 && p.z > 303f + 10f * z7Next + 2.5f) || (z7Next > 0 && p.z < 303f + 10f * (z7Next - 1) - 3f))
+                if (Z7Gap(p)) return false;
+                if (p.z > 374.4f && p.y > 21.35f && player.IsGrounded && !PartnerDoneZ7()) { Send(Vector2.zero); return false; } // 먼저 올라왔으면 파트너를 기다린다 (기절하면 내려가 깨움)
+                if (p.z > 374.4f && p.y > 21.35f && player.IsGrounded) { proneOn = false; owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s 비키기={z7Dodges} 엎드림={z7Prones} 홈={z7Refuges} 기절={z7Stuns} 깨우기E={z7Wakes}"); z7Dodges = z7Prones = z7Refuges = z7Stuns = z7Wakes = 0; return true; }
+                if (z7Next < 0 || (z7Next < 6 && p.z > 317.4f + 10f * z7Next + 2.5f) || (z7Next > 0 && p.z < 317.4f + 10f * (z7Next - 1) - 3f))
                 {
                     z7Next = 6;
-                    for (int k = 0; k < 6; k++) if (p.z < 303f + 10f * k + 1.5f) { z7Next = k; break; }
+                    for (int k = 0; k < 6; k++) if (p.z < 317.4f + 10f * k + 1.5f) { z7Next = k; break; }
                 }
                 bool inRefuge = Mathf.Abs(p.x) > 5.1f;
                 // 피하기 세 가지 (기획 2026-12-03): 움직여 비키기 · 엎드리기 · 홈으로 숨기.
@@ -751,32 +839,137 @@ namespace VaroGO.Client
                     }
                 if (danger && dodgeX != 0f) { proneOn = false; if (!dodging) z7Dodges++; dodging = true; Send(InputToward(new Vector3(dodgeX - p.x, 0f, 0f))); return false; }
                 dodging = false;
-                if (danger) { if (!proneOn) z7Prones++; proneOn = true; Send(Vector2.zero); return false; }
+                // 2026-12-09 사용자 결정: Z7 봇은 엎드리지 않는다(필요 없을 때도 자꾸 엎드려 느려짐) — 못 비키면 그냥 계속 오른다
                 proneOn = false;
                 Vector3 goal;
                 if (z7Next < 6)
                 {
-                    float zk = 303f + 10f * z7Next, side = z7Next % 2 == 0 ? -1f : 1f;
+                    float zk = 317.4f + 10f * z7Next, side = z7Next % 2 == 0 ? -1f : 1f;
+                    // 홈(앞뒤 4m)에 둘이 나란히: 레드는 아래쪽, 블루는 위쪽을 노린다 (2026-12-09: 둘 다 가운데를 노려 입구에서 밀치며 오래 멈췄다)
+                    float zt = zk + (name == "red" ? -0.9f : 0.9f);
                     if (inRefuge && Mathf.Abs(p.z - zk) < 2f && Mathf.Sign(p.x) == side)
                     {
                         // 홈에서는 최대 5초만 기다린다 (물건이 계속 오면 나가서 비키거나 엎드림)
                         if (refugeSince < 0f) { refugeSince = cmdTime; z7Refuges++; }
                         if (!DebrisClear(p.z - 2f, 14f) && cmdTime - refugeSince < 5f) { Send(Vector2.zero); return false; }
+                        // 블루는 레드보다 홈 하나 뒤에서 간다: 같이 나가 같은 롤러에 둘 다 기절 → 둘 다 체크포인트가 가장 큰 손해 (2026-12-09 시험).
+                        // 레드가 8m 넘게 앞서거나 쓰러졌으면 나간다 (최대 12초)
+                        if (name == "blue" && cmdTime - refugeSince < 12f)
+                        {
+                            var lead = owner.Red != null ? owner.Red.player : null;
+                            if (lead != null && !lead.IsDead && !lead.IsStunned && lead.transform.position.z < p.z + 8f && lead.transform.position.z > p.z - 3f) { Send(Vector2.zero); return false; }
+                        }
                         refugeSince = -1f;
                         z7Next++;
                         return false;
                     }
                     if (inRefuge) goal = new Vector3(Mathf.Sign(p.x) * 4.2f, p.y, p.z);           // 홈에서 통로로 나선다
-                    else if (Mathf.Abs(p.z - zk) < 1.2f && Mathf.Abs(p.x - side * 4.2f) < 1.5f) goal = new Vector3(side * 6.4f, p.y, zk); // 홈 안으로
-                    else goal = new Vector3(side * 4.2f, p.y, zk);                                       // 다음 홈 입구로 (비스듬히 가로지름)
+                    else if (Mathf.Abs(p.z - zt) < 0.8f && Mathf.Abs(p.x - side * 4.2f) < 1.5f) goal = new Vector3(side * 6.4f, p.y, zt); // 홈 안으로
+                    else goal = new Vector3(side * 4.2f, p.y, zt);                                       // 다음 홈 입구로 (비스듬히 가로지름)
                 }
                 else
                 {
                     if (inRefuge) goal = new Vector3(Mathf.Sign(p.x) * 4.2f, p.y, p.z);
-                    else goal = (p.z < 356f) ? new Vector3(lane, p.y, 357f) : new Vector3(lane, p.y, 362f);
+                    else goal = (p.z < 370.4f) ? new Vector3(lane, p.y, 371.4f) : new Vector3(lane, p.y, 376.4f);
                 }
                 Send(InputToward(goal - p));
                 return false;
+            }
+
+            // ---- Z3 불화살 (2026-12-09) ----
+            // 발사 시각은 공유 시계 + 어긋남으로 정해져 미리 계산할 수 있다 (ArrowLauncher.Update와 같은 식)
+            static ArrowLauncher[] z3Launchers; static float z3LaunchersAt = -10f;
+            static ArrowLauncher[] Launchers()
+            {
+                if (z3Launchers == null || Time.time - z3LaunchersAt > 2f) { z3Launchers = FindObjectsByType<ArrowLauncher>(FindObjectsSortMode.None); z3LaunchersAt = Time.time; }
+                return z3Launchers;
+            }
+
+            // 발 위치 pt에 다음 화살이 닿기까지 남은 시간(초). 줄에서 lateral 넘게 떨어진 곳, (checkHeight면) 화살 높이에서 벗어난 몸은 빼고 가장 이른 것. 없으면 무한대
+            static float ArrowEta(Vector3 pt, float lateral, out ArrowLauncher who, bool checkHeight = false, ArrowLauncher except = null)
+            {
+                who = null; float best = float.PositiveInfinity;
+                if (GameServices.Clock == null) return best;
+                foreach (var l in Launchers())
+                {
+                    if (l == null || l == except || !l.isActiveAndEnabled || l.IsStopped) continue;
+                    Vector3 o = l.transform.position, d = Vector3.ProjectOnPlane(l.transform.forward, Vector3.up).normalized;
+                    var rel = new Vector3(pt.x - o.x, 0f, pt.z - o.z);
+                    float s = Vector3.Dot(rel, d);
+                    if (s < 0f || s > l.Range) continue;
+                    if ((rel - d * s).magnitude > lateral) continue;
+                    if (checkHeight && (pt.y + 0.3f - l.HitRadius > o.y || pt.y + 1.5f + l.HitRadius < o.y)) continue;
+                    double t = GameServices.Clock.Now + l.Phase;
+                    float local = (float)(t - System.Math.Floor(t / l.Period) * l.Period);
+                    float eta = l.WarnSeconds + s / l.Speed - local;
+                    if (eta < -0.15f) eta += l.Period;
+                    if (eta < best) { best = eta; who = l; }
+                }
+                return best;
+            }
+
+            int escortGuards; ArrowLauncher escortLast; float escortPickAt = -10f;
+            // 방패를 든 내가 파트너를 지킨다: 파트너 자리로 3초 안에 화살이 오면 그 줄 위, 파트너보다 발사대 쪽 1.2m에 서서 발사대를 본다.
+            // 위협이 없으면 파트너 2m 뒤를 따라간다. 내가 기절하면 기다리고 파트너가 기절하면 깨운다(Z7Stun). 방패를 놓치면 다시 줍는다.
+            bool Z3Escort(string endMark)
+            {
+                var p = player.transform.position;
+                if (owner.HasMark(endMark + suffix)) { owner.Log($"{name} ✔ 호위 끝 {cmdTime:F1}s 막아 선 횟수={escortGuards}"); escortGuards = 0; escortLast = null; return true; }
+                if (player.IsDead) { Send(Vector2.zero); return false; }
+                if (Z7Stun(p)) return false;
+                var other = this == owner.Red ? owner.Blue : owner.Red;
+                if (other == null || other.player == null) { Send(Vector2.zero); return false; }
+
+                if (!(player.CarriedItem is CarryShield))
+                {
+                    CarryShield near = null; float nd = float.MaxValue;
+                    foreach (var it in CarryItem.All)
+                        if (it is CarryShield s && s.Pickable) { float dd = (s.transform.position - p).sqrMagnitude; if (dd < nd) { nd = dd; near = s; } }
+                    if (near == null) { Send(Vector2.zero); return false; }
+                    var to = near.transform.position - p; to.y = 0f;
+                    if (to.magnitude > 1.1f) { Send(InputToward(to)); return false; }
+                    player.transform.rotation = Quaternion.LookRotation(to.sqrMagnitude > 0.0001f ? to.normalized : player.transform.forward);
+                    bool press = cmdTime - escortPickAt > 1.5f;
+                    if (press) { escortPickAt = cmdTime; owner.Log($"{name} 호위: 방패 다시 줍기 {Fmt(p)}"); }
+                    Send(Vector2.zero, false, press, press);
+                    return false;
+                }
+
+                var r = other.player.transform.position;
+                float eta = ArrowEta(r, 1.5f, out var threat, true);
+                if (threat != null && eta < 3f)
+                {
+                    Vector3 o = threat.transform.position, d = Vector3.ProjectOnPlane(threat.transform.forward, Vector3.up).normalized;
+                    float sR = Vector3.Dot(new Vector3(r.x - o.x, 0f, r.z - o.z), d);
+                    var g = new Vector3(o.x, p.y, o.z) + d * Mathf.Max(0.8f, sR - 1.2f);
+                    var to = g - p; to.y = 0f;
+                    // 제때 못 가는 위협은 쫓지 않는다 (줄 위로 걸어 들어가다 옆에서 맞음, 2026-12-09 시험). 걷는 빠르기 약 4.5m/s
+                    if (to.magnitude > 0.35f && to.magnitude / 4.5f + 0.2f > eta) { EscortStep(p, r, threat); return false; }
+                    if (threat != escortLast) { escortLast = threat; escortGuards++; owner.Log($"{name} 호위: {threat.name} 막으러 감 남은 {eta:F2}s 파트너={Fmt(r)} 설 곳=({g.x:F1}, {g.z:F1})"); }
+                    if (to.magnitude > 0.35f) { MoveSafe(p, to, threat); return false; }
+                    player.transform.rotation = Quaternion.LookRotation(-d);
+                    Send(Vector2.zero);
+                    return false;
+                }
+                if (eta > 3.5f) escortLast = null;
+                EscortStep(p, r, null);
+                return false;
+            }
+
+            // 위협이 없을 때: 파트너 2m 뒤를 따라간다
+            void EscortStep(Vector3 p, Vector3 r, ArrowLauncher facing)
+            {
+                var follow = r - p; follow.y = 0f;
+                if (follow.magnitude > 2.5f) MoveSafe(p, follow * ((follow.magnitude - 2f) / follow.magnitude), facing);
+                else Send(Vector2.zero);
+            }
+
+            // 0.8m 앞이 다른 화살 줄이고 1초 안에 화살이 오면 멈춰 기다린다 (막으러 가는 발사대는 빼고 — 그쪽은 방패로 막는다)
+            void MoveSafe(Vector3 p, Vector3 dir, ArrowLauncher facing)
+            {
+                var ahead = p + dir.normalized * 0.8f;
+                if (ArrowEta(ahead, 0.9f, out _, true, facing) < 1.0f && ArrowEta(p, 0.9f, out _, true, facing) > 1.0f) { Send(Vector2.zero); return; }
+                Send(InputToward(dir));
             }
 
             bool Condition(int i)
@@ -786,6 +979,20 @@ namespace VaroGO.Client
                     case "z2red": return owner.z2 != null && owner.z2.RedIndex >= (int)F(cmd[i + 1]);
                     case "z2blue": return owner.z2 != null && owner.z2.BlueIndex >= (int)F(cmd[i + 1]);
                     case "rope": return owner.rope != null && RopeStage(owner.rope) >= (int)F(cmd[i + 1]);
+                    case "z3slots": // z3slots n : Z3 쌓는 칸에 상자가 n개 이상
+                    {
+                        var a = UnityEngine.Object.FindFirstObjectByType<Z3Armory>();
+                        int n = 0;
+                        if (a != null) foreach (var c in UnityEngine.Object.FindObjectsByType<CarryCrate>(FindObjectsSortMode.None)) if (a.SlotOf(c) >= 0) n++;
+                        return n >= (int)F(cmd[i + 1]);
+                    }
+                    case "z3open": { var a = UnityEngine.Object.FindFirstObjectByType<Z3Armory>(); return a != null && a.IsOn; } // Z3 방패가 꽂힘
+                    case "arrowfree": // arrowfree x z 초 : 점 (x,z)를 지나는 불화살이 앞으로 그 시간 안에 오지 않음 (방패 없이 화살 줄을 건널 때)
+                    {
+                        var pt = new Vector3(F(cmd[i + 1]), 0f, F(cmd[i + 2]));
+                        return ArrowEta(pt, 1.2f, out _) > F(cmd[i + 3]);
+                    }
+                    case "holding": return player.CarriedItem != null && player.CarriedItem.Holder == player.Role; // 내가 물건을 들고 있음
                     case "cp": return GameServices.Checkpoints != null && GameServices.Checkpoints.ActiveOrder >= (int)F(cmd[i + 1]);
                     case "partnerNear": // partnerNear x z r
                     {

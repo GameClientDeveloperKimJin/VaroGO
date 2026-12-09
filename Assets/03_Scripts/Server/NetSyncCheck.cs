@@ -27,7 +27,9 @@ namespace VaroGO.Net
                 foreach (var g in root.GetComponentsInChildren<LocalGoalState>(true))
                     Check(g.gameObject, g.GetComponent<NetGoalState>() != null, "골", missing);
                 foreach (var c in root.GetComponentsInChildren<LocalCarryState>(true))
-                    Check(c.gameObject, c.GetComponent<NetCarryState>() != null, "돌멩이", missing);
+                    Check(c.gameObject, c.GetComponent<NetCarryState>() != null, "들 수 있는 물건", missing);
+                foreach (var a in root.GetComponentsInChildren<LocalZ3ArmoryState>(true))
+                    Check(a.gameObject, a.GetComponent<NetZ3ArmoryState>() != null, "Z3 상자·방패", missing);
                 foreach (var p in root.GetComponentsInChildren<LocalPushableState>(true))
                     Check(p.gameObject, p.GetComponent<NetPushableState>() != null, "미는 오브젝트", missing);
                 foreach (var z in root.GetComponentsInChildren<HiddenPath.Blockout.Z3ForestPuzzle>(true))
