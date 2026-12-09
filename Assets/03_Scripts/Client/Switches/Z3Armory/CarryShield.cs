@@ -6,7 +6,7 @@ namespace VaroGO.Client
 {
     /// <summary>
     /// Stage2 Z3 방패 (2026-12-09). E 줍기 / G 내려놓기. 던질 수 없다. 든 채로 점프·턱 매달리기·엎드려 기어가기 가능.
-    /// - 2개가 있지만 한 번에 한 명만 가진다: 파트너가 이미 방패를 들고 있으면 줍지 못하고 안내가 뜬다 (방장이 한 번 더 확인).
+    /// - 2개라 두 사람이 하나씩 들 수 있다 (2026-12-09 "한 명만" 규칙 삭제). 방패를 든 동안은 상자 등 다른 물건을 못 든다(물건은 하나만).
     /// - 든 사람 앞의 방패 판을 지나는 불화살은 멈춘다 (ArrowLauncher가 BlocksSegment로 묻는다). 뒤에 붙어 선 파트너도 가려진다.
     /// - 엎드리면 등에 붙고 막지 않는다. 일어나면 다시 앞으로.
     /// - 2층 꽂는 곳에서 E = 꽂기 (Z3Armory). 꽂힌 방패는 그 자리에 고정.
@@ -36,8 +36,6 @@ namespace VaroGO.Client
         [Tooltip("뼈를 못 찾았을 때: 엎드린 몸 기준 등에 붙는 자리 (오른쪽, 위, 앞)")]
         [SerializeField] Vector3 backOffset = new Vector3(0f, 0.55f, -0.15f);
 
-        [SerializeField] string onlyOneMessage = "방패는 한 명의 플레이어만 가질 수 있습니다.";
-
         Z3Armory armory;
         int index = -1;
         Renderer[] renderers;
@@ -61,27 +59,7 @@ namespace VaroGO.Client
             renderers = GetComponentsInChildren<Renderer>(true);
         }
 
-        // 다른 방패를 나 아닌 사람이 들고 있나
-        bool OtherShieldHeldBy(PlayerRole role, out PlayerRole other)
-        {
-            other = PlayerRole.None;
-            foreach (var it in All)
-            {
-                if (it == this || !(it is CarryShield)) continue;
-                var h = it.Holder;
-                if (h != PlayerRole.None && h != role) { other = h; return true; }
-            }
-            return false;
-        }
-
-        public override bool CanPickUp(PlayerController who, out string reason)
-        {
-            reason = null;
-            if (who != null && OtherShieldHeldBy(who.Role, out _)) { reason = onlyOneMessage; return false; }
-            return true;
-        }
-
-        public override bool AllowPickUp(PlayerRole role) => !Locked && !OtherShieldHeldBy(role, out _);
+        public override bool AllowPickUp(PlayerRole role) => !Locked;
 
         static Vector3 Flat(Transform t)
         {

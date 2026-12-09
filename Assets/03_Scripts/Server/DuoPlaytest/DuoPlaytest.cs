@@ -185,8 +185,9 @@ namespace VaroGO.Client
                 }
                 sb.Append(string.Format(CultureInfo.InvariantCulture, " {0}[{1} {2} 엎드림={3} 손={4:F2}]", r == Red ? "R" : "B", held != null ? held.name : "-", st, pl.IsProne ? 1 : 0, gap));
             }
-            sb.Append(" 칸=");
-            foreach (var c in FindObjectsByType<CarryCrate>(FindObjectsSortMode.None)) { int s = z3a.SlotOf(c); if (s >= 0) sb.Append(c.name.Replace("Crate_", "") + ">" + s + ","); }
+            sb.Append(" 놓임=");
+            foreach (var c in FindObjectsByType<CarryCrate>(FindObjectsSortMode.None))
+                if (z3a.PlacedPose(c, out var cp, out var cr)) sb.Append(string.Format(CultureInfo.InvariantCulture, "{0}@({1:F2},{2:F2},{3:F2}/{4:F0}),", c.name.Replace("Crate_", ""), cp.x, cp.y, cp.z, cr.eulerAngles.y));
             sb.Append(" 꽂힘=" + (z3a.IsOn ? 1 : 0));
             if (z3door != null) sb.Append(" 문y=" + z3door.position.y.ToString("F2", CultureInfo.InvariantCulture));
         }
@@ -979,11 +980,11 @@ namespace VaroGO.Client
                     case "z2red": return owner.z2 != null && owner.z2.RedIndex >= (int)F(cmd[i + 1]);
                     case "z2blue": return owner.z2 != null && owner.z2.BlueIndex >= (int)F(cmd[i + 1]);
                     case "rope": return owner.rope != null && RopeStage(owner.rope) >= (int)F(cmd[i + 1]);
-                    case "z3slots": // z3slots n : Z3 쌓는 칸에 상자가 n개 이상
+                    case "z3slots": // z3slots n : Z3 받침대 앞 구역에 놓인 상자가 n개 이상
                     {
                         var a = UnityEngine.Object.FindFirstObjectByType<Z3Armory>();
                         int n = 0;
-                        if (a != null) foreach (var c in UnityEngine.Object.FindObjectsByType<CarryCrate>(FindObjectsSortMode.None)) if (a.SlotOf(c) >= 0) n++;
+                        if (a != null) foreach (var c in UnityEngine.Object.FindObjectsByType<CarryCrate>(FindObjectsSortMode.None)) if (a.IsPlaced(c)) n++;
                         return n >= (int)F(cmd[i + 1]);
                     }
                     case "z3open": { var a = UnityEngine.Object.FindFirstObjectByType<Z3Armory>(); return a != null && a.IsOn; } // Z3 방패가 꽂힘

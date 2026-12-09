@@ -30,13 +30,9 @@ namespace VaroGO.Client.EditorTools
         // VARCO 발사대(Z3_ArrowLauncher, 0.79:1:1) 높이. 뒤판은 벽 속으로 들어가고 포구가 발사 위치보다 0.1m 앞에 오게 둔다
         const float LauncherHeight = 1.1f;
 
-        // 쌓는 칸: 받침대(Climb_Base, x -58~-52 · z 103.5~108.2 · 윗면 10) 바로 앞. 0 = 앞 칸, 1·2 = 뒤 칸 아래·위
-        static readonly Vector3[] Slots =
-        {
-            new Vector3(-55f, Floor + 0.65f, 101.38f),
-            new Vector3(-55f, Floor + 0.65f, 102.8f),
-            new Vector3(-55f, Floor + 1.95f, 102.8f),
-        };
+        // 상자 놓는 구역 (2026-12-09 마인크래프트식 미리보기로 변경, 옛 칸 3개 대신): 받침대(Climb_Base, x -58~-52 · z 103.5~108.2 · 윗면 10) 바로 앞.
+        // 이 안에서 상자를 들면 몸 앞 놓일 자리가 반투명으로 보이고 G로 놓는다
+        static readonly Bounds PlaceZone = new Bounds(new Vector3(-55f, Floor + 2.25f, 100.75f), new Vector3(10f, 4.5f, 5.5f));
         // 상자 처음 자리 (화살 길을 건너 날라야 하는 곳)
         static readonly Vector3[] CrateStarts =
         {
@@ -145,6 +141,53 @@ namespace VaroGO.Client.EditorTools
             return m;
         }
 
+        // 상자 놓기 미리보기 재질: URP Unlit 반투명 (색은 Z3Armory가 _BaseColor로 바꾼다)
+        static Material GhostMat()
+        {
+            var m = Mat("M_Z3_CrateGhost", new Color(1f, 1f, 1f, 0.35f), true);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        // 놓는 구역 바닥 표시: 얇은 테두리 4줄 (꽉 찬 판은 너무 눈에 띔). 받침대 쪽(북쪽) 변은 받침대 벽이라 생략
+        static void ZoneMark(Transform root, Material mark)
+        {
+            Clear(root, "Place_Zone");
+            var z = Child(root, "Place_Zone");
+            const float w = 0.1f, h = 0.02f, y = Floor + 0.012f;
+            Vector3 c = PlaceZone.center, e = PlaceZone.extents;
+            Shape(PrimitiveType.Cube, z, "Edge_South", new Vector3(c.x, y, c.z - e.z + w * 0.5f), new Vector3(e.x * 2f, h, w), mark);
+            Shape(PrimitiveType.Cube, z, "Edge_West", new Vector3(c.x - e.x + w * 0.5f, y, c.z), new Vector3(w, h, e.z * 2f), mark);
+            Shape(PrimitiveType.Cube, z, "Edge_East", new Vector3(c.x + e.x - w * 0.5f, y, c.z), new Vector3(w, h, e.z * 2f), mark);
+        }
+
+        /// <summary>2026-12-09 상자 놓기 방식 변경만 씬에 적용 (옛 칸 삭제, 구역·미리보기 재질 연결). 다른 것은 건드리지 않는다</summary>
+        [MenuItem("VaroGO/Stage2/Z3 상자 놓는 구역·미리보기 적용")]
+        public static void ApplyPlaceZone()
+        {
+            var root = GameObject.Find(LogicName);
+            if (root == null) { Debug.LogError("없음: " + LogicName + " (PlayScene_Stage2를 여세요)"); return; }
+            var armory = root.GetComponent<Z3Armory>();
+            var mark = Mat("M_Z3_SlotMark", new Color(0.55f, 0.42f, 0.22f), true);
+            Clear(root.transform, "Stack_Slots");
+            ZoneMark(root.transform, mark);
+            var so = new SerializedObject(armory);
+            so.FindProperty("placeZone").boundsValue = PlaceZone;
+            so.FindProperty("ghostMaterial").objectReferenceValue = GhostMat();
+            so.ApplyModifiedProperties();
+            AssetDatabase.SaveAssets();
+            EditorSceneManager.MarkSceneDirty(root.scene);
+            Debug.Log("[Z3] 상자 놓는 구역·미리보기 적용 완료");
+        }
+
         // 기본 도형 겉모습 (VARCO 모델로 바꾸기 전). 충돌 없음
         static GameObject Shape(PrimitiveType type, Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat, Quaternion? rot = null)
         {
@@ -235,7 +278,8 @@ namespace VaroGO.Client.EditorTools
             var stone = Mat("M_Z3_LauncherStone", new Color(0.32f, 0.33f, 0.36f), false);
             var glow = Mat("M_Z3_LauncherGlow", new Color(1f, 0.45f, 0.1f), true);
             var arrowMat = Mat("M_Z3_FireArrow", new Color(1f, 0.55f, 0.15f), true);
-            var mark = Mat("M_Z3_SlotMark", new Color(0.55f, 0.42f, 0.22f), true); // 쌓는 자리 바닥 표시 (은은한 황토색)
+            var mark = Mat("M_Z3_SlotMark", new Color(0.55f, 0.42f, 0.22f), true); // 놓는 구역 바닥 표시 (은은한 황토색)
+            var ghost = GhostMat();
 
             // 2) 물건 (상자 3, 방패 2)
             var items = Child(parent, ItemsName);
@@ -282,19 +326,9 @@ namespace VaroGO.Client.EditorTools
             var armory = Ensure<Z3Armory>(root.gameObject);
             NetRoot(root.gameObject, false);
 
-            var slotRoot = Child(root, "Stack_Slots");
-            var slotTs = new List<Object>();
-            for (int i = 0; i < Slots.Length; i++)
-            {
-                var s = Child(slotRoot, "Slot_" + i);
-                s.SetPositionAndRotation(Slots[i], Quaternion.identity);
-                slotTs.Add(s);
-            }
-            // 바닥 표시 (앞 칸·뒤 칸)
-            Clear(slotRoot, "Marks");
-            var marks = Child(slotRoot, "Marks");
-            Shape(PrimitiveType.Cube, marks, "Mark_Front", new Vector3(Slots[0].x, Floor + 0.012f, Slots[0].z), new Vector3(CrateSize.x - 0.1f, 0.02f, CrateSize.z - 0.1f), mark);
-            Shape(PrimitiveType.Cube, marks, "Mark_Back", new Vector3(Slots[1].x, Floor + 0.012f, Slots[1].z), new Vector3(CrateSize.x - 0.1f, 0.02f, CrateSize.z - 0.1f), mark);
+            // 옛 쌓는 칸(Stack_Slots) 삭제 → 놓는 구역 바닥 표시 1개
+            Clear(root, "Stack_Slots");
+            ZoneMark(root, mark);
 
             var socket = SocketDoorRope(root, warehouse.transform, log);
 
@@ -348,10 +382,9 @@ namespace VaroGO.Client.EditorTools
             for (int i = 0; i < crates.Count; i++) cp.GetArrayElementAtIndex(i).objectReferenceValue = crates[i];
             var sp = aso.FindProperty("shields"); sp.arraySize = shields.Count;
             for (int i = 0; i < shields.Count; i++) sp.GetArrayElementAtIndex(i).objectReferenceValue = shields[i];
-            var slp = aso.FindProperty("slots"); slp.arraySize = slotTs.Count;
-            for (int i = 0; i < slotTs.Count; i++) slp.GetArrayElementAtIndex(i).objectReferenceValue = slotTs[i];
             aso.FindProperty("socket").objectReferenceValue = socket;
-            aso.FindProperty("placeRadius").floatValue = 3f; // 앞 칸이 차면 그 앞에 서서 내려놓아도 뒤 칸(2.6m)에 들어가게
+            aso.FindProperty("placeZone").boundsValue = PlaceZone;
+            aso.FindProperty("ghostMaterial").objectReferenceValue = ghost;
             aso.FindProperty("stateObject").objectReferenceValue = root.gameObject;
             aso.ApplyModifiedProperties();
 
