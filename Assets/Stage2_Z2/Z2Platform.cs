@@ -57,7 +57,16 @@ namespace HiddenPath.Stage2Z2
             float feet=cc.bounds.min.y;
             var p=player.transform.position;bool onTop=false;
             var parts=surfaces!=null&&surfaces.Length>0?surfaces:new[]{surface};
-            foreach(var part in parts){if(!part||!part.enabled)continue;var b=part.bounds;if(feet>=b.max.y-.18f&&feet<=b.max.y+.22f&&p.x>=b.min.x-cc.radius&&p.x<=b.max.x+cc.radius&&p.z>=b.min.z-cc.radius&&p.z<=b.max.z+cc.radius){onTop=true;break;}}
+            // 면 위에 있는지는 발판 기준 좌표로 잰다. 월드 축 상자(bounds)로 재면 돌아간 발판(R3·B3·R6·B6)은 실제 면보다 0.3~0.5m 넓어
+            // 발판 옆에 서 있어도 밟은 것으로 처리됐다 (2026-12-09)
+            foreach(var part in parts)
+            {
+                if(!part||!part.enabled)continue;
+                float top=part.bounds.max.y;if(feet<top-.18f||feet>top+.22f)continue;
+                var d=part.transform.InverseTransformPoint(p)-part.center;var s=part.transform.lossyScale;
+                float mx=cc.radius/Mathf.Max(.01f,Mathf.Abs(s.x)),mz=cc.radius/Mathf.Max(.01f,Mathf.Abs(s.z));
+                if(Mathf.Abs(d.x)<=part.size.x*.5f+mx&&Mathf.Abs(d.z)<=part.size.z*.5f+mz){onTop=true;break;}
+            }
             if(!onTop)return;
             sequence.TryStep(role,index);
         }

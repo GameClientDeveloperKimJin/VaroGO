@@ -51,6 +51,9 @@ namespace VaroGO.Net
         void RPC_PickUp(PlayerRole role)
         {
             if (HolderNet != PlayerRole.None) return; // 먼저 온 사람이 가져간다
+            // 물건별 규칙 (방패: 한 명만 가짐 등). 방장이 차례로 처리하므로 둘이 동시에 집어도 한쪽만 된다
+            var rule = GetComponentInParent<ICarryPickUpRule>();
+            if (rule != null && !rule.AllowPickUp(role)) return;
             HolderNet = role;
             Sync();
         }
@@ -72,7 +75,7 @@ namespace VaroGO.Net
             if (observed == h) return;
             observed = h;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"[Net] 돌 {name} 든 사람={h} (권한={HasStateAuthority})");
+            Debug.Log($"[Net] 들기 {name} 든 사람={h} (권한={HasStateAuthority})");
 #endif
             HolderChanged?.Invoke();
         }

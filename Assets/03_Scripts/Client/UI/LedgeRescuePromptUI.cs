@@ -33,11 +33,14 @@ namespace VaroGO.Client
         [SerializeField] Color keyTextColor = new Color32(95, 55, 25, 255);
         [SerializeField] Color textColor = new Color32(255, 248, 230, 255);
 
+        [Tooltip("알림 한 줄(방패 '한 명만' 등)을 알약 위 몇 px에 띄울지")]
+        [SerializeField] float noticeGap = 70f;
+
         PlayerController owner;
-        RectTransform root, second;
-        TMP_Text prefixText, actionText, secondKeyText, secondActionText;
-        LayoutElement secondKeyLayout;
-        string shownPrefix, shownAction, shownKey, shownSecond;
+        RectTransform root, second, noticeRoot;
+        TMP_Text prefixText, actionText, secondKeyText, secondActionText, firstKeyText, noticeText;
+        LayoutElement secondKeyLayout, firstKeyLayout;
+        string shownPrefix, shownAction, shownKey, shownSecond, shownFirstKey = "E", shownNotice;
 
         public void Bind(PlayerController p) => owner = p;
 
@@ -54,6 +57,14 @@ namespace VaroGO.Client
             bool on = owner != null && owner.TryGetKeyPrompt(out prefix, out action);
             if (on)
             {
+                // 첫 알약 키: 보통 E, 상자·방패를 들고 쓸 곳이 없으면 놓기 키(G)
+                string firstKey = owner.FirstKeyName;
+                if (shownFirstKey != firstKey)
+                {
+                    shownFirstKey = firstKey;
+                    firstKeyText.text = firstKey;
+                    firstKeyLayout.preferredWidth = Mathf.Max(firstKeyLayout.preferredHeight, firstKeyText.GetPreferredValues(firstKey).x + 16f);
+                }
                 if (shownAction != action) { shownAction = action; actionText.text = action; }
                 if (shownPrefix != prefix)
                 {
@@ -85,6 +96,13 @@ namespace VaroGO.Client
             float x2 = two ? (root.rect.width + pillGap) * 0.5f : 0f;
             root.anchoredPosition = new Vector2(x1, bottomOffset);
             second.anchoredPosition = new Vector2(x2, bottomOffset);
+
+            // 알림 한 줄 (키 그림 없는 알약). 메뉴가 열려 있으면 숨긴다
+            string n = owner != null && !PlayerInputReader.MenuOpen && !PlayerInputReader.PauseOpen ? owner.NoticeText : null;
+            bool showNotice = !string.IsNullOrEmpty(n);
+            if (showNotice && shownNotice != n) { shownNotice = n; noticeText.text = n; }
+            if (noticeRoot.gameObject.activeSelf != showNotice) noticeRoot.gameObject.SetActive(showNotice);
+            if (showNotice) noticeRoot.anchoredPosition = new Vector2(0f, bottomOffset + noticeGap); // 키 알약 자리 위 (겹치지 않게 항상)
         }
 
         void Build()
@@ -100,8 +118,12 @@ namespace VaroGO.Client
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            root = NewPill("Pill", "E", label, out prefixText, out _, out _, out actionText);
+            root = NewPill("Pill", "E", label, out prefixText, out firstKeyText, out firstKeyLayout, out actionText);
             second = NewPill("Pill2", "G", "놓기", out _, out secondKeyText, out secondKeyLayout, out secondActionText);
+            // 알림: 키 그림을 끈 알약에 문구만
+            noticeRoot = NewPill("Notice", "", "", out _, out _, out var noticeKey, out noticeText);
+            noticeKey.gameObject.SetActive(false);
+            noticeRoot.gameObject.SetActive(false);
         }
 
         // 알약 하나: (앞 문구) + 키 그림 + 동작 글자

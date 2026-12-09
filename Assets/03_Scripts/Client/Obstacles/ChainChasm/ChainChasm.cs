@@ -11,7 +11,7 @@ namespace VaroGO.Client
         [SerializeField] IronSwing[] swings = new IronSwing[0];
         [SerializeField] CarrierBat[] bats = new CarrierBat[0];
         [Tooltip("코스 구간 z 범위 (월드). 이 안에 있는 사람을 박쥐가 노린다. 출입 발판은 빼고 그네 구간만 (2026-12-02)")]
-        [SerializeField] Vector2 courseZ = new Vector2(250.5f, 279.5f);
+        [SerializeField] Vector2 courseZ = new Vector2(250.5f, 293.9f);
         [Tooltip("코스 구간 x 반폭 (m)")]
         [SerializeField] float courseHalfWidth = 13f;
         [Tooltip("부활·박쥐에서 풀려난 뒤 다시 잡히지 않는 시간 (초)")]

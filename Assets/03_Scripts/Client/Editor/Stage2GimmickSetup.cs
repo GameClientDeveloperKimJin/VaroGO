@@ -374,9 +374,13 @@ namespace VaroGO.Client.EditorTools
             (2.1f, 3.2f, 0f, new Vector3(-1, 17, 188.5f)),
             (3.4f, 3.7f, 0.65f, new Vector3(1, 17, 193.3f)),
             (2.6f, 2.35f, 1.35f, new Vector3(-1, 17, 198.1f)),
-            (4.1f, 4.1f, 2.25f, new Vector3(1, 17, 202.9f)),
-            (2.8f, 2.15f, 0.35f, new Vector3(-1, 17, 207.7f)),
-            (3.7f, 2.85f, 1.8f, new Vector3(1, 17, 212.5f)),
+            (4.1f, 4.6f, 2.25f, new Vector3(1, 17, 202.9f)),   // 4·5·6번 주기는 2026-12-02 조정값 (발판 최고 6m/s 이하). 시제품은 4.1 / 2.15 / 2.85
+            (2.8f, 3.0f, 0.35f, new Vector3(-1, 17, 207.7f)),
+            (3.7f, 4.0f, 1.8f, new Vector3(1, 17, 212.5f)),
+            // 2026-12-09 Z6 확장: 7~9번 (4~6번과 비슷한 범위, 간격 4.8m 유지)
+            (3.0f, 3.4f, 1.0f, new Vector3(-1, 17, 217.3f)),
+            (3.6f, 3.9f, 2.6f, new Vector3(1, 17, 222.1f)),
+            (2.7f, 3.0f, 0.5f, new Vector3(-1, 17, 226.9f)),
         };
         static readonly (string name, MagicType type, float period, float phase)[] BatValues =
         {
@@ -386,11 +390,19 @@ namespace VaroGO.Client.EditorTools
         };
         static readonly (Vector3 left, Vector3 right, float period, float phase, float arc)[] ArcValues =
         {
+            // 2026-12-09 Z6 확장: 늘어난 구간(그네 9개)에 고르게 (시제품 z 196·204·212 → 196·208·222)
             (new Vector3(-11, 1.7f, 196), new Vector3(11, 1.7f, 197), 7f, 0f, 7.5f),
-            (new Vector3(-11, 1.7f, 204), new Vector3(11, 1.7f, 205), 7.4f, 2.3f, 8.5f),
-            (new Vector3(-11, 1.7f, 212), new Vector3(11, 1.7f, 213), 7.8f, 4.6f, 9.5f),
+            (new Vector3(-11, 1.7f, 208), new Vector3(11, 1.7f, 209), 7.4f, 2.3f, 8.5f),
+            (new Vector3(-11, 1.7f, 222), new Vector3(11, 1.7f, 223), 7.8f, 4.6f, 9.5f),
         };
+        // 톱날 자리: 이 번호 그네와 다음 그네 사이 (3·4번 사이, 5·6번 사이, 7·8번 사이)
+        static readonly int[] SawAfterSwing = { 3, 5, 7 };
+        // 톱 시작 어긋남: 시제품은 번호 × 2. 톱 1은 3.75 (그네 3→4 점프 틈이 매번 0.6초 이상 열리게, 2026-12-02 조정값)
+        static readonly float[] SawPhase = { 3.75f, 2f, 4f };
         static readonly Vector3 Late = new Vector3(0, 0, 64);
+        /// <summary>2026-12-09 Z6 확장: 6번 그네 뒤(z 279.5)부터 Z6 출구·Z7·Z8 전체가 이만큼 옮겨졌다 (그네 3개 × 4.8m, 높이 3 × 0.45m)</summary>
+        public static readonly Vector3 Z6Shift = new Vector3(0f, 1.35f, 14.4f);
+        public const float Z6Cut = 279.5f;
 
         public static string SetupZ6()
         {
@@ -412,18 +424,30 @@ namespace VaroGO.Client.EditorTools
                 so.FindProperty("period").floatValue = v.period;
                 so.FindProperty("phase").floatValue = v.phase;
                 SetArray(so, "chains", new Object[] { Find("Z6_Playable_ChainChasm/Central_Wire_IronSwing_" + (i + 1)) });
+                so.FindProperty("carryRiders").boolValue = false; // 사용자 결정 2026-12-09: 발판이 사람을 싣고 가지 않는다
                 var anchors = so.FindProperty("anchorOffsets"); anchors.arraySize = 1; anchors.GetArrayElementAtIndex(0).vector3Value = v.anchor + Late - t.position;
                 so.ApplyModifiedProperties();
                 swings.Add(s);
             }
 
             int sawIndex = 0;
+            // 톱날은 발판과 발판 사이 정확히 가운데에 둔다 (사용자 결정 2026-12-09: 발판이 커지며 톱날과 겹쳤음). 레일도 같이 옮긴다
+            var rails = root.Cast<Transform>().Where(c => c.name == "Saw_Travel_Rail").ToList();
             foreach (Transform c in root)
             {
                 if (!c.name.StartsWith("Moving_Saw_")) continue;
+                if (sawIndex < SawAfterSwing.Length)
+                {
+                    int k = SawAfterSwing[sawIndex];
+                    float midZ = (((IronSwing)swings[k - 1]).transform.position.z + ((IronSwing)swings[k]).transform.position.z) * 0.5f;
+                    var rail = rails.OrderBy(r => Mathf.Abs(r.position.z - c.position.z)).FirstOrDefault();
+                    if (rail != null) { Undo.RecordObject(rail, "Stage2 setup"); rail.position = new Vector3(rail.position.x, rail.position.y, midZ); rails.Remove(rail); }
+                    Undo.RecordObject(c, "Stage2 setup");
+                    c.position = new Vector3(c.position.x, c.position.y, midZ);
+                }
                 var saw = Ensure<RailSaw>(c.gameObject);
                 var so = new SerializedObject(saw);
-                so.FindProperty("phase").floatValue = sawIndex * 2f; // 시제품: 톱 번호 × 2
+                so.FindProperty("phase").floatValue = sawIndex < SawPhase.Length ? SawPhase[sawIndex] : sawIndex * 2f;
                 so.ApplyModifiedProperties();
                 sawIndex++;
             }
@@ -435,7 +459,6 @@ namespace VaroGO.Client.EditorTools
                 var so = new SerializedObject(arc);
                 var v = ArcValues[i];
                 Set(so, "projectile", t.Find("Fireball"));
-                Set(so, "warning", t.Find("Launch_Warning"));
                 so.FindProperty("left").vector3Value = t.InverseTransformPoint(v.left + Late);
                 so.FindProperty("right").vector3Value = t.InverseTransformPoint(v.right + Late);
                 so.FindProperty("period").floatValue = v.period;
@@ -484,7 +507,8 @@ namespace VaroGO.Client.EditorTools
             SetArray(cso, "bats", bats);
             // 그네 구간만 (입구 발판 끝 z 250, 출구 발판 시작 z 280 사이). 시제품 185~220(+64)은 출입 발판 위 사람까지 노려서
             // 동료를 기다리는 사람이 계속 잡혔다 → 사용자 결정 2026-12-02
-            cso.FindProperty("courseZ").vector2Value = new Vector2(250.5f, 279.5f);
+            // 2026-12-09 Z6 확장: 그네 9개 → 출구 발판 시작 z 294.4
+            cso.FindProperty("courseZ").vector2Value = new Vector2(250.5f, Z6Cut + Z6Shift.z);
             cso.ApplyModifiedProperties();
             log.AppendLine($"  그네 {swings.Count}, 톱 {sawIndex}, 용암탄 {ArcValues.Length}, 박쥐 {bats.Count}");
             EditorSceneManager.MarkSceneDirty(go.scene);
@@ -518,7 +542,6 @@ namespace VaroGO.Client.EditorTools
             var rolling = Load<PhysicsMaterial>("Assets/04_Resources/Map/Stage2/Z7/Debris_Rolling.physicMaterial");
             var bouncy = Load<PhysicsMaterial>("Assets/04_Resources/Map/Stage2/Z7/Debris_Bouncy.physicMaterial");
             var pool = new List<Object>();
-            int red = 0, blue = 0;
             for (int i = 0; i < items.Count; i++)
             {
                 var t = items[i];
@@ -537,18 +560,9 @@ namespace VaroGO.Client.EditorTools
                 if (visual == null) throw new System.Exception("Visual 없음: " + t.name);
                 Undo.RecordObject(visual.gameObject, "Stage2 setup");
                 visual.gameObject.SetActive(false);
-                // 칸마다 보이는 역할: 4칸 중 1번째 레드만, 3번째 블루만, 나머지 공통 (12칸 → 레드 3 · 블루 3 · 공통 6)
-                var type = i % 4 == 1 ? MagicType.Red : i % 4 == 3 ? MagicType.Blue : MagicType.Common;
+                // 모든 롤러가 두 사람 모두에게 보인다 (사용자 결정 2026-12-09: 레드·블루 전용 롤러 삭제)
                 var mv = visual.GetComponent<MagicVisibility>();
-                if (type != MagicType.Common)
-                {
-                    if (mv == null) mv = Undo.AddComponent<MagicVisibility>(visual.gameObject);
-                    var mso = new SerializedObject(mv);
-                    mso.FindProperty("type").enumValueIndex = (int)type;
-                    mso.ApplyModifiedProperties();
-                    if (type == MagicType.Red) red++; else blue++;
-                }
-                else if (mv != null) Undo.DestroyObjectImmediate(mv);
+                if (mv != null) Undo.DestroyObjectImmediate(mv);
                 var d = Ensure<RollingDebris>(go);
                 var dso = new SerializedObject(d);
                 Set(dso, "visual", visual.gameObject);
@@ -567,7 +581,7 @@ namespace VaroGO.Client.EditorTools
             var warn = courseT.Find("Spawn_Warning").gameObject;
             Undo.RecordObject(warn, "Stage2 setup");
             warn.SetActive(false);
-            log.AppendLine($"  물건 {pool.Count} (레드만 {red}, 블루만 {blue})");
+            log.AppendLine($"  물건 {pool.Count} (모두 공통)");
 
             log.Append(BuildRefuges(z7));
             EditorSceneManager.MarkSceneDirty(z7.gameObject.scene);
@@ -592,8 +606,8 @@ namespace VaroGO.Client.EditorTools
             var gapsZ = new List<float>();
             for (int k = 0; k < 6; k++)
             {
-                float zd = 239f + 10f * k, zg = zd + 64f;
-                float hw = TrapHalfWidth(zd), top = TrapTop(zd);
+                float zd = 239f + 10f * k, zg = zd + 64f + Z6Shift.z;
+                float hw = TrapHalfWidth(zd), top = TrapTop(zd) + Z6Shift.y;
                 gapsZ.Add(zg);
                 for (int side = -1; side <= 1; side += 2)
                 {
@@ -691,12 +705,35 @@ namespace VaroGO.Client.EditorTools
                 goal.name = "Z8_Goal";
             }
             else goal = goalT.gameObject;
-            // 두 도착 표시(JointArrival_A/B)와 단 앞을 덮는 구역
-            goal.transform.position = new Vector3(0f, 21f, 382f);
+            // 2026-12-09: 큰 골 구역(12×3×12)은 끄고, 색 발판마다 자기 색만 인정하는 구역을 둔다 (레드 = JointArrival_A, 블루 = _B)
+            goal.transform.position = new Vector3(0f, 21f, 382f) + Z6Shift;
             var box = goal.GetComponent<BoxCollider>();
             Undo.RecordObject(box, "Stage2 setup");
             box.size = new Vector3(12f, 3f, 12f);
             box.center = new Vector3(0f, 1.5f, 0f);
+            box.enabled = false;
+            void PadZone(string name, string marker, PlayerRole role)
+            {
+                var m = z8.Find(marker);
+                if (m == null) throw new System.Exception("없음: " + marker);
+                var t = Child(goal.transform, name);
+                t.position = new Vector3(m.position.x, 21f + Z6Shift.y, m.position.z);
+                t.rotation = Quaternion.identity;
+                var pb = Ensure<BoxCollider>(t.gameObject);
+                Undo.RecordObject(pb, "Stage2 setup");
+                pb.isTrigger = true;
+                pb.size = PadZoneSize;
+                pb.center = new Vector3(0f, PadZoneSize.y * 0.5f, 0f);
+                var zso = new SerializedObject(Ensure<GoalZone>(t.gameObject));
+                Set(zso, "stateObject", goal);
+                zso.FindProperty("requiredRole").intValue = (int)role;
+                // 발판(1.5m) 가운데까지 와야 인정. 모서리만 밟고 끝나던 문제 (2026-12-09 온라인 테스트, 사용자 결정)
+                zso.FindProperty("centerRadius").floatValue = PadZoneCenterRadius;
+                zso.ApplyModifiedProperties();
+                log.AppendLine($"  {name} {t.position} {PadZoneSize} ({role})");
+            }
+            PadZone(PadZoneRed, "JointArrival_A", PlayerRole.A_Red);
+            PadZone(PadZoneBlue, "JointArrival_B", PlayerRole.B_Blue);
             var clear = goal.GetComponent<ClearUI>();
             Undo.RecordObject(clear, "Stage2 setup");
             clear.enabled = false; // 마법의 돌 연출이 끝나면 켠다
@@ -707,12 +744,191 @@ namespace VaroGO.Client.EditorTools
             Set(so, "stone", Find("Z8_Reunion_CrystalHall/Magic_Stone_Proxy"));
             Set(so, "stoneLight", Find("Dungeon_Spatial_Pass/Z8_Crystal_Sanctum/Local_Light").GetComponent<Light>());
             Set(so, "clearUI", clear);
+            var stonesT = z8.Find(StonesName);
+            Set(so, "stones", stonesT != null ? stonesT.GetComponent<SanctumStones>() : null);
             so.ApplyModifiedProperties();
             foreach (var nested in z8.GetComponentsInChildren<NetworkObject>(true))
-                if (nested.gameObject != goal) throw new System.Exception("예상 밖 NetworkObject: " + nested.name);
-            log.AppendLine("  골 구역 12×3×12 (0,21,382), 마법의 돌·빛·CLEAR 연결");
+                if (nested.gameObject != goal && nested.name != GateName) throw new System.Exception("예상 밖 NetworkObject: " + nested.name);
+            log.AppendLine("  큰 골 구역 끔, 마법의 돌·빛·CLEAR 연결, 선돌 " + (stonesT != null ? "연결" : "없음(Z8 선돌 만들기 먼저)"));
             EditorSceneManager.MarkSceneDirty(z8.gameObject.scene);
             return log.ToString();
+        }
+
+        // ---- Z8 둘레 선돌 (2026-12-09) ----
+        // 홀 벽 기둥 자리(22.5° 간격) 가운데 좌우 45°·90°·135° 여섯 곳에 선돌을 세운다. 기둥은 모두 뺀다(사용자 결정).
+        // 켜지는 순서: 입구 쪽(남)에서 안쪽(북)으로, 왼쪽·오른쪽 번갈아. 클리어 전에는 SanctumStones가 꺼 둔다.
+        const string StonesName = "Z8_SanctumStones";
+        const string PadZoneRed = "PadZone_Red", PadZoneBlue = "PadZone_Blue";
+        static readonly Vector3 PadZoneSize = new Vector3(1.5f, 2f, 1.5f);
+        const float PadZoneCenterRadius = 0.45f;
+        const string StoneDir = "Assets/04_Resources/Map/TriForge Assets/Fantasy Worlds - Forest/Prefabs/Doodads/";
+        // (북쪽 기준 각도, 프리팹 번호) — 입구 쪽은 작은 돌, 마법의 돌 뒤쪽은 큰 돌
+        static readonly (float angle, int prefab)[] StoneSpots = { (-135f, 2), (135f, 4), (-90f, 5), (90f, 6), (-45f, 1), (45f, 3) };
+        const float StoneScale = 1.25f;
+        const float StoneBackRadius = 13.3f; // 돌 뒷면이 닿는 반지름 (벽 안쪽 면 13.5 바로 앞)
+        const float StoneLightRange = 7f, StoneLightIntensity = 4f; // 프리팹 값(범위 2, 세기 0.35)은 홀에서 거의 안 보인다
+
+        [MenuItem("VaroGO/Stage2/Z8 선돌 만들기")]
+        static void SetupZ8StonesMenu() { Debug.Log(SetupZ8Stones()); Debug.Log(SetupZ8()); }
+
+        public static string SetupZ8Stones()
+        {
+            var log = new StringBuilder("Z8 선돌\n");
+            var z8 = Find("Z8_Reunion_CrystalHall");
+            var floor = z8.Find("Safe_Round_Floor");
+            var gem = z8.Find("Magic_Stone_Proxy");
+            var center = floor.position;
+            float top = floor.GetComponent<Renderer>().bounds.max.y;
+
+            // 기둥 빼기: 겉모습(HallPillar)은 지우고 원래 도형(Pillar)은 오브젝트째 끈다
+            int pillars = 0;
+            foreach (var t in GameObject.Find(Root).GetComponentsInChildren<Transform>(true).Where(t => t.name == "HallPillar").ToList())
+            { Undo.DestroyObjectImmediate(t.gameObject); pillars++; }
+            foreach (var t in z8.Cast<Transform>().Where(t => t.name == "Pillar"))
+                if (t.gameObject.activeSelf) { Undo.RecordObject(t.gameObject, "Stage2 setup"); t.gameObject.SetActive(false); }
+            log.AppendLine("  기둥 겉모습 삭제 " + pillars);
+
+            var old = z8.Find(StonesName);
+            if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            var group = Child(z8, StonesName);
+            group.position = new Vector3(center.x, top, center.z);
+            var list = new List<Object>();
+            for (int i = 0; i < StoneSpots.Length; i++)
+            {
+                var (angle, n) = StoneSpots[i];
+                float a = angle * Mathf.Deg2Rad;
+                var dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(StoneDir + "P_fwOF_Standing_Stone_0" + n + ".prefab"), group);
+                Undo.RegisterCreatedObjectUndo(go, "Stage2 setup");
+                go.name = "SanctumStone_" + (i + 1);
+                go.transform.localScale = Vector3.one * StoneScale;
+                var pos = new Vector3(center.x, top, center.z) + dir * (StoneBackRadius - 1.5f);
+                // 문양 면(+z)이 마법의 돌을 보게
+                var look = gem.position - pos; look.y = 0f;
+                go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(look.normalized, Vector3.up));
+                // 뒷면을 벽 바로 앞에, 밑면을 바닥에 맞춘다
+                var rs = go.GetComponentsInChildren<MeshRenderer>(true);
+                var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                // 뒷면 = 메시 상자 모서리 가운데 홀 중심에서 가장 먼 곳 (돌이 돌아가 있어 월드 상자로 재면 대각선 자리에서 크게 나온다)
+                float far = 0f;
+                var mf = go.GetComponentInChildren<MeshFilter>(true);
+                var mb = mf.sharedMesh.bounds;
+                for (int c = 0; c < 8; c++)
+                {
+                    var corner = mf.transform.TransformPoint(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1)));
+                    far = Mathf.Max(far, Vector3.Dot(new Vector3(corner.x - center.x, 0f, corner.z - center.z), dir));
+                }
+                go.transform.position += dir * (StoneBackRadius - far) + Vector3.up * (top - b.min.y - 0.05f);
+                foreach (var l in go.GetComponentsInChildren<Light>(true))
+                {
+                    l.range = StoneLightRange; l.intensity = StoneLightIntensity; l.shadows = LightShadows.None;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(l);
+                }
+                list.Add(go.transform);
+                log.AppendLine($"  {go.name} (0{n}) {angle:+0;-0}° {go.transform.position}");
+            }
+            var sso = new SerializedObject(Ensure<SanctumStones>(group.gameObject));
+            SetArray(sso, "stones", list);
+            Set(sso, "target", gem);
+            sso.ApplyModifiedProperties();
+            EditorSceneManager.MarkSceneDirty(z8.gameObject.scene);
+            return log.ToString();
+        }
+
+        // ---- Z7→Z8 문 (2026-12-09) ----
+        // 문틀(Z8_Entry_L/R/Lintel) 안쪽: 폭 5.0, 높이 4.6, 바닥 y 21, z 366. 문틀 상자는 건드리지 않는다(Stage2Dresser가 겉모습을 입히는 대상).
+        // 닫힘 → 둘 다 꼭대기 → 돌판이 바닥으로 내려감 → 둘 다 Z8 안 → 다시 올라와 닫힘. 구역은 문 기준 위치라 문을 옮기면 같이 간다.
+        const string GateName = "Z8_Gate";
+        const int GateZone = 801; // 리셋 장치가 쓰지 않는 번호
+        static readonly Vector3 GatePos = new Vector3(0f, 21f, 366f) + Z6Shift;
+        static readonly Vector3 GateSlabSize = new Vector3(5f, 4.6f, 0.5f);
+        const string GateVisual = "Assets/04_Resources/Model/Z8_GateSlab/Z8_GateSlab_Visual.prefab";
+
+        [MenuItem("VaroGO/Stage2/Z8 입구 문 만들기")]
+        static void SetupZ8GateMenu() => Debug.Log(SetupZ8Gate());
+
+        public static string SetupZ8Gate()
+        {
+            var log = new StringBuilder("Z7→Z8 문 연결\n");
+            var z8 = Find("Z8_Reunion_CrystalHall");
+            var root = Child(z8, GateName);
+            root.position = GatePos;
+            EnsureNetworkRoot(root.gameObject, log);
+
+            GameObject State(string name)
+            {
+                var t = Child(root, name);
+                var so = new SerializedObject(Ensure<LocalSwitchState>(t.gameObject));
+                so.FindProperty("allowedRole").intValue = (int)PlayerRole.None;
+                so.FindProperty("autoOffSeconds").floatValue = 0f;
+                so.FindProperty("startOn").boolValue = false;
+                so.FindProperty("zone").intValue = GateZone;
+                so.ApplyModifiedProperties();
+                Ensure<VaroGO.Net.NetSwitchState>(t.gameObject);
+                return t.gameObject;
+            }
+            var opened = State("State_Opened");
+            var sealedGo = State("State_Sealed");
+
+            var logic = Child(root, "Logic");
+            var gso = new SerializedObject(Ensure<SummitGate>(logic.gameObject));
+            Set(gso, "openedObject", opened);
+            Set(gso, "sealedObject", sealedGo);
+            gso.ApplyModifiedProperties();
+
+            // 돌판: 충돌은 여기, 겉모습은 자식 Visual (VARCO 모델로 바꿔도 충돌·움직임은 그대로)
+            var slab = Child(root, "Gate_Slab");
+            slab.localPosition = Vector3.zero;
+            slab.gameObject.layer = Find("Z7_Narrowing_Roller_Ascent/Z8_Entry_Lintel").gameObject.layer;
+            var box = Ensure<BoxCollider>(slab.gameObject);
+            Undo.RecordObject(box, "Stage2 setup");
+            box.size = GateSlabSize;
+            box.center = new Vector3(0f, GateSlabSize.y * 0.5f, 0f);
+            var dso = new SerializedObject(Ensure<Door>(slab.gameObject));
+            Set(dso, "stateObject", logic.gameObject);
+            dso.FindProperty("openOffset").vector3Value = new Vector3(0f, -(GateSlabSize.y + 0.05f), 0f);
+            dso.FindProperty("moveTime").floatValue = 2f;
+            dso.FindProperty("invert").boolValue = false;
+            dso.ApplyModifiedProperties();
+
+            // 겉모습: VARCO 돌문(바닥 기준점, 얇은 쪽이 z)을 돌판 크기에 맞춰 늘린다. 매번 다시 만든다
+            var old = slab.Find("Visual");
+            if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            var visPrefab = Load<GameObject>(GateVisual);
+            var vis = (GameObject)PrefabUtility.InstantiatePrefab(visPrefab, slab);
+            Undo.RegisterCreatedObjectUndo(vis, "Stage2 setup");
+            vis.name = "Visual";
+            var rs = visPrefab.GetComponentsInChildren<Renderer>();
+            var vb = rs[0].bounds; foreach (var r in rs) vb.Encapsulate(r.bounds);
+            var vs = new Vector3(GateSlabSize.x / vb.size.x, GateSlabSize.y / vb.size.y, GateSlabSize.z / vb.size.z);
+            vis.transform.localRotation = Quaternion.identity;
+            vis.transform.localScale = vs;
+            vis.transform.localPosition = -Vector3.Scale(new Vector3(vb.center.x, vb.min.y, vb.center.z), vs);
+            log.AppendLine($"  겉모습 {GateVisual} 배율 {vs}");
+            log.AppendLine($"  {GateName} {GatePos}, 돌판 {GateSlabSize}, 열림 {dso.FindProperty("openOffset").vector3Value}");
+            EditorSceneManager.MarkSceneDirty(z8.gameObject.scene);
+            return log.ToString();
+        }
+
+        static Transform Child(Transform parent, string name)
+        {
+            var t = parent.Find(name);
+            if (t != null) return t;
+            var go = new GameObject(name);
+            Undo.RegisterCreatedObjectUndo(go, "Stage2 setup");
+            go.transform.SetParent(parent, false);
+            return go.transform;
+        }
+
+        // 문 프리팹 2개만 (다른 프리팹을 건드리지 않는다)
+        public static string MakeGatePrefabs() { var log = new StringBuilder("Z8 문 프리팹 만들기\n"); MakeGatePrefabs(log); return log.ToString(); }
+
+        static void MakeGatePrefabs(StringBuilder log)
+        {
+            var gate = Find("Z8_Reunion_CrystalHall/" + GateName);
+            Save(Clone(gate), NetLevel + "Switches/Set_SummitGate_Net.prefab", log);
+            var gc = Clone(gate); StripNet(gc);
+            Save(gc, ClientLevel + "Switches/Set_SummitGate.prefab", log);
         }
 
         // ---- 프리팹 (CLAUDE.md: 씬 오브젝트를 복제해 저장, 참조 깨짐 점검) ----
@@ -782,11 +998,14 @@ namespace VaroGO.Client.EditorTools
             Save(mc, ClientLevel + "Switches/Set_DoorMaze_4x4.prefab", log);
         }
 
-        public static string MakePrefabs()
+        public static string MakePrefabs() => MakePrefabs(true);
+
+        // includeZ5 = false: Z5 미로 프리팹은 건드리지 않는다 (Z6 확장처럼 뒤쪽만 바뀐 경우)
+        public static string MakePrefabs(bool includeZ5)
         {
             var log = new StringBuilder("프리팹 만들기\n");
             // Z5 미로
-            MakeZ5Prefabs(log);
+            if (includeZ5) MakeZ5Prefabs(log);
 
             // Z6 철 그네 구역 전체
             var chasm = Find("Z6_Playable_ChainChasm");
@@ -834,11 +1053,22 @@ namespace VaroGO.Client.EditorTools
             dso.ApplyModifiedPropertiesWithoutUndo();
             Save(dr, ClientLevel + "Obstacles/Set_DebrisCourse.prefab", log);
 
-            // Z8 마법의 돌 골 (Goal / Goal_Net 프리팹 + 돌 + 빛 + 연출)
-            log.Append(MakeGoal("Assets/02_Prefabs/Client/Level/Progress/Goal.prefab", ClientLevel + "Progress/Goal_MagicStone.prefab"));
-            log.Append(MakeGoal("Assets/02_Prefabs/Net/Level/Progress/Goal_Net.prefab", NetLevel + "Progress/Goal_MagicStone_Net.prefab"));
+            // Z7→Z8 문
+            MakeGatePrefabs(log);
+
+            // Z8 마법의 돌 골 (Goal / Goal_Net 프리팹 + 색 발판 구역 + 선돌 + 돌 + 빛 + 연출)
+            MakeGoalPrefabs(log);
             AssetDatabase.SaveAssets();
             return log.ToString();
+        }
+
+        // 골 프리팹 2개만 (다른 프리팹을 건드리지 않는다)
+        public static string MakeGoalPrefabs() { var log = new StringBuilder("Z8 골 프리팹 만들기\n"); MakeGoalPrefabs(log); AssetDatabase.SaveAssets(); return log.ToString(); }
+
+        static void MakeGoalPrefabs(StringBuilder log)
+        {
+            log.Append(MakeGoal("Assets/02_Prefabs/Client/Level/Progress/Goal.prefab", ClientLevel + "Progress/Goal_MagicStone.prefab"));
+            log.Append(MakeGoal("Assets/02_Prefabs/Net/Level/Progress/Goal_Net.prefab", NetLevel + "Progress/Goal_MagicStone_Net.prefab"));
         }
 
         static string MakeGoal(string basePath, string path)
@@ -849,7 +1079,15 @@ namespace VaroGO.Client.EditorTools
             PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             inst.transform.position = goalScene.position;
             var box = inst.GetComponent<BoxCollider>(); var sbox = goalScene.GetComponent<BoxCollider>();
-            box.size = sbox.size; box.center = sbox.center;
+            box.size = sbox.size; box.center = sbox.center; box.enabled = sbox.enabled;
+            // 색 발판 구역 (자기 색만 인정)
+            foreach (var zn in new[] { PadZoneRed, PadZoneBlue })
+            {
+                var pz = Clone(goalScene.Find(zn)); pz.transform.SetParent(inst.transform, true);
+                var pso = new SerializedObject(pz.GetComponent<GoalZone>());
+                pso.FindProperty("stateObject").objectReferenceValue = inst;
+                pso.ApplyModifiedPropertiesWithoutUndo();
+            }
             var stone = Clone(Find("Z8_Reunion_CrystalHall/Magic_Stone_Proxy")); stone.transform.SetParent(inst.transform, true); stone.name = "Magic_Stone";
             stone.SetActive(true);
             var light = Clone(Find("Dungeon_Spatial_Pass/Z8_Crystal_Sanctum/Local_Light")); light.transform.SetParent(inst.transform, true); light.name = "Stone_Light";
@@ -863,6 +1101,12 @@ namespace VaroGO.Client.EditorTools
             so.FindProperty("stone").objectReferenceValue = stone.transform;
             so.FindProperty("stoneLight").objectReferenceValue = light.GetComponent<Light>();
             so.FindProperty("clearUI").objectReferenceValue = clear;
+            // 둘레 선돌 6개
+            var ring = Clone(Find("Z8_Reunion_CrystalHall/" + StonesName)); ring.transform.SetParent(inst.transform, true);
+            var rso = new SerializedObject(ring.GetComponent<SanctumStones>());
+            rso.FindProperty("target").objectReferenceValue = stone.transform;
+            rso.ApplyModifiedPropertiesWithoutUndo();
+            so.FindProperty("stones").objectReferenceValue = ring.GetComponent<SanctumStones>();
             so.ApplyModifiedPropertiesWithoutUndo();
             Save(inst, path, log);
             return log.ToString();

@@ -84,7 +84,7 @@ namespace VaroGO.Client
             else proneToggled = input.ProneHeld;
 
             // 엎드릴 수 없는 상황: 공중, 넉백, 묶임, 매달림, 물건 들기·밀기, 비행 치트
-            bool blocked = !grounded || knockedBack || bound || hanging || climbing || carried != null
+            bool blocked = !grounded || knockedBack || bound || hanging || climbing || (carried != null && !carried.CarryAllowsProne)
                 || pushTarget != null || grabbedPushable != null || DevFlying;
             bool want = proneToggled && !blocked;
 

@@ -107,6 +107,7 @@ namespace VaroGO.Client
             animator = value;
             carryHand = value != null ? FindChildRecursive(value.transform, CarryHandBone) : null;
             carryHandL = value != null ? FindChildRecursive(value.transform, CarryHandBoneL) : null;
+            carryBack = value != null ? FindChildRecursive(value.transform, CarryBackBone) : null;
         }
 
         static Transform FindChildRecursive(Transform root, string childName)
@@ -251,7 +252,7 @@ namespace VaroGO.Client
 
             Vector3 motion = (horizontalVelocity + pushVelocity + Vector3.up * (0.5f * (verticalStartVelocity + verticalVelocity))) * deltaTime;
             ClockDrivenObstacle riding = grounded ? groundObstacle : null;
-            if (riding != null) motion += riding.GetVelocityAt(transform.position) * deltaTime;
+            if (riding != null) motion += riding.RiderVelocityAt(transform.position) * deltaTime;
             groundObstacle = null; // cc.Move 안의 OnControllerColliderHit가 다시 채운다
             cc.Move(motion);
             // 오르내리는 발판: 발판(물리 단계)과 캐릭터(프레임) 박자가 달라 한 프레임 발이 뜨면 낙하 애니가 깜빡인다 → 같은 발판으로 다시 붙인다
@@ -324,7 +325,7 @@ namespace VaroGO.Client
             }
             bool buffered = simTime - lastJumpPressedTime <= tuning.jumpBuffer;
             bool coyote = simTime - lastGroundedTime <= tuning.coyoteTime;
-            if (buffered && coyote && !jumping && !knockedBack)
+            if (buffered && coyote && !jumping && !knockedBack && (carried == null || carried.CarryAllowsJump))
             {
                 verticalVelocity = Mathf.Sqrt(2f * tuning.jumpHeight * SapJumpMultiplier * -tuning.gravity);
                 lastJumpPressedTime = float.NegativeInfinity;

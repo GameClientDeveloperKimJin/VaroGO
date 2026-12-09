@@ -8,6 +8,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using VaroGO.Shared;
 
 namespace VaroGO.Client.EditorTools
 {
@@ -218,7 +219,7 @@ namespace VaroGO.Client.EditorTools
         {
             var hz = AssetDatabase.LoadAssetAtPath<Material>(HazardMat);
             int n = 0;
-            foreach (var name in new[] { "Launch_Warning", "Eruption_Warning_Ring", "Spawn_Warning" })
+            foreach (var name in new[] { "Eruption_Warning_Ring", "Spawn_Warning" })
                 foreach (var t in All(root, name))
                 {
                     var r = t.GetComponent<MeshRenderer>(); if (r == null || hz == null) continue;
@@ -233,12 +234,18 @@ namespace VaroGO.Client.EditorTools
             Mesh MeshOf(string file) => AssetDatabase.LoadAllAssetsAtPath(BatFolder + file + ".obj").OfType<Mesh>().FirstOrDefault();
             var body = MeshOf("Bat_Body"); var wingL = MeshOf("Bat_Wing_L"); var wingR = MeshOf("Bat_Wing_R");
             if (body == null || wingL == null || wingR == null) { log.AppendLine("박쥐 메시 없음"); return; }
-            var glow = new HashSet<Material>();
+            // 아티스트 텍스처 재질(Stage1 CaveBat과 같은 원본)을 역할별로 복사해 입힌다 (2026-12-09: 전에는 텍스처 없는 단색 Z6/*Bat.mat이었다)
+            var srcBody = AssetDatabase.LoadAssetAtPath<Material>(BatMatFolder + "M_CaveBat_Body.mat");
+            var srcWing = AssetDatabase.LoadAssetAtPath<Material>(BatMatFolder + "M_CaveBat_Wing.mat");
+            if (srcBody == null || srcWing == null) { log.AppendLine("박쥐 재질 원본 없음"); return; }
             const float k = 3.2f; // 몸통 0.3×0.4m → 약 1×1.3m, 날개 폭 약 2m (평가 1회차: 2.4는 작아서 안 보임)
             int n = 0;
             foreach (var bat in Object.FindObjectsByType<CarrierBat>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 var v = bat.transform.Find("Visual"); if (v == null) continue;
+                var mv = v.GetComponent<MagicVisibility>();
+                var type = mv != null ? mv.Type : MagicType.Common;
+                var (bodyMat, wingMat) = BatMats(type, srcBody, srcWing);
                 foreach (var t in v.Cast<Transform>().Where(t => t.name == "Ear" || t.name == "Eye").ToList()) Object.DestroyImmediate(t.gameObject);
                 var b = v.Find("Bat_Body");
                 if (b != null) { b.GetComponent<MeshFilter>().sharedMesh = body; b.localPosition = Vector3.zero; b.localRotation = Quaternion.Euler(0, 180, 0); b.localScale = Vector3.one * k; }
@@ -246,23 +253,39 @@ namespace VaroGO.Client.EditorTools
                 var lw = v.Find("Left_Wing"); var rw = v.Find("Right_Wing");
                 if (lw != null) { lw.GetComponent<MeshFilter>().sharedMesh = wingL; lw.localPosition = new Vector3(-0.08f, 0.1f, 0); lw.localRotation = Quaternion.Euler(0, 180, 0); lw.localScale = Vector3.one * k; }
                 if (rw != null) { rw.GetComponent<MeshFilter>().sharedMesh = wingR; rw.localPosition = new Vector3(0.08f, 0.1f, 0); rw.localRotation = Quaternion.Euler(0, 180, 0); rw.localScale = Vector3.one * k; }
+                if (b != null) b.GetComponent<MeshRenderer>().sharedMaterial = bodyMat;
+                if (lw != null) lw.GetComponent<MeshRenderer>().sharedMaterial = wingMat;
+                if (rw != null) rw.GetComponent<MeshRenderer>().sharedMaterial = wingMat;
                 foreach (var r in v.GetComponentsInChildren<MeshRenderer>(true))
-                {
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    glow.UnionWith(r.sharedMaterials.Where(m => m != null && AssetDatabase.Contains(m)));
-                }
                 n++;
             }
-            // 역할 색 발광: 어두운 협곡에서 박쥐가 보이게 (평가 1회차: 박쥐 구분 어려움)
-            foreach (var m in glow)
+            log.AppendLine("Z6 박쥐 " + n + " (텍스처 재질 " + MatFolder + "/Bat_*)");
+        }
+
+        const string BatMatFolder = "Assets/04_Resources/KIMJIN_ArtWork/Material/Z3_Bat/";
+
+        // 역할별 박쥐 재질: 공통 = 원본, 레드/블루 = 역할색으로 살짝 물들임.
+        // 발광은 텍스처 자체를 발광 맵으로 써서 어두운 협곡에서도 밝되 털·눈 결이 남게 한다
+        // (평가 1회차: 박쥐 구분 어려움 / 2026-12-09: 단색 발광은 텍스처를 씻어 흐릿해 보여 바꿈)
+        static (Material body, Material wing) BatMats(MagicType type, Material srcBody, Material srcWing)
+        {
+            string tag = type == MagicType.Red ? "Red" : type == MagicType.Blue ? "Blue" : "Common";
+            Color role = type == MagicType.Red ? new Color(1f, 0.2f, 0.2f) : type == MagicType.Blue ? new Color(0.25f, 0.5f, 1f) : Color.white;
+            // 블루는 갈색 털에 묻혀 공통과 헷갈려 더 진하게 (2026-12-09 사용자 확인)
+            Color tint = Color.Lerp(Color.white, role, type == MagicType.Blue ? 1f : 0.45f);
+            Material Make(string part, Material src, float glow)
             {
-                var c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white;
-                m.SetColor("_EmissionColor", new Color(c.r, c.g, c.b) * 0.8f);
+                var m = MatCopy("Bat_" + tag + "_" + part, src);
+                m.SetColor("_BaseColor", tint);
+                m.SetTexture("_EmissionMap", src.GetTexture("_BaseMap"));
+                m.SetColor("_EmissionColor", tint * glow * (type == MagicType.Blue ? 2.2f : 1f));
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 m.EnableKeyword("_EMISSION");
                 EditorUtility.SetDirty(m);
+                return m;
             }
-            log.AppendLine("Z6 박쥐 " + n + ", 발광 재질 " + glow.Count);
+            return (Make("Body", srcBody, 0.5f), Make("Wing", srcWing, 0.4f));
         }
 
         // ── Z6 화상 FX 프리팹(몸에 붙는 작은 불꽃 둘) → 용암탄 LavaArc.burnFx
@@ -380,6 +403,8 @@ namespace VaroGO.Client.EditorTools
                 }
                 if (go == null) { log.AppendLine("물건 종류 모름: " + item.name); continue; }
                 go.name = kind + "_Look";
+                // 굴러다니는 물건이다: Ruins 프리팹은 원래 전부 Static이라, 그대로 두면 빌드에서 겉모습만 제자리에 남는다 (2026-12-09 BrokenColumn 2개에서 발견)
+                foreach (var st in go.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(st.gameObject, 0);
                 BuildDebrisShape(item, go, kind);
                 n++;
             }
@@ -459,9 +484,9 @@ namespace VaroGO.Client.EditorTools
         {
             // 5단계 평가 1회차 뒤 (2026-12-02): Z5 채도 낮춤, Z6 붉은 주황, Z7 따뜻하고 밝게, Z8 밝게
             ("Z5", new Vector3(-31, 0, 128), new Vector3(67, 30, 233), new Color(0.97f, 0.98f, 1.0f), -45f, 0.35f, -1f),   // 차갑고 낮은 채도 기록 보관실
-            ("Z6", new Vector3(-16, -5, 233), new Vector3(16, 35, 297.5f), new Color(1.12f, 0.88f, 0.78f), 10f, 0.35f, 1.4f), // 붉은 용암 (블루 캐릭터가 보라로 보이지 않게 조금 약하게)
-            ("Z7", new Vector3(-16, -5, 297.5f), new Vector3(16, 40, 365.6f), new Color(1.16f, 1.04f, 0.76f), 6f, 0.7f, 0.6f), // 따뜻한 횃불 오르막
-            ("Z8", new Vector3(-16, 15, 365.6f), new Vector3(16, 45, 400), new Color(0.9f, 0.8f, 1.18f), 10f, 0.55f, 1.3f), // 보라 수정
+            ("Z6", new Vector3(-16, -5, 233), new Vector3(16, 35, 311.9f), new Color(1.12f, 0.88f, 0.78f), 10f, 0.35f, 1.4f), // 붉은 용암 (블루 캐릭터가 보라로 보이지 않게 조금 약하게)
+            ("Z7", new Vector3(-16, -5, 311.9f), new Vector3(16, 41.35f, 380f), new Color(1.16f, 1.04f, 0.76f), 6f, 0.7f, 0.6f), // 따뜻한 횃불 오르막
+            ("Z8", new Vector3(-16, 16.35f, 380f), new Vector3(16, 46.35f, 414.4f), new Color(0.9f, 0.8f, 1.18f), 10f, 0.55f, 1.3f), // 보라 수정
         };
 
         // 평가 2회차 (사용자 결정): 기획자 동선 표시(Route 재질 주황 띠)를 금색 룬 바닥 재질로 — Z3→Z5 연결·Z5~Z8
@@ -526,7 +551,7 @@ namespace VaroGO.Client.EditorTools
             foreach (var l in root.Find("Z6_Playable_ChainChasm").GetComponentsInChildren<Light>(true))
                 if (l.name == "Lava_Glow") { l.intensity = 12f; l.range = 18f; l.shadows = LightShadows.None; }
             // Z6: 그네 아래 용암 주황 채움 빛 (평가 1회차: 자주색으로 보임 → 붉은 주황으로)
-            foreach (var z in new[] { 252f, 263f, 274f }) AddLight(g, "Z6_Lava_Fill", new Vector3(0f, 4f, z), new Color(1f, 0.45f, 0.15f), 14f, 18f);
+            foreach (var z in new[] { 252f, 263f, 274f, 285f, 296f }) AddLight(g, "Z6_Lava_Fill", new Vector3(0f, 4f, z), new Color(1f, 0.45f, 0.15f), 14f, 18f);
             // Z7: 대피 홈마다 FW01 횃불 + 따뜻한 점광원
             var torch = P("P_FW01_StandingTorch_Lit_01");
             var tb = LB(torch);
@@ -546,12 +571,12 @@ namespace VaroGO.Client.EditorTools
                 torches++;
             }
             // Z7: 통로 가운데 따뜻한 채움 빛 (홈 횃불 반대쪽이 어두움), Z8: 홀 채움 빛
-            for (float z = 300f; z <= 356f; z += 8f) AddLight(g, "Z7_Corridor_Fill", new Vector3(0f, 9f + (z - 298f) * 0.2f + 4.5f, z), new Color(1f, 0.74f, 0.45f), 9f, 13f);
-            foreach (var z in new[] { 286f, 293f }) AddLight(g, "Z7_Link_Light", new Vector3(0f, 13f, z), new Color(1f, 0.72f, 0.45f), 12f, 14f); // 평가 3회차: Z6 출구·Z7 아래가 기준선보다 조금 어두움
-            foreach (var p in new[] { new Vector3(-6f, 26f, 380f), new Vector3(6f, 26f, 380f), new Vector3(0f, 25f, 372f) }) AddLight(g, "Z8_Hall_Fill", p, new Color(0.72f, 0.5f, 1f), 12f, 18f);
+            for (float z = 314.4f; z <= 370.4f; z += 8f) AddLight(g, "Z7_Corridor_Fill", new Vector3(0f, 10.35f + (z - 312.4f) * 0.2f + 4.5f, z), new Color(1f, 0.74f, 0.45f), 9f, 13f);
+            foreach (var z in new[] { 300.4f, 307.4f }) AddLight(g, "Z7_Link_Light", new Vector3(0f, 14.35f, z), new Color(1f, 0.72f, 0.45f), 12f, 14f); // 평가 3회차: Z6 출구·Z7 아래가 기준선보다 조금 어두움
+            foreach (var p in new[] { new Vector3(-6f, 27.35f, 394.4f), new Vector3(6f, 27.35f, 394.4f), new Vector3(0f, 26.35f, 386.4f) }) AddLight(g, "Z8_Hall_Fill", p, new Color(0.72f, 0.5f, 1f), 12f, 18f);
             // 평가 2회차: 앞마당에서 본 미로 바깥벽(가운데가 어두움), Z6 출구에서 돌아본 그네 쪽
             for (float x = -24f; x <= 60f; x += 12f) AddLight(g, "Z5_OuterWall_Wash", new Vector3(x, 9f, 133f), new Color(0.8f, 0.88f, 1f), 8f, 10f);
-            foreach (var z in new[] { 256f, 264f, 272f }) AddLight(g, "Z6_Swing_Fill", new Vector3(0f, 12f, z), new Color(1f, 0.6f, 0.35f), 18f, 16f);
+            foreach (var z in new[] { 256f, 264f, 272f, 280f, 288f }) AddLight(g, "Z6_Swing_Fill", new Vector3(0f, 12f, z), new Color(1f, 0.6f, 0.35f), 18f, 16f);
             // 미로 입구 표시: 레드 시작 방(서쪽, x -18) / 블루 시작 방(동쪽, x 54) 입구 양옆 횃불 + 색 빛
             foreach (var (x, c) in new[] { (-18f, new Color(1f, 0.35f, 0.3f)), (54f, new Color(0.35f, 0.6f, 1f)) })
             {

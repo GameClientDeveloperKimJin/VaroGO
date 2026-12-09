@@ -187,7 +187,7 @@ namespace VaroGO.Net.Editor
                         foreach (var f in instance.GetComponentsInChildren<LocalFlightState>(true))
                             if (f.GetComponent<NetFlightState>() == null) f.gameObject.AddComponent<NetFlightState>();
                         // 움직이는 기믹은 위치를 맞춘다 (루트만. 중첩 NetworkObject 없음)
-                        bool moves = instance.GetComponent<Pushable>() != null || instance.GetComponent<ThrowableStone>() != null;
+                        bool moves = instance.GetComponent<Pushable>() != null || instance.GetComponent<CarryItem>() != null;
                         if (moves)
                         {
                             var nt = instance.GetComponent<NetworkTransform>();

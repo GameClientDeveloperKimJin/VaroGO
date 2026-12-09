@@ -4,6 +4,7 @@ namespace VaroGO.Client
 {
     // Stage2 Z7 굴러오는 물건 공유 상태. 판정 주인(오프라인 = 이 PC, 온라인 = 방장)이 물건을 고르고 굴린다(물리).
     // 다른 PC는 켜진 칸·크기·튀는지·예고 표시만 받고, 위치는 물건마다 붙은 NetworkTransform으로 받는다.
+    // 예고는 PendingMax개까지 겹친다 (2026-12-09: 하나씩 따로, 더 자주 출발).
     // 온라인 구현: VaroGO.Net.NetDebrisCourseState, 오프라인 구현: LocalDebrisCourseState.
     public interface IDebrisCourseState
     {
@@ -12,32 +13,52 @@ namespace VaroGO.Client
         int ActiveMask { get; }       // 굴러가는 칸 비트
         int HopMask { get; }          // 튀는 물건 비트 (엎드리면 넘어간다)
         float SizeOf(int slot);
-        int PendingSlot { get; }      // 예고 중인 칸 (-1 = 없음)
-        float PendingLane { get; }
-        float PendingSize { get; }
-        float PendingDir { get; }     // 대각선 굴림: 출발 옆 속도 (m/s, 0 = 곧게)
-        double WarnUntil { get; }     // 게임 시계 기준 예고가 끝나는 시각
 
-        void SetPending(int slot, float lane, float size, float dir, double warnUntil);
+        // 예고 칸 i (0 ~ DebrisPending.Max-1)
+        int PendingSlotOf(int i);     // 예고 중인 풀 칸 (-1 = 없음)
+        float PendingLaneOf(int i);
+        float PendingSizeOf(int i);
+        float PendingDirOf(int i);    // 대각선 굴림: 출발 옆 속도 (m/s, 0 = 곧게)
+        bool PendingHopOf(int i);     // 튀는 물건으로 출발할지
+        double WarnUntilOf(int i);    // 게임 시계 기준 예고가 끝나는 시각
+
+        void SetPending(int i, int slot, float lane, float size, float dir, bool hop, double warnUntil);
         void SetActive(int slot, bool active, float size, bool hop);
+    }
+
+    public static class DebrisPending
+    {
+        /// <summary>겹쳐 뜰 수 있는 예고 수</summary>
+        public const int Max = 3;
     }
 
     public sealed class LocalDebrisCourseState : IDebrisCourseState
     {
         readonly float[] sizes = new float[32];
+        readonly int[] pSlot = { -1, -1, -1 };
+        readonly float[] pLane = new float[DebrisPending.Max], pSize = new float[DebrisPending.Max], pDir = new float[DebrisPending.Max];
+        readonly bool[] pHop = new bool[DebrisPending.Max];
+        readonly double[] pUntil = new double[DebrisPending.Max];
+
         public bool Ready => true;
         public bool IsAuthority => true;
         public int ActiveMask { get; private set; }
         public int HopMask { get; private set; }
         public float SizeOf(int slot) => slot >= 0 && slot < sizes.Length ? sizes[slot] : 1f;
-        public int PendingSlot { get; private set; } = -1;
-        public float PendingLane { get; private set; }
-        public float PendingSize { get; private set; }
-        public float PendingDir { get; private set; }
-        public double WarnUntil { get; private set; }
 
-        public void SetPending(int slot, float lane, float size, float dir, double warnUntil)
-        { PendingSlot = slot; PendingLane = lane; PendingSize = size; PendingDir = dir; WarnUntil = warnUntil; }
+        static bool Ok(int i) => i >= 0 && i < DebrisPending.Max;
+        public int PendingSlotOf(int i) => Ok(i) ? pSlot[i] : -1;
+        public float PendingLaneOf(int i) => Ok(i) ? pLane[i] : 0f;
+        public float PendingSizeOf(int i) => Ok(i) ? pSize[i] : 0f;
+        public float PendingDirOf(int i) => Ok(i) ? pDir[i] : 0f;
+        public bool PendingHopOf(int i) => Ok(i) && pHop[i];
+        public double WarnUntilOf(int i) => Ok(i) ? pUntil[i] : 0.0;
+
+        public void SetPending(int i, int slot, float lane, float size, float dir, bool hop, double warnUntil)
+        {
+            if (!Ok(i)) return;
+            pSlot[i] = slot; pLane[i] = lane; pSize[i] = size; pDir[i] = dir; pHop[i] = hop; pUntil[i] = warnUntil;
+        }
 
         public void SetActive(int slot, bool active, float size, bool hop)
         {

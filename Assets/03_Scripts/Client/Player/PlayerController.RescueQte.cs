@@ -310,7 +310,13 @@ namespace VaroGO.Client
             if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return false;
             if (bound || rescuing || hanging || climbing || TryGetRescueQteView(out _)) return false;
             if (ledgeRescuer) action = Partner != null && Partner.IsStunned ? "깨우기" : "끌어올리기";
-            else if (carried != null) action = puttingDown ? null : "던지기";
+            else if (carried != null)
+            {
+                // 던지는 물건 = [E] 던지기 + [G] 놓기. 던지지 않는 물건(상자·방패) = 쓸 곳 근처면 [E] 꽂기 등 + [G] 내려놓기, 아니면 [G] 내려놓기만
+                if (puttingDown) action = null;
+                else if (carried.CanThrow) action = "던지기";
+                else action = carried.HeldUseLabel(this) ?? carried.DropLabel;
+            }
             else if (grabbedPushable != null)
             {
                 prefix = grabbedPushable.RequiredPushers >= 2 && !grabbedPushable.VisiblyMoving
@@ -325,11 +331,18 @@ namespace VaroGO.Client
         public bool TryGetSecondKeyPrompt(out string key, out string action)
         {
             key = action = null;
-            if (!TryGetKeyPrompt(out _, out var first) || carried == null || puttingDown || first != "던지기") return false;
+            if (!TryGetKeyPrompt(out _, out _) || carried == null || puttingDown || FirstKeyIsDrop) return false;
             key = input != null ? input.DropKeyName : "G";
-            action = "놓기";
+            action = carried.DropLabel;
             return true;
         }
+
+        // 첫 알약이 E가 아니라 놓기 키인가 (던지지 않는 물건을 들고, 쓸 곳이 근처에 없을 때)
+        bool FirstKeyIsDrop => carried != null && !puttingDown && !carried.CanThrow && carried.HeldUseLabel(this) == null
+            && !ledgeRescuer && grabbedPushable == null;
+
+        /// <summary>첫 알약의 키 글자 (보통 E)</summary>
+        public string FirstKeyName => FirstKeyIsDrop ? (input != null ? input.DropKeyName : "G") : "E";
 
         bool HasQteUi => qteUis.Count > 0;
 

@@ -17,6 +17,9 @@ namespace VaroGO.Client
         public void RequestPickUp(PlayerRole role)
         {
             if (holder != PlayerRole.None || role == PlayerRole.None) return;
+            // 물건별 규칙 (방패: 한 명만 가짐 등)
+            var rule = GetComponentInParent<ICarryPickUpRule>();
+            if (rule != null && !rule.AllowPickUp(role)) return;
             holder = role;
             HolderChanged?.Invoke();
         }

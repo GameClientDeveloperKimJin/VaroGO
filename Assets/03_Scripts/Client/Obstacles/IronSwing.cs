@@ -20,6 +20,14 @@ namespace VaroGO.Client
         [SerializeField] float chainThickness = 0.09f;
         [Tooltip("줄 겉모습 (사슬 고리 묶음, 줄마다 하나). 넣으면 줄과 같은 자리·방향으로 따라가고 늘리지 않는다. 비우면 줄 막대를 그대로 보인다")]
         [SerializeField] Transform[] chainVisuals = new Transform[0];
+        [Tooltip("켜면 위에 선 사람을 싣고 간다. 끄면 좌우로는 싣지 않아, 가만히 서 있으면 발판이 발밑에서 빠져나간다 (위아래는 따라간다)")]
+        [SerializeField] bool carryRiders = true;
+
+        public override Vector3 RiderVelocityAt(Vector3 worldPoint)
+        {
+            Vector3 v = GetVelocityAt(worldPoint);
+            return carryRiders ? v : new Vector3(0f, v.y, 0f);
+        }
 
         Vector3 Anchor(int i) => originPos + anchorOffsets[i];
         float SuspensionLength => anchorOffsets != null && anchorOffsets.Length > 0 ? Mathf.Max(1f, anchorOffsets[0].y) : 10f;
