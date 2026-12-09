@@ -40,6 +40,8 @@ namespace VaroGO.Client
         bool clearShown;
 
         public string NextScenePath => nextScenePath;
+        /// <summary>두 사람 도착 → 연출이 시작됨 (마지막 곡용)</summary>
+        public bool Started => startedAt >= 0f;
         public GameObject GoalObjectForDebug => goalObject;
 
         void Awake()
@@ -71,6 +73,8 @@ namespace VaroGO.Client
         {
             if (startedAt >= 0f) return;
             startedAt = Time.time;
+            GameAudio.Play2D("sfx_s2_finale_activate", 0.9f);
+            GameAudio.Play2D("sfx_s2_finale_gem_charge", 0.8f);
             Debug.Log("[Z8] 두 사람 도착 → 마법의 돌 연출");
         }
 

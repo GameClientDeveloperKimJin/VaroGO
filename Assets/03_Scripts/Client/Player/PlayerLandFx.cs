@@ -124,6 +124,29 @@ namespace VaroGO.Client
             return bestDist < float.PositiveInfinity;
         }
 
+        static readonly RaycastHit[] soundHits = new RaycastHit[8];
+
+        /// <summary>발소리·착지 소리용: 발밑 바닥 종류. 땅이 없으면 false. hidden = 이 PC에서 안 보이는 마법 발판 (소리로 위치가 드러나면 안 되니 소리를 내지 않는다). gap = 발에서 바닥까지 거리</summary>
+        public static bool SurfaceUnder(PlayerController player, out LandSurfaceType type, out bool hidden, out float gap)
+        {
+            type = LandSurfaceType.Dust; hidden = false; gap = 99f;
+            Vector3 origin = player.transform.position + Vector3.up * 0.6f;
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, soundHits, 2.5f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.PositiveInfinity; RaycastHit bestHit = default;
+            for (int i = 0; i < count; i++)
+            {
+                var h = soundHits[i];
+                if (h.collider == null || h.collider is CharacterController || h.distance >= best) continue;
+                best = h.distance; bestHit = h;
+            }
+            if (best == float.PositiveInfinity) return false;
+            gap = best - 0.6f;
+            var magic = bestHit.collider.GetComponentInParent<MagicVisibility>();
+            hidden = magic != null && !MagicVisibility.DebugShowAll && !magic.IsVisibleToLocal;
+            type = Detect(bestHit, magic);
+            return true;
+        }
+
         static LandSurfaceType Detect(RaycastHit hit, MagicVisibility magic)
         {
             var col = hit.collider;

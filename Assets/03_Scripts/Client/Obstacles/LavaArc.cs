@@ -113,7 +113,11 @@ namespace VaroGO.Client
                 if (started) previous = p;
                 projectile.position = p;
                 // 자리를 옮긴 뒤에 켜고 지운다 → 지난번 끝 지점에서 새 시작 지점까지 꼬리가 그어지지 않는다
-                if (started) { SetFlying(true); if (trail) trail.Clear(); }
+                if (started)
+                {
+                    SetFlying(true); if (trail) trail.Clear();
+                    GameAudio.PlayAt("sfx_s2_lava_eruption", p, 0.9f, 1f, null, 6f, 60f); // 분출
+                }
                 Vector3 d = p - previous;
                 foreach (var actor in PlayerController.All)
                 {

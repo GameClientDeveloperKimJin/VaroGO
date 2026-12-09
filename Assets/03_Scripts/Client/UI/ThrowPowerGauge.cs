@@ -31,6 +31,7 @@ namespace VaroGO.Client
 
         public void Show(float value)
         {
+            if (Time.time - lastShown > hideAfter) GameAudio.Play2D("sfx_com_throw_charge", 0.5f); // 충전 시작
             power = Mathf.Clamp01(value);
             lastShown = Time.time;
         }

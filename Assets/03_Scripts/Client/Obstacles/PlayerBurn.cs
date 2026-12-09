@@ -10,6 +10,7 @@ namespace VaroGO.Client
         float lockUntil, immuneUntil, fxUntil;
         bool locking;
         GameObject fx;
+        GameAudio.AudioLoop burnLoop;
 
         public bool Burning => Time.time < fxUntil;
 
@@ -23,6 +24,20 @@ namespace VaroGO.Client
         }
 
         void Awake() => player = GetComponent<PlayerController>();
+
+        // 타는 동안 불 소리 (그 캐릭터 위치). 끝나거나 죽으면 서서히 멈춘다
+        void UpdateBurnSound()
+        {
+            bool on = Burning && player != null && !player.IsDead;
+            if (on && (burnLoop == null || !burnLoop.IsPlaying))
+                burnLoop = GameAudio.Loop("sfx_com_burn_loop", AudioKind.Sfx, 0.7f, 0.1f, true, () => this != null ? transform.position : Vector3.zero, 3f, 30f);
+            else if (!on && burnLoop != null) { burnLoop.Stop(0.3f); burnLoop = null; }
+        }
+
+        void OnDisable()
+        {
+            burnLoop?.Stop(0.2f); burnLoop = null;
+        }
 
         void Hit(float horizontalSpeed, float upSpeed, float lockSeconds, float immuneSeconds, GameObject fxPrefab)
         {
@@ -53,6 +68,7 @@ namespace VaroGO.Client
         void Update()
         {
             if (fx != null && fx.activeSelf && Time.time >= fxUntil) fx.SetActive(false);
+            UpdateBurnSound();
             if (player == null || !player.IsLocal) return;
             bool on = Time.time < lockUntil && !player.IsDead;
             if (on) { player.InputLocked = true; locking = true; }

@@ -49,6 +49,15 @@ MonoBehaviour:
   - name: amb_s1_platform_hum
     clips:
     - {fileID: 8300000, guid: 52be23e18350b7b46ad46bc7683b3848, type: 3}
+  - name: amb_s2_chain_move
+    clips:
+    - {fileID: 8300000, guid: 520f81ba80e228245b97be3c86a97515, type: 3}
+  - name: amb_s2_saw_loop
+    clips:
+    - {fileID: 8300000, guid: 65c94db1a13fa934ca1a0679208db81a, type: 3}
+  - name: amb_s2_swing_chain
+    clips:
+    - {fileID: 8300000, guid: d678f244eaa6d6c47901dd219e147c41, type: 3}
   - name: bgm_flt_calm
     clips:
     - {fileID: 8300000, guid: 76484921ac998a445af5023efa0af312, type: 3}
@@ -76,6 +85,148 @@ MonoBehaviour:
   - name: bgm_s1_puzzle_layer
     clips:
     - {fileID: 8300000, guid: eac00365d765fc94c9155fdc906dfeaf, type: 3}
+  - name: bgm_s2_ascent
+    clips:
+    - {fileID: 8300000, guid: 73ab805fa6744d241bfc7179cac60575, type: 3}
+  - name: bgm_s2_finale
+    clips:
+    - {fileID: 8300000, guid: 51c6a6953ece7c347975ec7cea7f6201, type: 3}
+  - name: bgm_s2_lava
+    clips:
+    - {fileID: 8300000, guid: 73882cfd0a89cc742ba9cfb5851d4fa7, type: 3}
+  - name: bgm_s2_maze
+    clips:
+    - {fileID: 8300000, guid: 929efcd7592fe114b9306690b584c4fd, type: 3}
+  - name: sfx_com_bound
+    clips:
+    - {fileID: 8300000, guid: 059ac9593a867d047a8a6416500fe0be, type: 3}
+  - name: sfx_com_burn_loop
+    clips:
+    - {fileID: 8300000, guid: ca0682e87ab96f84d9b05fe27e542b8c, type: 3}
+  - name: sfx_com_death
+    clips:
+    - {fileID: 8300000, guid: 943e529586f212043b00f34964abc60a, type: 3}
+  - name: sfx_com_footstep_dirt
+    clips:
+    - {fileID: 8300000, guid: 96097267581d7df478ffac5a43617470, type: 3}
+    - {fileID: 8300000, guid: 65e5d9e460936f64d8ca5b4af17ae229, type: 3}
+    - {fileID: 8300000, guid: 25a9780f1daf6b64ca681b5b622e0db9, type: 3}
+    - {fileID: 8300000, guid: 5fce386c13a29df4b9a0adf02e3e8efa, type: 3}
+    - {fileID: 8300000, guid: e56fdb8deeb2a6c4098d63891b840495, type: 3}
+  - name: sfx_com_footstep_magic_blue
+    clips:
+    - {fileID: 8300000, guid: 9825154803fedd744b3290f04961b31e, type: 3}
+    - {fileID: 8300000, guid: 26605e62e06fc5247aff15702a6fec8c, type: 3}
+    - {fileID: 8300000, guid: eb3a65b992c0f0b49bf3cb9add725a79, type: 3}
+  - name: sfx_com_footstep_magic_red
+    clips:
+    - {fileID: 8300000, guid: 413795d2451514942a8db79608038bc5, type: 3}
+    - {fileID: 8300000, guid: 1424e15ebb12b7a4ba85eb5826be9c51, type: 3}
+    - {fileID: 8300000, guid: 8a8baa45d6b652649abf870b1a555b8c, type: 3}
+  - name: sfx_com_footstep_stone
+    clips:
+    - {fileID: 8300000, guid: f3f2305acfc22ab45abe30b7ee0821a9, type: 3}
+    - {fileID: 8300000, guid: 34bffe665ce068a49af3f4bf8a0fd4a7, type: 3}
+    - {fileID: 8300000, guid: 03b9c7312e97aa14d80293e4c42c949d, type: 3}
+    - {fileID: 8300000, guid: a19af8785221fb647bd2b08996abd3a9, type: 3}
+    - {fileID: 8300000, guid: 3c034f18044e4b3448340f21181e5ee2, type: 3}
+  - name: sfx_com_footstep_wood
+    clips:
+    - {fileID: 8300000, guid: 9cc43c40fe1a8fd46b8564283e9ad34e, type: 3}
+    - {fileID: 8300000, guid: 76f60a7683272b54fb7128d33c1904cd, type: 3}
+    - {fileID: 8300000, guid: 83d048d0b7525824c97d3922c6a5c90e, type: 3}
+    - {fileID: 8300000, guid: cd26c8c8071abaa478091bf3c9e0756b, type: 3}
+  - name: sfx_com_freed
+    clips:
+    - {fileID: 8300000, guid: c1299426b00b3c84eba83e5774a2609b, type: 3}
+  - name: sfx_com_hit_invisible
+    clips:
+    - {fileID: 8300000, guid: fbbfde02522584644a26c06c92f5be45, type: 3}
+    - {fileID: 8300000, guid: 72a3cab3b9e12014a9ae8a6fbd3c969c, type: 3}
+  - name: sfx_com_hurt_oof
+    clips:
+    - {fileID: 8300000, guid: e875a40f30b497d4aaf70247112c188e, type: 3}
+    - {fileID: 8300000, guid: a93085298daf04f4e81ceec571019ea9, type: 3}
+    - {fileID: 8300000, guid: 99625b4a73e38ea40b784a521ae80307, type: 3}
+  - name: sfx_com_hurt_scream
+    clips:
+    - {fileID: 8300000, guid: 36bd944e2aceca14694270d8e84a9afa, type: 3}
+    - {fileID: 8300000, guid: f8aa82c6508f9ce4d9ab7012465a9a23, type: 3}
+    - {fileID: 8300000, guid: 360becc5a1bf23f4c8036a58a79788fa, type: 3}
+  - name: sfx_com_jump
+    clips:
+    - {fileID: 8300000, guid: 0cc43c7e106dd1b4da586c30be0c3fea, type: 3}
+    - {fileID: 8300000, guid: 3f223ed59ed74ee4a981eb33deb559f2, type: 3}
+    - {fileID: 8300000, guid: 7eb1fa932e9de4c459a3de27587a5bf4, type: 3}
+  - name: sfx_com_knockback_thud
+    clips:
+    - {fileID: 8300000, guid: eca267288ad7fca44a8fffd5c805c998, type: 3}
+    - {fileID: 8300000, guid: 56157f3335fc089419d7f0e19bb75bba, type: 3}
+  - name: sfx_com_land_dirt
+    clips:
+    - {fileID: 8300000, guid: 531c8c829948af743a218f31373ad5df, type: 3}
+    - {fileID: 8300000, guid: 53c4665f1fbb5e2468c702ef87bc8c00, type: 3}
+    - {fileID: 8300000, guid: c6c7a52850313774aad22ff99527f5ec, type: 3}
+  - name: sfx_com_land_heavy
+    clips:
+    - {fileID: 8300000, guid: 3866708f6011f9e4aa115d181e4e662f, type: 3}
+    - {fileID: 8300000, guid: 6146bea3758593944b2233539b008366, type: 3}
+  - name: sfx_com_land_magic
+    clips:
+    - {fileID: 8300000, guid: bad72f6029140794fac0f883272d8192, type: 3}
+    - {fileID: 8300000, guid: 9c2a0661c713df3429b90049e52a0eb7, type: 3}
+  - name: sfx_com_land_stone
+    clips:
+    - {fileID: 8300000, guid: cb5aac80b6f65a9469c4e6aa4a5b793c, type: 3}
+    - {fileID: 8300000, guid: 8483998804babb14dbda8f901236a7e4, type: 3}
+    - {fileID: 8300000, guid: d3e02e655fb21094abd6d97851484e03, type: 3}
+  - name: sfx_com_land_wood
+    clips:
+    - {fileID: 8300000, guid: 06a919144d5ccb6428ebd4397bbe9c83, type: 3}
+    - {fileID: 8300000, guid: e6e28ac95366fde498034b806df5697a, type: 3}
+    - {fileID: 8300000, guid: 1dac91306d06e664f8fa844bd5eb21f1, type: 3}
+  - name: sfx_com_ledge_climb
+    clips:
+    - {fileID: 8300000, guid: 160557c14ea753c4ab47ca439e535cff, type: 3}
+    - {fileID: 8300000, guid: 18bdde1ef116664458a71d678afc57c6, type: 3}
+  - name: sfx_com_ledge_grab
+    clips:
+    - {fileID: 8300000, guid: 42e75155160336845b88fff1064c41a0, type: 3}
+    - {fileID: 8300000, guid: a2b4217b24d7267418fd4f0e489ad5d7, type: 3}
+  - name: sfx_com_pickup
+    clips:
+    - {fileID: 8300000, guid: cd2135dee6b982f48a93b26868b7b12f, type: 3}
+    - {fileID: 8300000, guid: 5857b44b24bb5414d991244dadf7403b, type: 3}
+    - {fileID: 8300000, guid: 883ee2ab38e43a148b40fcd31ad78e13, type: 3}
+  - name: sfx_com_push_partner
+    clips:
+    - {fileID: 8300000, guid: c8d942a4ed86d9a4bbf7d3202bfa7c62, type: 3}
+    - {fileID: 8300000, guid: c41c251678f45174c8e83c1cde941a3c, type: 3}
+  - name: sfx_com_putdown
+    clips:
+    - {fileID: 8300000, guid: 8a4a9e55deac0f547b5ea58c75449fcc, type: 3}
+    - {fileID: 8300000, guid: b46d1356503f76d4aae1c96e4a763195, type: 3}
+    - {fileID: 8300000, guid: ce00986c73fa6614dbe6a4caf5a550b6, type: 3}
+  - name: sfx_com_rescue_fail
+    clips:
+    - {fileID: 8300000, guid: f82adc0054eefb6469924cc4fab12f50, type: 3}
+  - name: sfx_com_rescue_request
+    clips:
+    - {fileID: 8300000, guid: 38b1e18566b4b79468ea05e4bae96dc2, type: 3}
+  - name: sfx_com_rescue_success
+    clips:
+    - {fileID: 8300000, guid: 51bd3c3cd22788043b235878411f0a8e, type: 3}
+  - name: sfx_com_respawn
+    clips:
+    - {fileID: 8300000, guid: 1e0e812421d74b843ac0f8ffb211415e, type: 3}
+  - name: sfx_com_throw
+    clips:
+    - {fileID: 8300000, guid: 1a71d4ae092f080449bdba77d586c99d, type: 3}
+    - {fileID: 8300000, guid: d0befcca9206ef74993ba2a0c8851196, type: 3}
+    - {fileID: 8300000, guid: 3469b9187f1fa2a4b9f0a1e1ce8e426c, type: 3}
+  - name: sfx_com_throw_charge
+    clips:
+    - {fileID: 8300000, guid: 26272888bbdd066459ae8f32a25b4ab5, type: 3}
   - name: sfx_flt_crash
     clips:
     - {fileID: 8300000, guid: 74ca7e1c99bdf2a488e8f839693692d0, type: 3}
@@ -250,6 +401,60 @@ MonoBehaviour:
   - name: sfx_s1_zip_swat
     clips:
     - {fileID: 8300000, guid: 15e5dc78bdddd1a44b3cd9f8a67c522d, type: 3}
+  - name: sfx_s2_bat_approach
+    clips:
+    - {fileID: 8300000, guid: c2d9051b507fd354ba4c78b6ed45c206, type: 3}
+  - name: sfx_s2_bat_grab
+    clips:
+    - {fileID: 8300000, guid: 6fac37e0035842643862cd7778e39a16, type: 3}
+  - name: sfx_s2_bat_release
+    clips:
+    - {fileID: 8300000, guid: cb7f928110e77d6468b4e1fca28e9635, type: 3}
+  - name: sfx_s2_debris_giant
+    clips:
+    - {fileID: 8300000, guid: 192b081bfd4fb7441bf5da632c27f3e4, type: 3}
+  - name: sfx_s2_finale_activate
+    clips:
+    - {fileID: 8300000, guid: 9282143d3b957ce499d1974207b9fcf2, type: 3}
+  - name: sfx_s2_finale_gem_charge
+    clips:
+    - {fileID: 8300000, guid: 8e47fcb38089c4c46b9f4f52e22e84a1, type: 3}
+  - name: sfx_s2_lava_death
+    clips:
+    - {fileID: 8300000, guid: 5c77956076446d04c94e548e69d795c5, type: 3}
+  - name: sfx_s2_lava_eruption
+    clips:
+    - {fileID: 8300000, guid: 8b927c009223c30409fefaa0c5dd6437, type: 3}
+    - {fileID: 8300000, guid: d10f80bd660bc5b44b411dc832f4433f, type: 3}
+    - {fileID: 8300000, guid: 142bb7c85f1e9884890f6ea5abd66e61, type: 3}
+  - name: sfx_s2_maze_collapse
+    clips:
+    - {fileID: 8300000, guid: efd18a9679a872d44b646abca0d43d01, type: 3}
+  - name: sfx_s2_maze_door_close
+    clips:
+    - {fileID: 8300000, guid: 370883bf65387f743a55b54f2e420f59, type: 3}
+    - {fileID: 8300000, guid: c09790ffb1c4ed341ae2b239fcb004cb, type: 3}
+  - name: sfx_s2_maze_door_open
+    clips:
+    - {fileID: 8300000, guid: 6dc716c8a0096d248be485c3cc97402a, type: 3}
+    - {fileID: 8300000, guid: cab6a37d5df53c54f869ea829bb80797, type: 3}
+  - name: sfx_s2_maze_exit
+    clips:
+    - {fileID: 8300000, guid: f016f646661fb26408059dd03c3df1fa, type: 3}
+  - name: sfx_s2_maze_rearrange
+    clips:
+    - {fileID: 8300000, guid: 0c93fe50ad5d52141870d841e854ca80, type: 3}
+  - name: sfx_s2_saw_hit
+    clips:
+    - {fileID: 8300000, guid: 2ab862d4606e50a4d9dabbb0f98ca280, type: 3}
+  - name: sfx_s2_spiked_roller_roll
+    clips:
+    - {fileID: 8300000, guid: 704a9d78b45215344a4b34bda50fa36f, type: 3}
+  - name: sfx_s2_swing_land
+    clips:
+    - {fileID: 8300000, guid: e68d47c7778fa6e4badbeabbd667b0a0, type: 3}
+    - {fileID: 8300000, guid: eb1c5077c8b976e44bcf12b040a141bb, type: 3}
+    - {fileID: 8300000, guid: b8869d1544f49d74dae034ce8c427806, type: 3}
   - name: ui_flt_arrived
     clips:
     - {fileID: 8300000, guid: d9e0f2cfff92c8b4c9919bc2596c8f6c, type: 3}
@@ -276,3 +481,12 @@ MonoBehaviour:
   - name: ui_s1_z3_clue_show
     clips:
     - {fileID: 8300000, guid: 9ba2927b35df5e44d963fe459c824b6e, type: 3}
+  - name: ui_s2_maze_action_restored
+    clips:
+    - {fileID: 8300000, guid: a0f1d0354fc26a245963b6123d24207f, type: 3}
+  - name: ui_s2_maze_action_spent
+    clips:
+    - {fileID: 8300000, guid: 963fe4a1ed9b93c4d85bb34b905102e6, type: 3}
+  - name: ui_s2_maze_clue
+    clips:
+    - {fileID: 8300000, guid: 533ecd3e09206224f8104bb30cc46b99, type: 3}

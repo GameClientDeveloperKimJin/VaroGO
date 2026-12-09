@@ -51,7 +51,8 @@ namespace VaroGO.Client
                 };
                 sparkle.Emit(emit, sparkleCount);
             }
-            if (audioSource != null) audioSource.PlayOneShot(landing ? landClip : wallClip, volume);
+            if (GameAudio.Has("sfx_com_hit_invisible")) GameAudio.PlayAt("sfx_com_hit_invisible", point, volume, landing ? 0.9f : 1.1f, null, 3f, 25f);
+            else if (audioSource != null) audioSource.PlayOneShot(landing ? landClip : wallClip, volume);
         }
     }
 }

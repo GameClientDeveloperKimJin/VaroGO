@@ -345,17 +345,41 @@ namespace VaroGO.Client
         {
             var s = st.Snap;
             if (!seenInit) { seen.CopyFrom(s); seenRound = st.Round; return; }
-            if (st.Round != seenRound) Notice?.Invoke("미로가 새로 배열됐어요 · 입구 포털에서 다시 시작하세요");
+            if (st.Round != seenRound) { Notice?.Invoke("미로가 새로 배열됐어요 · 입구 포털에서 다시 시작하세요"); GameAudio.Play2D("sfx_s2_maze_rearrange", 0.8f); }
             else
             {
                 for (int a = 0; a < 2; a++)
                     if (seen.HasEntered(a) && s.Warp(a) != seen.Warp(a) && s.Room(a) == seen.Room(a))
-                        Notice?.Invoke((a == 0 ? "레드" : "블루") + "가 검은 달의 함정에 빠져 직전 방으로 돌아갔어요");
-                if (DoorMazeModel.Count(s.Keys) > DoorMazeModel.Count(seen.Keys)) Notice?.Invoke("팀 공용 열쇠를 얻었어요 · 남은 열쇠 " + s.Inventory);
-                if (s.Spent > seen.Spent) Notice?.Invoke("열쇠 1개 사용 · " + (s.Open == 0 ? "빨강" : "파랑") + " 문이 모두 열리고 반대 색은 닫혔어요");
+                    { Notice?.Invoke((a == 0 ? "레드" : "블루") + "가 검은 달의 함정에 빠져 직전 방으로 돌아갔어요"); GameAudio.Play2D("sfx_s2_maze_collapse", 0.9f); }
+                if (DoorMazeModel.Count(s.Keys) > DoorMazeModel.Count(seen.Keys)) { Notice?.Invoke("팀 공용 열쇠를 얻었어요 · 남은 열쇠 " + s.Inventory); GameAudio.Play2D("ui_s2_maze_action_restored", 0.7f); }
+                if (s.Spent > seen.Spent)
+                {
+                    Notice?.Invoke("열쇠 1개 사용 · " + (s.Open == 0 ? "빨강" : "파랑") + " 문이 모두 열리고 반대 색은 닫혔어요");
+                    GameAudio.Play2D("ui_s2_maze_action_spent", 0.7f);
+                    PlayDoorSounds(s.Open);
+                }
                 if (s.Stuck && !seen.Stuck) Notice?.Invoke("남은 열쇠로는 출구에 모일 수 없어요 · 잠시 뒤 미로가 새로 바뀝니다");
                 if (s.Unlocked && !seen.Unlocked) Notice?.Invoke("봉인이 풀렸어요! 출구 포털에 둘 다 들어가세요");
             }
+        }
+
+        // 문 색이 바뀔 때: 듣는 사람에게 가장 가까운 열리는 문 / 닫히는 문에서 한 번씩 (문마다 내면 시끄럽다)
+        void PlayDoorSounds(int open)
+        {
+            PlayerController me = null;
+            foreach (var x in PlayerController.All) if (x != null && x.IsLocal) { me = x; break; }
+            if (me == null || view == null) return;
+            Vector3 at = me.transform.position;
+            Transform nearOpen = null, nearShut = null; float dOpen = float.MaxValue, dShut = float.MaxValue;
+            for (int e = 0; e < DoorMazeModel.Edges && e < doors.Length; e++)
+            {
+                if (doors[e] == null || view.Color[e] < 0) continue;
+                float d = (doors[e].position - at).sqrMagnitude;
+                if (view.Color[e] == open) { if (d < dOpen) { dOpen = d; nearOpen = doors[e]; } }
+                else if (d < dShut) { dShut = d; nearShut = doors[e]; }
+            }
+            if (nearOpen != null) GameAudio.PlayAt("sfx_s2_maze_door_open", nearOpen.position, 0.9f, 1f, null, 5f, 40f);
+            if (nearShut != null) GameAudio.PlayAt("sfx_s2_maze_door_close", nearShut.position, 0.9f, 1f, null, 5f, 40f);
         }
 
         // 내 캐릭터 순간이동: 라운드가 바뀌면(새 배치) 미로 안에 있던 사람은 앞마당으로, 순간이동 횟수가 바뀌면 판정 방으로
@@ -747,6 +771,7 @@ namespace VaroGO.Client
         {
             clearing = true;
             Notice?.Invoke("둘 다 출구 포털에 들어갔어요! 다음 구역으로 이동합니다");
+            GameAudio.Play2D("sfx_s2_maze_exit", 0.9f);
             Debug.Log("[Z5] 통과 → 다음 구역으로 이동");
             ScreenFade.FadeOut(clearFadeSeconds, false);
             yield return new WaitForSeconds(clearFadeSeconds + 0.1f);

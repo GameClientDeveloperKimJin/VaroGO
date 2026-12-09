@@ -39,6 +39,7 @@ namespace VaroGO.Client
                 if (p == null || !p.IsLocal || p.IsDead || p.IsSeated) continue;
                 if (Vector3.Distance(p.transform.position + Vector3.up * 0.9f, transform.position) >= hitRadius) continue;
                 var respawn = p.GetComponent<PlayerRespawn>();
+                GameAudio.PlayAt("sfx_s2_saw_hit", transform.position, 0.9f, 1f, null, 4f, 35f);
                 if (respawn != null) { respawn.Kill(); Debug.Log($"[Z6] 톱날 사망 {p.Role}"); }
             }
         }

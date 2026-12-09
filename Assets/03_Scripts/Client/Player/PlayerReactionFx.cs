@@ -34,7 +34,21 @@ namespace VaroGO.Client
         [Range(0f, 1f)]
         [SerializeField] float volume = 0.7f;
 
+        [Header("발소리·착지 (06_Sound sfx_com_footstep_* / land_*)")]
+        [Tooltip("이만큼(m) 움직일 때마다 한 걸음 소리")]
+        [SerializeField] float stepDistance = 1.5f;
+        [Tooltip("이 속도(m/s)보다 느리면 발소리를 안 낸다")]
+        [SerializeField] float stepMinSpeed = 1.2f;
+        [Range(0f, 1f)]
+        [SerializeField] float stepVolume = 0.5f;
+        [Tooltip("이 높이(m) 이상 떨어져 착지하면 무거운 착지음")]
+        [SerializeField] float heavyFallHeight = 4f;
+
         bool flying;
+        float peakY, stepAccum;
+        Vector3 lastPos;
+        bool hasLast;
+        int qteAttempt, qteOutcome; bool qteSeen;
         PlayerLandFx landFx; // 있으면 착지 먼지는 그쪽(바닥 종류별 이펙트)이 띄운다
         PlayerDeathFx deathFx; // 리스폰 반짝이를 띄우면 예전 부활 반짝임은 생략한다
 
@@ -48,6 +62,7 @@ namespace VaroGO.Client
             if (heavyLandClip == null) heavyLandClip = TempSfx.Thud;
             if (lightHitClip == null) lightHitClip = TempSfx.Oof;
             if (respawnClip == null) respawnClip = TempSfx.Chime;
+            peakY = transform.position.y;
         }
 
         void OnEnable()
@@ -75,19 +90,104 @@ namespace VaroGO.Client
                     break;
                 case PlayerEvent.Landed:
                     if (landFx == null || !landFx.Active) Emit(dust, transform.position, flying ? bigDustCount : dustCount);
-                    if (flying) Play("sfx_com_land_heavy", heavyLandClip);
+                    PlayLandSound();
                     flying = false;
+                    peakY = player.transform.position.y;
                     break;
+                case PlayerEvent.Jumped: PlayNamed("sfx_com_jump", 0.6f); break;
+                case PlayerEvent.Pushed: PlayNamed("sfx_com_push_partner", 0.8f); break;
+                case PlayerEvent.LedgeGrab: PlayNamed("sfx_com_ledge_grab", 0.7f); break;
+                case PlayerEvent.LedgeClimb: PlayNamed("sfx_com_ledge_climb", 0.7f); break;
+                case PlayerEvent.Bound: PlayNamed("sfx_com_bound", 0.8f); break;
+                case PlayerEvent.Freed: PlayNamed("sfx_com_freed", 0.8f); break;
+                case PlayerEvent.PickedUp: PlayNamed("sfx_com_pickup", 0.7f); break;
+                case PlayerEvent.PutDown: PlayNamed("sfx_com_putdown", 0.7f); break;
+                case PlayerEvent.Thrown: PlayNamed("sfx_com_throw", 0.8f); break;
                 case PlayerEvent.Died:
                     flying = false;
+                    peakY = player.transform.position.y;
                     if (audioSource != null) audioSource.Stop(); // 떨어지며 비명이 계속 나지 않게
                     if (GameAudio.Has("sfx_com_death")) GameAudio.PlayAt("sfx_com_death", transform.position, volume, 1f, null, 5f, 40f);
                     break;
                 case PlayerEvent.Respawned:
+                    peakY = player.transform.position.y; hasLast = false;
                     if (deathFx == null || !deathFx.PlaysRespawnSparkle)
                         Emit(respawnSparkle, transform.position + Vector3.up * sparkleHeight, sparkleCount);
                     Play("sfx_com_respawn", respawnClip);
                     break;
+            }
+        }
+
+        void PlayNamed(string soundName, float vol)
+        {
+            if (GameAudio.Has(soundName)) GameAudio.PlayAt(soundName, transform.position, vol, 1f, null, 4f, 35f);
+        }
+
+        // 착지: 날아간 뒤 → knockback_thud / 높은 곳 → land_heavy / 보통 → 바닥별 land_*
+        void PlayLandSound()
+        {
+            float fall = peakY - player.transform.position.y;
+            if (flying) { Play("sfx_com_knockback_thud", heavyLandClip); return; }
+            if (fall >= heavyFallHeight && GameAudio.Has("sfx_com_land_heavy")) { PlayNamed("sfx_com_land_heavy", volume); return; }
+            if (!PlayerLandFx.SurfaceUnder(player, out var type, out bool hidden, out _) || hidden) return;
+            string n = type switch
+            {
+                LandSurfaceType.Stone => "sfx_com_land_stone",
+                LandSurfaceType.Wood => "sfx_com_land_wood",
+                LandSurfaceType.MagicRed or LandSurfaceType.MagicBlue => "sfx_com_land_magic",
+                _ => "sfx_com_land_dirt",
+            };
+            PlayNamed(n, Mathf.Clamp(0.35f + fall * 0.12f, 0.35f, 0.8f));
+        }
+
+        // 걷는·달리는 동안 일정 거리마다 발소리 (원격 캐릭터도 동기화된 위치로 낸다)
+        void LateUpdate()
+        {
+            if (player == null) return;
+            float y = player.transform.position.y;
+            if (y > peakY) peakY = y;
+            UpdateFootsteps();
+            UpdateRescueSounds();
+        }
+
+        void UpdateFootsteps()
+        {
+            Vector3 pos = player.transform.position;
+            if (!hasLast) { lastPos = pos; hasLast = true; return; }
+            Vector3 d = pos - lastPos; lastPos = pos;
+            d.y = 0f;
+            float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+            float speed = d.magnitude / dt;
+            if (player.IsDead || player.IsHanging || player.IsSeated || speed < stepMinSpeed || speed > 14f) { stepAccum = 0f; return; }
+            if (!PlayerLandFx.SurfaceUnder(player, out var type, out bool hidden, out float gap) || gap > 0.35f || hidden) return;
+            stepAccum += d.magnitude;
+            if (stepAccum < stepDistance) return;
+            stepAccum = 0f;
+            string n = type switch
+            {
+                LandSurfaceType.Stone => "sfx_com_footstep_stone",
+                LandSurfaceType.Wood => "sfx_com_footstep_wood",
+                LandSurfaceType.MagicRed => "sfx_com_footstep_magic_red",
+                LandSurfaceType.MagicBlue => "sfx_com_footstep_magic_blue",
+                _ => "sfx_com_footstep_dirt",
+            };
+            if (GameAudio.Has(n)) GameAudio.PlayAt(n, pos, player.IsLocal ? stepVolume : stepVolume * 0.8f, 1f, null, 2.5f, 22f);
+        }
+
+        // 구출 QTE: 시작 / 성공 / 실패 (내 화면 기준, 2D)
+        void UpdateRescueSounds()
+        {
+            if (!player.IsLocal) return;
+            if (!player.TryGetRescueQteView(out var v)) { qteSeen = false; qteAttempt = 0; qteOutcome = 0; return; }
+            if (!qteSeen || v.Attempt != qteAttempt)
+            {
+                qteSeen = true; qteAttempt = v.Attempt; qteOutcome = 0;
+                GameAudio.Play2D("sfx_com_rescue_request", 0.7f);
+            }
+            if (v.Outcome != 0 && v.Outcome != qteOutcome)
+            {
+                qteOutcome = v.Outcome;
+                GameAudio.Play2D(v.Outcome == 1 ? "sfx_com_rescue_success" : "sfx_com_rescue_fail", 0.8f);
             }
         }
 

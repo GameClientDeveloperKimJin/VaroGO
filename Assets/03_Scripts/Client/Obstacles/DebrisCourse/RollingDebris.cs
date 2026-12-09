@@ -47,6 +47,24 @@ namespace VaroGO.Client
 
         public bool Active => active;
 
+        // 굴러가는 소리: 실제로 빠르게 움직이는 동안만 (그 자리 3D 루프). 느려지거나 꺼지면 서서히 멈춘다
+        GameAudio.AudioLoop rollLoop;
+        void UpdateRollSound()
+        {
+            float speed = velocity.magnitude;
+            bool on = active && speed > 2f;
+            if (on)
+            {
+                float vol = Mathf.Clamp(0.25f + speed * 0.04f + transform.localScale.x * 0.1f, 0.25f, 0.85f);
+                if (rollLoop == null || !rollLoop.IsPlaying)
+                    rollLoop = GameAudio.Loop("sfx_s2_spiked_roller_roll", AudioKind.Sfx, vol, 0.25f, true, () => this != null ? transform.position : Vector3.zero, 3f, 30f);
+                rollLoop?.SetVolume(vol);
+            }
+            else if (rollLoop != null) { rollLoop.Stop(0.3f); rollLoop = null; }
+        }
+
+        void OnDisable() { rollLoop?.Stop(0.1f); rollLoop = null; }
+
         void Awake()
         {
             body = GetComponent<Rigidbody>();
@@ -115,6 +133,7 @@ namespace VaroGO.Client
             // 순간이동(제자리로 돌아감·출발 자리로 옮김, 상대 PC는 NetworkTransform이 한 번에 옮김)은 빠르기가 아니다.
             // 2026-12-04 온라인 회귀: 클론에서 166m/s로 계산돼 굴러오지도 않은 롤러에 기절함 (이전 넉백 이상값 119.5와 같은 원인)
             if (velocity.sqrMagnitude > MaxRealSpeed * MaxRealSpeed) velocity = Vector3.zero;
+            UpdateRollSound();
             if (!active) return;
             IgnorePlayers();
             if (!body.isKinematic) HopOverProne();
@@ -232,6 +251,7 @@ namespace VaroGO.Client
                 int result = pl.RollerHit();
                 if (result == 0) continue;
                 hits[pl] = Time.time;
+                GameAudio.PlayAt("sfx_s2_debris_giant", chest, 0.8f, 1f, null, 5f, 45f); // 쾅 (맞은 PC에서)
                 // 내 눈에 안 보이는 물건이면 맞은 순간 잠깐 보여 준다
                 if (visual) { var mv = visual.GetComponent<MagicVisibility>(); if (mv) mv.Flash(0.8f); }
                 Debug.Log($"[Z7] {name} → {pl.Role} {(result == 1 ? "기절" : "기절 중 또 맞음 → 체크포인트")} (빠르기 {speed:F1})");

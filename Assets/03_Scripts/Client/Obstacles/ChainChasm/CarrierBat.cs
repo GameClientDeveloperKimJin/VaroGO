@@ -49,6 +49,10 @@ namespace VaroGO.Client
         float pendingOffset, pendingAt;
         int pendingRole = -1;
         PlayerController carried;
+        bool carrySounded;
+
+        /// <summary>날아서 사람을 노리는 중 (접근 소리용)</summary>
+        public bool IsFlying => flying && visual != null && visual.activeSelf;
 
         static int Role(PlayerRole r) => r == PlayerRole.A_Red ? 0 : r == PlayerRole.B_Blue ? 1 : -1;
 
@@ -96,6 +100,8 @@ namespace VaroGO.Client
                 transform.position = carrier.position + Vector3.up * 2f;
                 flying = false;
                 showing = k < 1f;
+                if (showing && !carrySounded) { carrySounded = true; GameAudio.PlayAt("sfx_s2_bat_grab", transform.position, 0.9f, 1f, null, 4f, 40f); }
+                else if (!showing && carrySounded) { carrySounded = false; GameAudio.PlayAt("sfx_s2_bat_release", transform.position, 0.9f, 1f, null, 4f, 40f); }
                 // 잡힌 사람이 내 캐릭터면 운반 / 다 날랐으면 놓기
                 var victim = PlayerController.FindByRole(role == 0 ? PlayerRole.A_Red : PlayerRole.B_Blue);
                 if (carried != null && carried != victim) Release(); // 같은 순간 다른 사람이 먼저 잡혔다 (공유 상태가 우선)
@@ -114,6 +120,7 @@ namespace VaroGO.Client
             }
             else
             {
+                carrySounded = false;
                 if (carried != null) Release(); // 확인이 안 됐거나(다른 사람이 먼저 잡힘) 주기가 끝남
                 if (cycle != flightCycle) StartFlight(cycle);
                 if (flying)
