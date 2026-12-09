@@ -159,7 +159,8 @@ namespace VaroGO.Client
             else
             {
                 SetText(readTitle, i == 0 ? "낡은 지도 · 일기" : "낡은 지도 · 해독 벽화");
-                SetText(readBody, "북 ↑ · 서 ←   ◆ = 이 지도가 놓인 방\n\n" + (i == 0 ? "일기: “" + DoorMaze.DiaryText + "”" : "벽화: " + DoorMaze.MuralText));
+                SetText(readBody, "북 ↑ · 서 ←   ◆ = 이 지도가 놓인 방\n\n" + (i == 0 ? "일기: “" + DoorMaze.DiaryText + "”" : "벽화: " + DoorMaze.MuralText)
+                    + (string.IsNullOrEmpty(maze.orientationHint) ? "" : "\n\n" + maze.orientationHint));
                 int room = maze.RemainsRoom(i);
                 for (int c = 0; c < 16; c++) cells[c].color = c == room ? cellMarkColor : cellColor;
             }

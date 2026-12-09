@@ -16,6 +16,8 @@ namespace VaroGO.Client
     // 방 번호는 기획서 기준 (0번 줄 = 북쪽). 게임 씬 Room_NN_* 이름의 예전 번호 = (3 - 줄) × 4 + 칸.
     public class DoorMaze : MonoBehaviour
     {
+        [Header("환경 방향 안내 (설치한 씬에서만 표시)")]
+        [TextArea(2, 4)] public string orientationHint = "";
         [Header("배치 (미로 루트 기준)")]
         [Tooltip("남서쪽 방 바깥 모서리 바닥 (미로 루트 기준)")]
         [SerializeField] Vector3 originLocal = new Vector3(60f, 6f, 136f);
