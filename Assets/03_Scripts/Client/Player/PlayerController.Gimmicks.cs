@@ -1104,7 +1104,7 @@ namespace VaroGO.Client
                 throwChargeStart = simTime;
                 return true;
             }
-            var item = CarryItem.FindNearest(transform.position, tuning.pickUpRange);
+            var item = PickUpTarget();
             if (item == null) return false;
             if (!item.CanPickUp(this, out string reason))
             {
@@ -1182,9 +1182,20 @@ namespace VaroGO.Client
         bool puttingDown;
         public bool IsPuttingDown => puttingDown;
 
+        // G를 누른 순간 정해진 놓을 자세 (Z3 상자 미리보기). 없으면 평소처럼 손 자리에 놓는다
+        bool hasPutDownPose;
+        Vector3 putDownPos;
+        Quaternion putDownRot;
+
         void PlaceCarried()
         {
             if (carried == null || !IsLocal || dead || seat != null || puttingDown) return;
+            if (!carried.CanPutDown(this, out string reason))
+            {
+                ShowNotice(reason);
+                return;
+            }
+            hasPutDownPose = carried.PutDownPose(this, out putDownPos, out putDownRot);
             CancelThrowCharge();
             puttingDown = true;
             putDownStartedAt = Time.time;
@@ -1200,6 +1211,15 @@ namespace VaroGO.Client
             bool cut = dead || seat != null || bound || hanging || climbing;
             if (!cut && Time.time - putDownStartedAt < PutDownReleaseTime) return;
             puttingDown = false;
+            if (hasPutDownPose && !cut)
+            {
+                hasPutDownPose = false;
+                carried.OnPutDownAt(this, putDownPos, putDownRot); // 놓기 요청 먼저 → 손에서 놓이면 바로 그 자세로 고정
+                carried.RequestThrow(Role, putDownPos, Vector3.zero);
+                carried = null;
+                return;
+            }
+            hasPutDownPose = false;
             Vector3 origin = carried.transform.position;
             if (cut || !tuning.carryInHand || carryHand == null) origin = PlaceFallbackPoint();
             // 손 자리가 바닥보다 낮으면 바닥 위로 올린다 (돌 반지름만큼)
@@ -1697,16 +1717,17 @@ namespace VaroGO.Client
         }
 #endif
 
+        // E로 주울 물건: 줍기 거리 안 + 바라보는 쪽 (안내 표시와 실제 줍기가 같은 조건)
+        CarryItem PickUpTarget() => CarryItem.FindNearestInFront(transform.position, transform.forward, tuning.pickUpRange);
+
         // 주울 수 있는 돌 위에 상호작용 표시 (InteractPromptUI). E 우선순위(끌어올리기·밀기 잡기 > 줍기)와 맞춘다
         void UpdatePickUpPrompt()
         {
             if (carried != null || bound || hanging || climbing) return;
-            // 먼 표시: 주울 수 있는 돌 전부 (거리 컷은 UI가 한다)
-            foreach (var s in CarryItem.All)
-                if (s != null && s.Pickable) InteractPrompt.Hint(s.PromptPoint);
+            // 2026-12-09: 먼 물건 표시는 없앰. 줍기 거리 안 + 바라보는 쪽일 때만 표시 (E 줍기 조건과 같음)
             if (ledgeRescuer || grabbedPushable != null) return;
             if (grounded && FindPushable() != null) return;
-            var item = CarryItem.FindNearest(transform.position, tuning.pickUpRange);
+            var item = PickUpTarget();
             if (item == null) return;
             InteractPrompt.Show(this, item.PromptPoint);
         }
@@ -1727,7 +1748,7 @@ namespace VaroGO.Client
             {
                 // 끌어올리기·던지기·잡기·놓기는 E 안내 알약(LedgeRescuePromptUI). 돌 위 표시 UI가 없을 때만 회색 "E 줍기"
                 if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && !TryGetKeyPrompt(out _, out _)
-                    && CarryItem.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
+                    && PickUpTarget() != null) text = "E 줍기";
             }
             else if (ledgeRescuer) text = "E 끌어올리기";
             else if (carried != null) text = carried.CanThrow ? $"E 던지기 · {input.DropKeyName} 놓기" : $"{input.DropKeyName} {carried.DropLabel}";
@@ -1736,7 +1757,7 @@ namespace VaroGO.Client
                     ? "무거워요! 파트너도 잡고 같은 방향으로 같이 밀어요 · E 놓기"
                     : "앞으로 걸어 밀기 · E 놓기";
             else if (Event.current.type == EventType.Repaint && grounded && FindPushable() != null) text = "E 잡기";
-            else if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && CarryItem.FindNearest(transform.position, tuning.pickUpRange) != null) text = "E 줍기";
+            else if (Event.current.type == EventType.Repaint && !InteractPrompt.HasUi && PickUpTarget() != null) text = "E 줍기";
             if (text == null && !hasRescuePromptUi) text = NoticeText;
             if (text == null) return;
             if (promptStyle == null)

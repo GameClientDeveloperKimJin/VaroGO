@@ -55,6 +55,17 @@ namespace VaroGO.Client
         public virtual string HeldUseLabel(PlayerController holder) => null;
         /// <summary>내려놓기(G) 안내 문구</summary>
         public virtual string DropLabel => "놓기";
+        /// <summary>G 놓기 전 확인 (든 사람 PC). 안 되면 reason을 화면에 띄우고 놓지 않는다</summary>
+        public virtual bool CanPutDown(PlayerController holder, out string reason) { reason = null; return true; }
+        /// <summary>G로 놓을 정해진 자세 (Z3 상자 미리보기 등). false면 평소처럼 바닥에 내려놓는다. G를 누른 순간 한 번 묻는다</summary>
+        public virtual bool PutDownPose(PlayerController holder, out Vector3 position, out Quaternion rotation)
+        {
+            position = default;
+            rotation = Quaternion.identity;
+            return false;
+        }
+        /// <summary>PutDownPose 자세로 손에서 놓기 직전 (든 사람 PC). 공유 상태에 놓기를 요청하는 곳</summary>
+        public virtual void OnPutDownAt(PlayerController holder, Vector3 position, Quaternion rotation) { }
         /// <summary>줍기 전 확인. 안 되면 reason을 화면에 띄운다</summary>
         public virtual bool CanPickUp(PlayerController who, out string reason) { reason = null; return true; }
         /// <summary>권한 PC: 이 역할이 집어도 되나 (ICarryPickUpRule)</summary>
@@ -152,6 +163,30 @@ namespace VaroGO.Client
             return best;
         }
 
+        /// <summary>
+        /// 바라보는 쪽(앞 반원)에 있는 가장 가까운 주울 수 있는 물건 (2026-12-09: 줍기 안내·E 줍기 모두 "물건 앞에서만").
+        /// 아주 가까우면(0.3m 안) 방향을 따지지 않는다
+        /// </summary>
+        public static CarryItem FindNearestInFront(Vector3 position, Vector3 forward, float range)
+        {
+            Vector3 fwd = Vector3.ProjectOnPlane(forward, Vector3.up);
+            fwd = fwd.sqrMagnitude > 0.0001f ? fwd.normalized : Vector3.forward;
+            CarryItem best = null;
+            float bestSqr = range * range;
+            foreach (var s in all)
+            {
+                if (s == null || !s.Pickable) continue;
+                Vector3 d = s.ClosestPoint(position) - position;
+                float sqr = d.sqrMagnitude;
+                if (sqr > bestSqr) continue;
+                d.y = 0f;
+                if (d.sqrMagnitude > 0.09f && Vector3.Dot(fwd, d.normalized) < 0f) continue; // 등 뒤·옆 뒤
+                best = s;
+                bestSqr = sqr;
+            }
+            return best;
+        }
+
         /// <summary>줍기 거리 재는 점. 큰 물건(상자)은 겉면까지</summary>
         protected virtual Vector3 ClosestPoint(Vector3 from) => transform.position;
 
@@ -198,6 +233,7 @@ namespace VaroGO.Client
             ApplyPhysics();
             rb.position = origin;
             transform.position = origin;
+            if (rb.isKinematic) return; // 고정된 물건(놓인 상자 등)은 속도를 주지 않는다
             rb.linearVelocity = velocity;
             rb.angularVelocity = ThrowSpin(velocity);
         }

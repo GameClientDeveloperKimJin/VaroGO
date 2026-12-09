@@ -5,7 +5,8 @@ namespace VaroGO.Client
 {
     /// <summary>
     /// Stage2 Z3 들어 나르는 상자 (2026-12-09). E 줍기 / G 내려놓기. 던질 수 없고, 든 동안 느려지고 점프할 수 없다.
-    /// 쌓는 칸(Z3Armory) 근처에 내려놓으면 칸에 고정되어 다시 들 수 없다.
+    /// 받침대 앞 구역(Z3Armory)에서는 미리보기 자리에 G로 놓고, 놓인 상자는 물리로 안 밀린다.
+    /// 다시 들 수 있지만 위에 다른 상자가 얹혀 있으면 못 든다.
     /// 바닥에 있을 때 위치는 돌과 같이 권한 PC의 물리 + NetworkTransform.
     /// </summary>
     public class CarryCrate : CarryItem
@@ -19,20 +20,77 @@ namespace VaroGO.Client
         [Tooltip("두 손에 붙이기: 두 손 가운데에서 상자 가운데까지 (위, 앞, m). 좌우는 몸 가운데(+오른쪽 값). 손 뼈가 없으면 위 두 값으로 몸 앞")]
         [SerializeField] Vector3 handOffset = new Vector3(0f, 0.1f, 0.8f); // 2026-12-09: 상자 뒷면이 머리·손 앞에 오게 (머리 박힘 수정)
 
+        [SerializeField] string blockedMessage = "위에 상자가 있어 들 수 없습니다";
+
         Z3Armory armory;
         int index = -1;
         Vector3 half = new Vector3(0.7f, 0.65f, 0.7f);
-        bool wasLocked;
+        bool wasPlaced;
 
         public int Index => index;
+        /// <summary>상자 크기의 절반 (월드, m)</summary>
+        public Vector3 HalfSize => half;
         public void Bind(Z3Armory owner, int i) { armory = owner; index = i; }
 
         public override bool CanThrow => false;
         public override float CarrySpeedMultiplier => speedMultiplier;
         public override bool CarryAllowsJump => false;
         public override string DropLabel => "내려놓기";
-        public override bool Locked => armory != null && armory.SlotOf(this) >= 0;
-        public override bool AllowPickUp(PlayerRole role) => !Locked;
+        bool Placed => armory != null && armory.IsPlaced(this);
+        protected override bool Frozen => Placed; // 놓인 상자는 권한 PC에서도 물리를 멈춘다
+        public override bool AllowPickUp(PlayerRole role) => !HasCrateOnTop();
+
+        public override bool CanPickUp(PlayerController who, out string reason)
+        {
+            reason = null;
+            if (HasCrateOnTop()) { reason = blockedMessage; return false; }
+            return true;
+        }
+
+        // 윗면 바로 위에 다른 상자가 얹혀 있나
+        static readonly Collider[] topHits = new Collider[16];
+        bool HasCrateOnTop()
+        {
+            Vector3 center = transform.position + Vector3.up * (half.y + 0.1f);
+            int n = Physics.OverlapBoxNonAlloc(center, new Vector3(half.x * 0.9f, 0.08f, half.z * 0.9f), topHits, transform.rotation, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = topHits[i] != null ? topHits[i].GetComponentInParent<CarryCrate>() : null;
+                if (c != null && c != this) return true;
+            }
+            return false;
+        }
+
+        // ---------- G 놓기 (받침대 앞 구역) ----------
+        public override bool CanPutDown(PlayerController holder, out string reason)
+        {
+            reason = null;
+            if (armory != null && armory.PreviewPose(holder, this, out _, out _, out bool valid) && !valid)
+            {
+                reason = armory.CannotPlaceMessage;
+                return false;
+            }
+            return true;
+        }
+
+        public override bool PutDownPose(PlayerController holder, out Vector3 position, out Quaternion rotation)
+        {
+            position = default;
+            rotation = Quaternion.identity;
+            return armory != null && armory.PreviewPose(holder, this, out position, out rotation, out bool valid) && valid;
+        }
+
+        public override void OnPutDownAt(PlayerController holder, Vector3 position, Quaternion rotation)
+        {
+            if (armory != null) armory.RequestPlace(this, position, rotation);
+        }
+
+        protected override void OnHolderChanged()
+        {
+            base.OnHolderChanged();
+            // 권한 PC: 놓인 상자를 누가 들면 놓임을 푼다
+            if (armory != null && HasAuthority && Holder != PlayerRole.None && armory.IsPlaced(this)) armory.Lift(this);
+        }
 
         protected override void Awake()
         {
@@ -100,21 +158,19 @@ namespace VaroGO.Client
             // 똑바로 세운다 (든 사람이 보던 방향)
             Vector3 f = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
             if (f.sqrMagnitude > 0.0001f) { rb.rotation = Quaternion.LookRotation(f); transform.rotation = rb.rotation; }
-            if (armory != null) armory.TryPlace(this, origin);
+            SnapToPlaced(); // 놓기 요청이 먼저 왔으면 그 자세로 (늦게 오면 RefreshLock이 맞춘다)
         }
 
-        /// <summary>칸에 들어갔거나 리셋됐을 때 물리·자리를 다시 맞춘다 (Z3Armory가 부름)</summary>
+        /// <summary>놓였거나 풀렸을 때 물리·자리를 다시 맞춘다 (Z3Armory가 부름)</summary>
         public void RefreshLock()
         {
             ApplyPhysics();
-            SnapToSlot();
+            if (Holder == PlayerRole.None) SnapToPlaced();
         }
 
-        void SnapToSlot()
+        void SnapToPlaced()
         {
-            if (armory == null) return;
-            int slot = armory.SlotOf(this);
-            if (slot < 0 || !armory.SlotPose(slot, out var p, out var r)) return;
+            if (armory == null || !armory.PlacedPose(this, out var p, out var r)) return;
             if (rb != null && !rb.isKinematic) rb.linearVelocity = rb.angularVelocity = Vector3.zero;
             if (rb != null) { rb.position = p; rb.rotation = r; }
             transform.SetPositionAndRotation(p, r);
@@ -122,9 +178,9 @@ namespace VaroGO.Client
 
         protected override void LateUpdate()
         {
-            bool locked = Locked;
-            if (locked != wasLocked) { wasLocked = locked; ApplyPhysics(); }
-            if (locked && Holder == PlayerRole.None) { SnapToSlot(); return; }
+            bool placed = Placed;
+            if (placed != wasPlaced) { wasPlaced = placed; ApplyPhysics(); }
+            if (placed && Holder == PlayerRole.None) { SnapToPlaced(); return; }
             base.LateUpdate();
         }
     }

@@ -4,21 +4,42 @@ using VaroGO.Shared;
 
 namespace VaroGO.Client
 {
-    /// <summary>Stage2 Z3 상자 쌓기·방패 꽂기 오프라인 상태: 이 PC가 바로 정한다. 온라인은 NetZ3ArmoryState가 대신한다</summary>
+    /// <summary>Stage2 Z3 상자 놓기·방패 꽂기 오프라인 상태: 이 PC가 바로 정한다. 온라인은 NetZ3ArmoryState가 대신한다</summary>
     public class LocalZ3ArmoryState : MonoBehaviour, IZ3ArmoryState
     {
-        readonly int[] slots = { -1, -1, -1 };
+        readonly Vector3[] poses = new Vector3[Z3ArmoryRules.CrateCount];
+        readonly float[] yaws = new float[Z3ArmoryRules.CrateCount];
+        readonly bool[] placed = new bool[Z3ArmoryRules.CrateCount];
         int socket = -1;
+        Z3Armory armory;
 
         public bool Ready => true;
-        public int SlotCrate(int slot) => slot >= 0 && slot < slots.Length ? slots[slot] : -1;
         public int SocketShield => socket;
         public event Action Changed;
 
-        public void RequestPlace(int slot, int crate)
+        static bool Ok(int crate) => crate >= 0 && crate < Z3ArmoryRules.CrateCount;
+
+        public bool CratePose(int crate, out Vector3 position, out float yaw)
         {
-            if (!Z3ArmoryRules.CanPlace(SlotCrate, slot, crate)) return;
-            slots[slot] = crate;
+            position = default; yaw = 0f;
+            if (!Ok(crate) || !placed[crate]) return false;
+            position = poses[crate]; yaw = yaws[crate];
+            return true;
+        }
+
+        public void RequestPlace(int crate, Vector3 position, float yaw)
+        {
+            if (!Ok(crate)) return;
+            if (armory == null) armory = GetComponent<Z3Armory>();
+            if (armory != null && !armory.ValidatePlace(crate, position, yaw)) return;
+            poses[crate] = position; yaws[crate] = yaw; placed[crate] = true;
+            Changed?.Invoke();
+        }
+
+        public void RequestLift(int crate)
+        {
+            if (!Ok(crate) || !placed[crate]) return;
+            placed[crate] = false;
             Changed?.Invoke();
         }
 
