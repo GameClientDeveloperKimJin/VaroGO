@@ -13,7 +13,7 @@ namespace VaroGO.Client.EditorTools
     /// <summary>
     /// Stage2 Z3 창고 기믹 재구현 (로드맵 13번, 2026-12-09): 밀기 상자 → 들어 나르는 상자 + 방패 + 불화살 + 2층 문.
     /// 메뉴 "VaroGO/Stage2/Z3 방패·화살 만들기"를 다시 돌려도 같은 결과 (좌표는 아래 표가 기준. 씬에서 손으로 바꾼 값은 표에도 적는다).
-    /// - Z3_ShieldArrows (씬 NetworkObject 루트): Z3Armory + 상태, 쌓는 칸 3, 꽂는 곳, 2층 문, 발사대 4
+    /// - Z3_ShieldArrows (씬 NetworkObject 루트): Z3Armory + 상태, 쌓는 칸 3, 꽂는 곳, 2층 문, 발사대 12 + 지휘(22번)
     /// - Z3_CarryItems: 상자 3·방패 2 (물건마다 NetworkObject + NetworkTransform — 중첩 금지라 따로 묶음)
     /// - 옛 밀기 상자(Z3_Warehouse_Puzzle/Push_Crates)는 지운다
     /// </summary>
@@ -23,10 +23,14 @@ namespace VaroGO.Client.EditorTools
         const string ItemsName = "Z3_CarryItems";
         const float Floor = 6f;          // 1층 바닥 윗면
         const float ArrowY = 7.2f;       // 화살 높이 (바닥 + 1.2)
-        static readonly Vector3 CrateSize = new Vector3(1.4f, 1.3f, 1.4f);
+        // 2026-12-10 팀 테스트: 폭·깊이 0.8배(1.4 → 1.12), 높이는 그대로(쌓아서 받침대 오르는 높이 유지, 사용자 결정)
+        static readonly Vector3 CrateSize = new Vector3(1.12f, 1.3f, 1.12f);
+        const float CrateSpeed = 0.4f; // 든 동안 걷기 배율
+        static readonly Vector3 CrateHandOffset = new Vector3(0f, 0.02f, 0.05f); // 밑을 받쳐 들기 (CarryCrate.handOffset 설명 참고)
         // VARCO 방패(Z3_Shield, 폭:높이:두께 = 0.52:1:0.12) 비율에 맞춘 크기. 충돌(줍기)도 같은 크기. 화살 막는 판은 CarryShield.plateSize(1.4×2.0)로 따로
         // 2026-12-09: 들었을 때 키 1.8m 캐릭터를 다 가리도록 0.65×1.25 → 1.0×1.95
-        static readonly Vector3 ShieldSize = new Vector3(1.0f, 1.95f, 0.23f);
+        // 2026-12-09 팀 테스트: 지금의 2/3 (등에 잘 보이고 엎드릴 때 머리를 안 뚫게). 막는 판(CarryShield.plateSize)은 그대로
+        static readonly Vector3 ShieldSize = new Vector3(0.67f, 1.3f, 0.15f);
         // VARCO 발사대(Z3_ArrowLauncher, 0.79:1:1) 높이. 뒤판은 벽 속으로 들어가고 포구가 발사 위치보다 0.1m 앞에 오게 둔다
         const float LauncherHeight = 1.1f;
 
@@ -39,21 +43,50 @@ namespace VaroGO.Client.EditorTools
             new Vector3(-75f, Floor + 0.65f, 78f),
             new Vector3(-71f, Floor + 0.65f, 95f),
             new Vector3(-40f, Floor + 0.65f, 76f),
+            // 2026-12-10: 여분 3개 (화살 길 서 z101.4·남 x-44·동 z80·북 x-68을 피함)
+            new Vector3(-79f, Floor + 0.65f, 90f),
+            new Vector3(-50f, Floor + 0.65f, 90f),
+            new Vector3(-60f, Floor + 0.65f, 74f),
         };
         // 방패 처음 자리: Z3 입구 스폰(-36, 6.2, 98) 옆 바닥에 눕혀 둔다
         static readonly Vector3[] ShieldStarts =
         {
-            new Vector3(-39f, Floor + 0.13f, 96.0f), // 2026-12-09 방패 길이 1.95m → 서로 떨어뜨리고 두께만큼 올림
-            new Vector3(-39f, Floor + 0.13f, 98.9f),
+            new Vector3(-39f, Floor + 0.09f, 96.0f), // 바닥에 눕힘: 두께 절반(0.075) + 여유 (2026-12-09 방패 2/3)
+            new Vector3(-39f, Floor + 0.09f, 98.9f),
         };
-        // 발사대: 위치, 쏘는 방향, 거리(맞은편 벽까지), 차례 어긋남(초). 받침대 위·입구 통로는 지나지 않는다
-        static readonly (string name, Vector3 pos, Vector3 dir, float range, float phase)[] Launchers =
+        // 발사대 (22번 개편 2026-12-10: 층마다 6개, Z3ArrowDirector가 사람을 노려 쏜다). 번호 = 표 순서.
+        // 위치는 벽 안쪽 면에서 0.6m 앞, 방향 = 벽 정면(조준은 여기서 좌우 ±80°·위아래 ±40°). range·phase는 지휘 없이 쓸 때(낱개 프리팹)만 쓰인다
+        const float UpperArrowY = 14.4f; // 2층 바닥(13.2) + 1.2
+        static readonly (string name, int floor, Vector3 pos, Vector3 dir, float range, float phase)[] Launchers =
         {
-            ("Launcher_West",  new Vector3(-82.4f, ArrowY, 101.4f), Vector3.right,   50.8f, 0f),   // 쌓는 앞 칸을 지난다
-            ("Launcher_South", new Vector3(-44f,   ArrowY, 72.6f),  Vector3.forward, 36.6f, 4.5f),
-            ("Launcher_East",  new Vector3(-31.6f, ArrowY, 80f),    Vector3.left,    50.8f, 3f),
-            ("Launcher_North", new Vector3(-68f,   ArrowY, 109.4f), Vector3.back,    36.6f, 1.5f),
+            ("Launcher_West",   0, new Vector3(-82.4f, ArrowY, 101.4f), Vector3.right,   50.8f, 0f),
+            ("Launcher_South",  0, new Vector3(-44f,   ArrowY, 72.6f),  Vector3.forward, 36.6f, 4.5f),
+            ("Launcher_East",   0, new Vector3(-31.6f, ArrowY, 80f),    Vector3.left,    50.8f, 3f),
+            ("Launcher_North",  0, new Vector3(-68f,   ArrowY, 109.4f), Vector3.back,    36.6f, 1.5f),
+            ("Launcher_West2",  0, new Vector3(-82.4f, ArrowY, 84f),    Vector3.right,   50.8f, 0f),
+            ("Launcher_South2", 0, new Vector3(-68f,   ArrowY, 72.6f),  Vector3.forward, 36.6f, 0f),
+            // 2층: 북벽 선반 사이 2 (복도·전시실), 동벽, 칸막이 A 동쪽 면, 기어 나오는 벽 북쪽 면, 북쪽 복도 서벽(방패 꽂는 홈 쪽)
+            ("Upper_North_W",   1, new Vector3(-65f,   UpperArrowY, 131.4f), Vector3.back,    20f, 0f),
+            ("Upper_North_E",   1, new Vector3(-47f,   UpperArrowY, 131.4f), Vector3.back,    20f, 0f),
+            ("Upper_East",      1, new Vector3(-31.6f, UpperArrowY, 126f),   Vector3.left,    30f, 0f),
+            ("Upper_Partition", 1, new Vector3(-60.9f, UpperArrowY, 114f),   Vector3.right,   29f, 0f),
+            ("Upper_South",     1, new Vector3(-45f,   UpperArrowY, 111.1f), Vector3.forward, 20f, 0f),
+            ("Upper_West",      1, new Vector3(-82.4f, UpperArrowY, 128f),   Vector3.right,   20f, 0f),
         };
+        // 지휘가 노리는 층 구역 (발 위치 기준) / 노리지 않는 곳
+        static readonly Bounds[] ArrowFloorAreas =
+        {
+            new Bounds(new Vector3(-57f, 8.75f, 91f), new Vector3(52f, 7.5f, 38f)),    // 1층 x -83~-31 · y 5~12.5 · z 72~110
+            new Bounds(new Vector3(-57f, 15.75f, 121f), new Vector3(52f, 6.5f, 22f)),  // 2층 x -83~-31 · y 12.5~19 · z 110~132
+        };
+        static readonly Bounds[] ArrowSafeAreas =
+        {
+            new Bounds(new Vector3(-55f, 11f, 105.85f), new Vector3(6f, 3f, 4.7f)),    // 받침대 위 (사용자 결정: 여기만 안전)
+            new Bounds(new Vector3(-35.5f, 7f, 98f), new Vector3(9f, 4f, 6f)),         // 입구 부활 칸 + 방패 놓인 곳
+        };
+        // 받침대 위: 노리는 듯 머리 옆 2m로 빗나가게 (22번 후속 2026-12-10)
+        static readonly Bounds[] ArrowNearMissAreas = { new Bounds(new Vector3(-55f, 11f, 105.85f), new Vector3(6f, 3f, 4.7f)) };
+        const float ArrowRestSeconds = 1.5f; // 사용자 결정 2026-12-10 후속: 0.5 → 1.5 (그 사이 분위기 화살 2~3발)
         // 2층 밧줄 방 입구 문. 2026-12-09 사용자 결정: 밧줄을 남쪽 방(칸막이 A·B 안쪽, x -83~-62.5 · z 110~123)으로 옮기고
         // 문은 그 방 입구(칸막이 B 동쪽 끝 x -66 ~ 칸막이 A x -62.5, z 123)에 단다. 예전 자리(x -62, z 124~130)는 열어 둔다.
         // 문짝 폭은 로컬 x, 두께는 로컬 z. 높이는 칸막이(윗면 19.2)와 같게 6m
@@ -262,6 +295,50 @@ namespace VaroGO.Client.EditorTools
             foreach (var r in vis.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        [MenuItem("VaroGO/Stage2/Z3 상자 다시 만들기")]
+        static void CratesMenu()
+        {
+            var items = GameObject.Find(ItemsName);
+            var root = GameObject.Find(LogicName);
+            if (items == null || root == null) { Debug.LogError("PlayScene_Stage2를 열고 Z3 방패·화살을 먼저 만드세요"); return; }
+            var crates = BuildCrates(items.transform);
+            var aso = new SerializedObject(root.GetComponent<Z3Armory>());
+            var cp = aso.FindProperty("crates"); cp.arraySize = crates.Count;
+            for (int i = 0; i < crates.Count; i++) cp.GetArrayElementAtIndex(i).objectReferenceValue = crates[i];
+            aso.ApplyModifiedProperties();
+            EditorSceneManager.MarkSceneDirty(items.scene);
+            Debug.Log($"Z3 상자 다시 만들기: {crates.Count}개, 크기 {CrateSize}");
+        }
+
+        // 상자 (2026-12-10 로드맵 21번: 6개·폭 0.8배·느리게). 처음 자리·크기·겉모습·네트워크 칸을 맞춘다
+        static List<CarryCrate> BuildCrates(Transform items)
+        {
+            var crates = new List<CarryCrate>();
+            for (int i = 0; i < CrateStarts.Length; i++)
+            {
+                var t = Child(items, "Crate_" + i);
+                t.SetPositionAndRotation(CrateStarts[i], Quaternion.identity);
+                var box = Ensure<BoxCollider>(t.gameObject);
+                box.size = CrateSize; box.center = Vector3.zero;
+                var rb = Ensure<Rigidbody>(t.gameObject);
+                rb.mass = 20f;
+                Ensure<LocalCarryState>(t.gameObject);
+                Ensure<VaroGO.Net.NetCarryState>(t.gameObject);
+                var crate = Ensure<CarryCrate>(t.gameObject);
+                var so = new SerializedObject(crate);
+                so.FindProperty("speedMultiplier").floatValue = CrateSpeed;
+                so.FindProperty("handOffset").vector3Value = CrateHandOffset;
+                so.FindProperty("holdGap").floatValue = 0.13f;
+                so.FindProperty("bodyClear").floatValue = 0.3f;   // 몸 가운데에서 상자 몸 쪽 면까지 최소 (2026-12-10 Fable 검수)
+                so.FindProperty("chestClear").floatValue = 0.28f; // 가슴 뼈에서 최소 (달릴 때 얼굴과 띄움)
+                so.ApplyModifiedProperties();
+                crates.Add(crate);
+                NetRoot(t.gameObject, true);
+                FitVisual(t, CratePath, CrateSize, Quaternion.identity);
+            }
+            return crates;
+        }
+
         public static string Build()
         {
             var log = new StringBuilder("Z3 방패·화살 만들기\n");
@@ -284,21 +361,7 @@ namespace VaroGO.Client.EditorTools
             // 2) 물건 (상자 3, 방패 2)
             var items = Child(parent, ItemsName);
             items.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            var crates = new List<CarryCrate>();
-            for (int i = 0; i < CrateStarts.Length; i++)
-            {
-                var t = Child(items, "Crate_" + i);
-                t.SetPositionAndRotation(CrateStarts[i], Quaternion.identity);
-                var box = Ensure<BoxCollider>(t.gameObject);
-                box.size = CrateSize; box.center = Vector3.zero;
-                var rb = Ensure<Rigidbody>(t.gameObject);
-                rb.mass = 20f;
-                Ensure<LocalCarryState>(t.gameObject);
-                Ensure<VaroGO.Net.NetCarryState>(t.gameObject);
-                crates.Add(Ensure<CarryCrate>(t.gameObject));
-                NetRoot(t.gameObject, true);
-                FitVisual(t, CratePath, CrateSize, Quaternion.identity);
-            }
+            var crates = BuildCrates(items);
             var shields = new List<CarryShield>();
             for (int i = 0; i < ShieldStarts.Length; i++)
             {
@@ -333,10 +396,51 @@ namespace VaroGO.Client.EditorTools
             var socket = SocketDoorRope(root, warehouse.transform, log);
 
             // 발사대
+            BuildLaunchers(root, items, glow, log);
+
+            // Z3Armory 연결
+            var aso = new SerializedObject(armory);
+            var cp = aso.FindProperty("crates"); cp.arraySize = crates.Count;
+            for (int i = 0; i < crates.Count; i++) cp.GetArrayElementAtIndex(i).objectReferenceValue = crates[i];
+            var sp = aso.FindProperty("shields"); sp.arraySize = shields.Count;
+            for (int i = 0; i < shields.Count; i++) sp.GetArrayElementAtIndex(i).objectReferenceValue = shields[i];
+            aso.FindProperty("socket").objectReferenceValue = socket;
+            aso.FindProperty("placeZone").boundsValue = PlaceZone;
+            aso.FindProperty("ghostMaterial").objectReferenceValue = ghost;
+            aso.FindProperty("stateObject").objectReferenceValue = root.gameObject;
+            aso.ApplyModifiedProperties();
+
+            EditorSceneManager.MarkSceneDirty(warehouse.scene);
+            log.AppendLine("  완료. 씬 저장은 따로 (EditorSceneManager.SaveScene)");
+            return log.ToString();
+        }
+
+        [MenuItem("VaroGO/Stage2/Z3 발사대 다시 만들기")]
+        static void LaunchersMenu()
+        {
+            var root = GameObject.Find(LogicName);
+            var items = GameObject.Find(ItemsName);
+            if (root == null || items == null) { Debug.LogError("PlayScene_Stage2를 열고 Z3 방패·화살을 먼저 만드세요"); return; }
+            var log = new StringBuilder("Z3 발사대 다시 만들기\n");
+            BuildLaunchers(root.transform, items.transform, Mat("M_Z3_LauncherGlow", new Color(1f, 0.45f, 0.1f), true), log);
+            EditorSceneManager.MarkSceneDirty(root.scene);
+            Debug.Log(log.ToString());
+        }
+
+        // 발사대 12개 + 지휘(Z3ArrowDirector, 22번 2026-12-10). 표에 없는 옛 발사대는 지운다
+        static void BuildLaunchers(Transform root, Transform items, Material glow, StringBuilder log)
+        {
             var lRoot = Child(root, "Arrow_Launchers");
-            foreach (var (name, pos, dir, range, phase) in Launchers)
+            var names = new HashSet<string>(Launchers.Select(x => x.name));
+            for (int i = lRoot.childCount - 1; i >= 0; i--)
+                if (!names.Contains(lRoot.GetChild(i).name)) { log.AppendLine($"  옛 발사대 삭제: {lRoot.GetChild(i).name}"); Undo.DestroyObjectImmediate(lRoot.GetChild(i).gameObject); }
+            var director = Ensure<Z3ArrowDirector>(lRoot.gameObject);
+            var list = new List<ArrowLauncher>();
+            for (int idx = 0; idx < Launchers.Length; idx++)
             {
+                var (name, floor, pos, dir, range, phase) = Launchers[idx];
                 var l = Child(lRoot, name);
+                l.SetSiblingIndex(idx);
                 l.SetPositionAndRotation(pos, Quaternion.LookRotation(dir));
                 Clear(l, "Body"); Clear(l, "Warn"); Clear(l, "Arrow"); Clear(l, "BlockFx"); Clear(l, "ImpactFx");
                 // 몸통: VARCO 돌 짐승 머리 발사대. 포구(모델 높이 약 45%)가 발사 위치에 오게 조금 올리고 뒤로 민다
@@ -353,15 +457,15 @@ namespace VaroGO.Client.EditorTools
                 lightGo.transform.localPosition = new Vector3(0f, 0f, 0.6f);
                 var li = lightGo.AddComponent<Light>();
                 li.type = LightType.Point; li.color = new Color(1f, 0.5f, 0.15f); li.range = 4f; li.intensity = 3f; li.shadows = LightShadows.None;
-                // 화살: VARCO 불화살(촉이 로컬 +z, 길이 1m, 촉 끝 z +0.5) + 기름천 자리 불꽃 + 꼬리
+                // 화살: VARCO 불화살(촉이 로컬 +z, 길이 1m) + 불꽃 효과 (Stage2Z3ArrowFx.cs)
                 var arrow = Child(l, "Arrow");
                 ArrowVisual(arrow);
-                // 2026-12-09 효과 개선: 불꽃·불씨·연기·빛 꼬리, 예고 모으기, 막힘·닿음 터짐 (Stage2Z3ArrowFx.cs)
                 var bfx = Child(l, "BlockFx");
                 var ifx = Child(l, "ImpactFx");
                 ArrowFx(arrow, warn, bfx, ifx);
 
-                var so = new SerializedObject(Ensure<ArrowLauncher>(l.gameObject));
+                var la = Ensure<ArrowLauncher>(l.gameObject);
+                var so = new SerializedObject(la);
                 so.FindProperty("arrow").objectReferenceValue = arrow;
                 so.FindProperty("warnObject").objectReferenceValue = warn.gameObject;
                 so.FindProperty("blockFx").objectReferenceValue = bfx.gameObject;
@@ -372,32 +476,35 @@ namespace VaroGO.Client.EditorTools
                 so.FindProperty("speed").floatValue = 15f;
                 so.FindProperty("range").floatValue = range;
                 so.FindProperty("hitRadius").floatValue = 0.45f;
+                so.FindProperty("director").objectReferenceValue = director;
+                so.FindProperty("launcherIndex").intValue = idx;
                 so.FindProperty("stopState").objectReferenceValue = root.gameObject;
                 so.ApplyModifiedProperties();
-            }
+                list.Add(la);
 
-            // Z3Armory 연결
-            var aso = new SerializedObject(armory);
-            var cp = aso.FindProperty("crates"); cp.arraySize = crates.Count;
-            for (int i = 0; i < crates.Count; i++) cp.GetArrayElementAtIndex(i).objectReferenceValue = crates[i];
-            var sp = aso.FindProperty("shields"); sp.arraySize = shields.Count;
-            for (int i = 0; i < shields.Count; i++) sp.GetArrayElementAtIndex(i).objectReferenceValue = shields[i];
-            aso.FindProperty("socket").objectReferenceValue = socket;
-            aso.FindProperty("placeZone").boundsValue = PlaceZone;
-            aso.FindProperty("ghostMaterial").objectReferenceValue = ghost;
-            aso.FindProperty("stateObject").objectReferenceValue = root.gameObject;
-            aso.ApplyModifiedProperties();
-
-            foreach (var (name, pos, dir, range, _) in Launchers)
-            {
+                // 점검: 몸통 뒤에 벽이 있나, 정면 길에 무엇이 있나
+                bool wall = Physics.Raycast(pos, -dir, 1.2f, ~0, QueryTriggerInteraction.Ignore);
                 var ray = Physics.RaycastAll(pos + dir * 0.6f, dir, range - 0.8f, ~0, QueryTriggerInteraction.Ignore)
                     .Where(h => !h.collider.transform.IsChildOf(root) && !h.collider.transform.IsChildOf(items)).OrderBy(h => h.distance).ToList();
-                log.AppendLine($"  {name} 길 막힘: " + (ray.Count == 0 ? "없음" : string.Join(", ", ray.Select(h => $"{h.collider.name}@{h.distance + 0.6f:F1}m"))));
+                log.AppendLine($"  [{idx}] {name} {floor + 1}층 뒤벽={(wall ? "있음" : "없음!")} 정면: " + (ray.Count == 0 ? "막힘 없음" : string.Join(", ", ray.Take(3).Select(h => $"{h.collider.name}@{h.distance + 0.6f:F1}m"))));
             }
 
-            EditorSceneManager.MarkSceneDirty(warehouse.scene);
-            log.AppendLine("  완료. 씬 저장은 따로 (EditorSceneManager.SaveScene)");
-            return log.ToString();
+            var dso = new SerializedObject(director);
+            var lp = dso.FindProperty("launchers"); lp.arraySize = list.Count;
+            var fp = dso.FindProperty("floors"); fp.arraySize = list.Count;
+            for (int i = 0; i < list.Count; i++) { lp.GetArrayElementAtIndex(i).objectReferenceValue = list[i]; fp.GetArrayElementAtIndex(i).intValue = Launchers[i].floor; }
+            var ap = dso.FindProperty("floorAreas"); ap.arraySize = ArrowFloorAreas.Length;
+            for (int i = 0; i < ArrowFloorAreas.Length; i++) ap.GetArrayElementAtIndex(i).boundsValue = ArrowFloorAreas[i];
+            var sp = dso.FindProperty("safeAreas"); sp.arraySize = ArrowSafeAreas.Length;
+            for (int i = 0; i < ArrowSafeAreas.Length; i++) sp.GetArrayElementAtIndex(i).boundsValue = ArrowSafeAreas[i];
+            dso.FindProperty("stateObject").objectReferenceValue = root.gameObject;
+            dso.FindProperty("restSeconds").floatValue = ArrowRestSeconds;
+            var np = dso.FindProperty("nearMissAreas"); np.arraySize = ArrowNearMissAreas.Length;
+            for (int i = 0; i < ArrowNearMissAreas.Length; i++) np.GetArrayElementAtIndex(i).boundsValue = ArrowNearMissAreas[i];
+            var tp = dso.FindProperty("floorTops"); tp.arraySize = 2;
+            tp.GetArrayElementAtIndex(0).floatValue = Floor; tp.GetArrayElementAtIndex(1).floatValue = UpperFloorTop;
+            dso.ApplyModifiedProperties();
+            log.AppendLine($"  발사대 {list.Count}개, 지휘 연결 (쉬는 틈 {ArrowRestSeconds}초)");
         }
 
         [MenuItem("VaroGO/Stage2/Z3 밧줄 방 문·바닥 홈 다시 적용")]
@@ -515,6 +622,7 @@ namespace VaroGO.Client.EditorTools
             var launcher = root.transform.Find("Arrow_Launchers/Launcher_West");
             var l2 = Clone(launcher);
             SetNull(new SerializedObject(l2.GetComponent<ArrowLauncher>()), "stopState"); // 낱개는 멈춤 스위치 없이 계속 쏜다
+            SetNull(new SerializedObject(l2.GetComponent<ArrowLauncher>()), "director"); // 낱개는 지휘 없이 주기대로 앞으로 쏜다 (22번)
             Save(l2, ClientLevel + "Obstacles/ArrowLauncher.prefab", log);
             AssetDatabase.SaveAssets();
             return log.ToString();

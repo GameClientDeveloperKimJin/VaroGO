@@ -183,7 +183,18 @@ namespace VaroGO.Client
                     Vector3 hand = held is CarryCrate && pl.RightHandBone != null ? (pl.LeftHandBone.position + pl.RightHandBone.position) * 0.5f : pl.LeftHandBone.position;
                     gap = Vector3.Distance(held.transform.position, hand);
                 }
-                sb.Append(string.Format(CultureInfo.InvariantCulture, " {0}[{1} {2} 엎드림={3} 손={4:F2}]", r == Red ? "R" : "B", held != null ? held.name : "-", st, pl.IsProne ? 1 : 0, gap));
+                // 3-B 온라인 시험: 애니 Speed(원격 캐릭터 걷는 모습, 20번)·발밑 물체·든 방패 겉모습 크기(17번)
+                float spd = an != null && an.runtimeAnimatorController != null ? an.GetFloat("Speed") : -1f;
+                string under = Physics.Raycast(pl.transform.position + Vector3.up * 0.3f, Vector3.down, out var uh, 1.0f, ~0, QueryTriggerInteraction.Ignore) && uh.collider.transform.root != pl.transform.root ? uh.collider.name : "-";
+                string shieldSize = "";
+                if (held is CarryShield)
+                {
+                    Bounds b = default; bool has = false;
+                    foreach (var rd in held.GetComponentsInChildren<Renderer>()) { if (!rd.enabled) continue; if (!has) { b = rd.bounds; has = true; } else b.Encapsulate(rd.bounds); }
+                    var firstRd = held.GetComponentInChildren<Renderer>();
+                    if (has) shieldSize = " 방패크기=" + Fmt(b.size) + " 배율=" + (firstRd != null ? Fmt(firstRd.transform.lossyScale) : "-");
+                }
+                sb.Append(string.Format(CultureInfo.InvariantCulture, " {0}[{1} {2} 엎드림={3} 손={4:F2} 속도={5:F2} 발밑={6}{7}]", r == Red ? "R" : "B", held != null ? held.name : "-", st, pl.IsProne ? 1 : 0, gap, spd, under, shieldSize));
             }
             sb.Append(" 놓임=");
             foreach (var c in FindObjectsByType<CarryCrate>(FindObjectsSortMode.None))
@@ -235,6 +246,60 @@ namespace VaroGO.Client
             Blue?.Tick(Time.deltaTime);
             Watch();
             if (Online) Probe();
+            ProbeArrows();
+        }
+
+        // 21번 원인 확인(2026-12-10): 상대 캐릭터 줍기·놓기를 이 화면에서 프레임마다 본다. 글자 상태가 바뀌거나 상자 겉모습이 움직이면 한 줄
+        string cwLast; float cwLastY = float.NaN;
+        void CarryWatch(PlayerController p)
+        {
+            var held = p.HeldItem;
+            var an = p.GetComponentInChildren<Animator>();
+            string clip = "-";
+            if (an != null && an.runtimeAnimatorController != null)
+            {
+                var ci = an.GetCurrentAnimatorClipInfo(0);
+                if (ci.Length > 0) clip = ci[0].clip.name;
+                if (an.IsInTransition(0)) { var ni = an.GetNextAnimatorClipInfo(0); if (ni.Length > 0) clip += ">" + ni[0].clip.name; }
+            }
+            CarryCrate crate = held as CarryCrate; float best = 9f;
+            if (crate == null)
+                foreach (var it in CarryItem.All)
+                    if (it is CarryCrate c) { float d = Vector3.Distance(c.transform.position, p.transform.position); if (d < best) { best = d; crate = c; } }
+            float vy = float.NaN; string holder = "-";
+            if (crate != null)
+            {
+                var vis = crate.transform.Find("Visual");
+                vy = (vis != null ? vis : crate.transform).position.y - p.transform.position.y;
+                holder = crate.Holder.ToString();
+            }
+            string s = $"든것={(held != null ? held.name : "null")} 듦={p.IsCarrying} 손닿음={p.HandReachedItem} 애니={clip} 상자={(crate != null ? crate.name : "-")} Holder={holder}";
+            bool moved = !float.IsNaN(vy) && (float.IsNaN(cwLastY) || Mathf.Abs(vy - cwLastY) > 0.04f);
+            if (s == cwLast && !moved) return;
+            cwLast = s; cwLastY = vy;
+            Debug.Log(string.Format(CultureInfo.InvariantCulture, "[CarryWatch] t={0:F3} {1} 겉모습높이={2:F2}", Time.time, s, vy));
+        }
+
+        // 3-B 온라인 시험(2026-12-10): Z3 발사대마다 새 발사(시작 시각이 바뀜)를 받으면 한 줄. 방장 [Z3] 화살 지휘 로그와 시각으로 짝을 맞춘다
+        Z3ArrowDirector arrowDir; float arrowLookAt; readonly float[] arrowKeys = new float[16];
+        void ProbeArrows()
+        {
+            if (arrowDir == null)
+            {
+                if (Time.unscaledTime < arrowLookAt) return;
+                arrowLookAt = Time.unscaledTime + 2f;
+                arrowDir = FindAnyObjectByType<Z3ArrowDirector>();
+                if (arrowDir == null) return;
+            }
+            int n = Mathf.Min(arrowDir.Count, arrowKeys.Length);
+            for (int i = 0; i < n; i++)
+            {
+                if (!arrowDir.Shot(i, out var s) || s.w == 0f || s.w == arrowKeys[i]) continue;
+                arrowKeys[i] = s.w;
+                var l = arrowDir.Launcher(i);
+                Debug.Log(string.Format(CultureInfo.InvariantCulture, "[Probe] 화살 {0} {1}({2}) 좌우={3:F1} 위아래={4:F1} 날림={5:F1} 시각={6:F2} 지금={7:F2}",
+                    localName, l != null ? l.name : "?", i, s.x, s.y, s.z, s.w, GameServices.Clock != null ? GameServices.Clock.Now : -1));
+            }
         }
 
         void OnDestroy()
@@ -460,6 +525,16 @@ namespace VaroGO.Client
             void Send(Vector2 move, bool jump = false, bool interact = false, bool held = false)
             {
                 if (!driven || reader == null) return;
+                // 22번 (2026-12-10): 손에 방패를 들었으면 나를 노린 불화살이 곧 올 때 그쪽을 보고 멈춰 받는다 (모든 명령 공통)
+                if (player != null && !player.IsProne && player.CarriedItem is CarryShield && !jump)
+                {
+                    float selfEta = ArrowEta(player.transform.position, 0.9f, out var selfThreat, out var selfDir, true);
+                    if (selfThreat != null && selfEta < 1.0f && selfEta > -0.1f)
+                    {
+                        player.transform.rotation = Quaternion.LookRotation(-selfDir);
+                        move = Vector2.zero;
+                    }
+                }
                 reader.SetDebugInput(move, jump, interact, held, false, false);
                 if (proneOn && !reader.ProneHeld) pronePressAt = Time.time; // 이번에 누름이 들어감 → 바로 또 누르지 않게
                 reader.SetDebugProne(proneOn);
@@ -522,6 +597,7 @@ namespace VaroGO.Client
                         Array.Resize(ref cmd, cmd.Length - 1);
                     }
                     jumpedThisCmd = false;
+                    burstDone = 0;
                     owner.Log($"{name} ▶ {line}");
                 }
                 cmdTime += dt;
@@ -538,6 +614,8 @@ namespace VaroGO.Client
                 }
                 if (done) { cmd = null; Send(Vector2.zero); }
             }
+
+            int burstDone; float awMax, awSum; int awN; // burst·animwatch 진행 값
 
             // true = 이 명령 끝
             bool Step()
@@ -645,6 +723,37 @@ namespace VaroGO.Client
                         if (cmdTime < 0.4f) return false; // 카메라가 따라와 자리 잡을 때까지 잠깐
                         owner.Shot(cmd[1]);
                         return true;
+                    case "burst": // burst 이름 장수 간격 : 간격(초)마다 바로 캡처 (움직임 연속 확인, 3-B 온라인 시험)
+                    {
+                        Send(Vector2.zero);
+                        int n = (int)F(cmd[2]); float gap = Mathf.Max(0.01f, F(cmd[3]));
+                        int want = Mathf.Min(n, Mathf.FloorToInt(cmdTime / gap) + 1);
+                        if (burstDone < want) { owner.Shot($"{cmd[1]}_{burstDone:D2}"); burstDone++; } // 한 프레임에 한 장
+                        return burstDone >= n;
+                    }
+                    case "waitclock": // waitclock T : 공유 시계가 T가 될 때까지 (두 에디터가 같은 게임 시각에 찍게)
+                        Send(Vector2.zero);
+                        cmdTimeout = 600f;
+                        return GameServices.Clock != null && GameServices.Clock.Now >= F(cmd[1]);
+                    case "animwatch": // animwatch 초 : 이 화면에서 본 상대 캐릭터 애니 Speed 최대·평균 (원격 걷는 모습, 20번)
+                    {
+                        Send(Vector2.zero);
+                        if (cmdTime <= dtLast) { awMax = 0f; awSum = 0f; awN = 0; }
+                        var other = this == owner.Red ? owner.Blue : owner.Red;
+                        var an = other != null && other.player != null ? other.player.GetComponentInChildren<Animator>() : null;
+                        if (an != null && an.runtimeAnimatorController != null) { float v = an.GetFloat("Speed"); awMax = Mathf.Max(awMax, v); awSum += v; awN++; }
+                        if (cmdTime < F(cmd[1])) return false;
+                        owner.Log($"{name} 상대 애니 Speed 최대={awMax:F2} 평균={(awN > 0 ? awSum / awN : 0f):F2} ({awN}프레임) 상대 위치={(other != null && other.player != null ? Fmt(other.player.transform.position) : "-")}");
+                        return true;
+                    }
+                    case "carrywatch": // carrywatch 초 : 이 화면에서 본 상대의 줍기·놓기 (상대 HeldItem·애니 클립·가까운 상자 Holder·겉모습 높이), 바뀔 때마다 한 줄 (21번 원인 확인)
+                    {
+                        Send(Vector2.zero);
+                        cmdTimeout = F(cmd[1]) + 5f;
+                        var other = this == owner.Red ? owner.Blue : owner.Red;
+                        if (other != null && other.player != null) owner.CarryWatch(other.player);
+                        return cmdTime >= F(cmd[1]);
+                    }
                     case "perf": // perf 이름 초 : 그동안 FPS·배치·삼각형 평균
                     {
                         Send(Vector2.zero);
@@ -886,25 +995,32 @@ namespace VaroGO.Client
                 return z3Launchers;
             }
 
-            // 발 위치 pt에 다음 화살이 닿기까지 남은 시간(초). 줄에서 lateral 넘게 떨어진 곳, (checkHeight면) 화살 높이에서 벗어난 몸은 빼고 가장 이른 것. 없으면 무한대
-            static float ArrowEta(Vector3 pt, float lateral, out ArrowLauncher who, bool checkHeight = false, ArrowLauncher except = null)
+            // 발 위치 pt에 다음 화살이 닿기까지 남은 시간(초). 화살 길에서 lateral 넘게 떨어진 곳, (checkHeight면) 화살 높이에서 벗어난 몸은 빼고 가장 이른 것. 없으면 무한대
+            // 22번(2026-12-10): 조준 방식 발사대는 이미 정해진 발사(예고·비행 중)만 안다. dir = 그 화살의 수평 방향
+            static float ArrowEta(Vector3 pt, float lateral, out ArrowLauncher who, bool checkHeight = false, ArrowLauncher except = null) => ArrowEta(pt, lateral, out who, out _, checkHeight, except);
+            static float ArrowEta(Vector3 pt, float lateral, out ArrowLauncher who, out Vector3 dir, bool checkHeight = false, ArrowLauncher except = null)
             {
-                who = null; float best = float.PositiveInfinity;
+                who = null; dir = Vector3.forward; float best = float.PositiveInfinity;
                 if (GameServices.Clock == null) return best;
                 foreach (var l in Launchers())
                 {
-                    if (l == null || l == except || !l.isActiveAndEnabled || l.IsStopped) continue;
-                    Vector3 o = l.transform.position, d = Vector3.ProjectOnPlane(l.transform.forward, Vector3.up).normalized;
+                    if (l == null || l == except || !l.isActiveAndEnabled) continue;
+                    if (!l.NextShot(out var d3, out float range, out float fireIn)) continue;
+                    Vector3 o = l.Muzzle;
+                    var dh = new Vector3(d3.x, 0f, d3.z);
+                    float hl = dh.magnitude;
+                    if (hl < 0.05f) continue;
+                    var d = dh / hl;
                     var rel = new Vector3(pt.x - o.x, 0f, pt.z - o.z);
-                    float s = Vector3.Dot(rel, d);
-                    if (s < 0f || s > l.Range) continue;
+                    float s = Vector3.Dot(rel, d);   // 수평 거리
+                    float u = s / hl;                 // 화살 길 위 거리
+                    if (s < 0f || u > range) continue;
                     if ((rel - d * s).magnitude > lateral) continue;
-                    if (checkHeight && (pt.y + 0.3f - l.HitRadius > o.y || pt.y + 1.5f + l.HitRadius < o.y)) continue;
-                    double t = GameServices.Clock.Now + l.Phase;
-                    float local = (float)(t - System.Math.Floor(t / l.Period) * l.Period);
-                    float eta = l.WarnSeconds + s / l.Speed - local;
-                    if (eta < -0.15f) eta += l.Period;
-                    if (eta < best) { best = eta; who = l; }
+                    float ay = o.y + d3.y * u;        // 그 자리 화살 높이
+                    if (checkHeight && (pt.y + 0.3f - l.HitRadius > ay || pt.y + 1.5f + l.HitRadius < ay)) continue;
+                    float eta = fireIn + u / l.Speed;
+                    if (eta < -0.15f) { if (l.IsAimed) continue; eta += l.Period; }
+                    if (eta < best) { best = eta; who = l; dir = d; }
                 }
                 return best;
             }
@@ -937,10 +1053,19 @@ namespace VaroGO.Client
                 }
 
                 var r = other.player.transform.position;
-                float eta = ArrowEta(r, 1.5f, out var threat, true);
+                // 22번: 나를 노린 화살이 곧 오면 그 자리에서 발사대 쪽을 보고 방패로 받는다
+                float selfEta = ArrowEta(p, 0.9f, out var selfThreat, out var selfDir, true);
+                if (selfThreat != null && selfEta < 1.2f)
+                {
+                    if (selfThreat != escortLast) { escortLast = selfThreat; escortGuards++; owner.Log($"{name} 호위: 나를 노린 {selfThreat.name} 막음 남은 {selfEta:F2}s"); }
+                    player.transform.rotation = Quaternion.LookRotation(-selfDir);
+                    Send(Vector2.zero);
+                    return false;
+                }
+                float eta = ArrowEta(r, 1.5f, out var threat, out var d, true);
                 if (threat != null && eta < 3f)
                 {
-                    Vector3 o = threat.transform.position, d = Vector3.ProjectOnPlane(threat.transform.forward, Vector3.up).normalized;
+                    Vector3 o = threat.Muzzle;
                     float sR = Vector3.Dot(new Vector3(r.x - o.x, 0f, r.z - o.z), d);
                     var g = new Vector3(o.x, p.y, o.z) + d * Mathf.Max(0.8f, sR - 1.2f);
                     var to = g - p; to.y = 0f;
@@ -994,6 +1119,12 @@ namespace VaroGO.Client
                         return ArrowEta(pt, 1.2f, out _) > F(cmd[i + 3]);
                     }
                     case "holding": return player.CarriedItem != null && player.CarriedItem.Holder == player.Role; // 내가 물건을 들고 있음
+                    case "arroweta": // arroweta 초 [옆거리 3] : 내 자리 옆거리 안을 지나는 화살이 그 시간 안에 옴 (빗나감 화살이 지나가는 순간 찍기)
+                    {
+                        float lat = cmd.Length > i + 2 ? F(cmd[i + 2]) : 3f;
+                        float eta = ArrowEta(player.transform.position, lat, out _);
+                        return eta >= -0.1f && eta <= F(cmd[i + 1]);
+                    }
                     case "cp": return GameServices.Checkpoints != null && GameServices.Checkpoints.ActiveOrder >= (int)F(cmd[i + 1]);
                     case "partnerNear": // partnerNear x z r
                     {
@@ -1114,7 +1245,7 @@ namespace VaroGO.Client
             string file = System.IO.Path.Combine(dir, $"{name}_{camOwner}.png");
             System.IO.File.WriteAllBytes(file, tex.EncodeToPNG());
             Destroy(tex);
-            Log($"캡처 {name}_{camOwner}.png");
+            Log($"캡처 {name}_{camOwner}.png clock={(GameServices.Clock != null ? GameServices.Clock.Now : -1):F2}");
         }
 
         int perfFrames; float perfTime; double perfBatches, perfTris, perfSetPass;

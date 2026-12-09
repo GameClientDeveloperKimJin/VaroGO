@@ -5,7 +5,7 @@ namespace VaroGO.Client
 {
     // Stage2 Z7 교차 롤러 (사다리꼴 오르막). 누가 오르막에 있으면 꼭대기에서 예고 표시 → 물건을 하나씩 굴려 보낸다.
     // 2026-12-09 빌드 테스트 피드백: 예고가 3개까지 겹치게 더 자주, 비탈 아래로 빠르기를 주어 출발, 맨 아래 낭떠러지에 떨어지면 사라진다.
-    // 크기 0.8~1.7 (20%는 거대 2.5~3), 25%는 튀는 물건, 40%는 비스듬히. 예고는 롤러 모양 유령(2026-12-04 2차 피드백: 원판·화살표 대신). 모든 물건은 엎드린 사람을 넘어간다. 모든 물건은 두 사람 모두에게 보인다.
+    // 2026-12-09 팀 테스트: 거대 롤러(2.5~3)만, 예고·떨어질 자리 표시 없음(showWarnings). 2026-12-10: 무작위 튀기 대신 오르막 턱 2줄에서 튐(ridgeZ). 일부는 비스듬히. 예고는 롤러 모양 유령(2026-12-04 2차 피드백: 원판·화살표 대신). 모든 물건은 엎드린 사람을 넘어간다. 모든 물건은 두 사람 모두에게 보인다.
     // 판정 주인(오프라인 = 이 PC, 온라인 = 방장)만 고르고 굴린다. 다른 PC는 공유 상태와 NetworkTransform으로 같은 것을 본다.
     // 출처: 기획자 시제품 Assets/Stage2_Z7/Z7Course.cs (2026-12-02), 좌표는 z +64.
     public class DebrisCourse : MonoBehaviour
@@ -26,13 +26,15 @@ namespace VaroGO.Client
         [Tooltip("굴러가는 줄의 최대 폭 (가운데에서 m, 물건 크기만큼 줄어든다)")]
         [SerializeField] float laneHalfWidth = 3.9f;
         [Tooltip("거대 물건 확률")]
-        [SerializeField, Range(0, 1)] float giantChance = 0.2f; // 2026-12-09 난이도 중간: 0.35 → 0.2
-        [Tooltip("튀는 물건 확률")]
-        [SerializeField, Range(0, 1)] float hopChance = 0.25f;
+        [SerializeField, Range(0, 1)] float giantChance = 1f; // 2026-12-09 팀 테스트: 큰 롤러만 (0.2 → 1)
+        [Tooltip("튀는 물건 확률 (튀는 물리 재질로 아무 데서나 튐). 2026-12-10 팀 테스트: 무작위 튀기 뺌 → 0, 대신 오르막 턱에서 튄다")]
+        [SerializeField, Range(0, 1)] float hopChance = 0f;
         [Tooltip("다음 물건까지 쉬는 시간 범위 (초)")]
         [SerializeField] Vector2 gapSeconds = new Vector2(1.6f, 2.6f);
-        [Tooltip("동시에 떠 있을 수 있는 예고 수 (1~3). 2026-12-09 난이도 중간: 3 → 2")]
-        [SerializeField, Range(1, DebrisPending.Max)] int maxPending = 2;
+        [Tooltip("동시에 떠 있을 수 있는 예고 수 (1~3). 2026-12-09 팀 테스트: 큰 롤러 2~3개가 이어 오게 2 → 3")]
+        [SerializeField, Range(1, DebrisPending.Max)] int maxPending = 3;
+        [Tooltip("출발 예고 유령·떨어질 자리 표시를 보일까. 2026-12-09 팀 테스트: 전조 없앰 (예고 시간은 출발 대기로 그대로 남는다)")]
+        [SerializeField] bool showWarnings;
         [Tooltip("예고 시간: 보통 / 거대 (초)")]
         [SerializeField] float warnSeconds = 1.6f, giantWarnSeconds = 2.5f;
         [Header("대각선 굴림 (5단계 평가 1회차, 사용자 결정 2026-12-02)")]
@@ -54,6 +56,14 @@ namespace VaroGO.Client
         [SerializeField] float despawnY = 5.35f;
         [Tooltip("오르막 아래 낭떠러지의 z 범위 (월드). 물건이 이 위에 오면 곧장 떨어진다")]
         [SerializeField] Vector2 pitZ = new Vector2(309.4f, 312.4f);
+
+        [Header("오르막 가로 턱 (2026-12-10 팀 테스트, 사용자 결정)")]
+        [Tooltip("턱이 있는 z (월드). 물건 앞면이 여기 닿으면 한 번 튀어 오른다 (판정 주인 PC 물리 → 다른 PC는 위치를 받아 같게 보임)")]
+        [SerializeField] float[] ridgeZ = { 332.4f, 352.4f };
+        [Tooltip("턱에서 튀는 높이 (m, 비탈 바닥에서 물건 아랫면까지 가장 높을 때). 2.2면 턱 뒤에 선 사람(키 1.8) 머리 위로 넘어갈 때가 있다")]
+        [SerializeField] float ridgeHopHeight = 2.2f;
+        [Tooltip("턱 충돌체. 물건은 이것과 부딪히지 않는다 (걸려서 멈추거나 들쭉날쭉 튀지 않게). 사람은 걸어서 넘는다")]
+        [SerializeField] Collider[] ridges = new Collider[0];
 
         LocalDebrisCourseState local;
         IDebrisCourseState net;
@@ -78,8 +88,14 @@ namespace VaroGO.Client
 
         void Awake()
         {
-            foreach (var d in pool) if (d != null) d.SetCourse(pitZ.x, pitZ.y, Downhill);
+            foreach (var d in pool) if (d != null) { d.SetCourse(pitZ.x, pitZ.y, Downhill); d.SetRidges(ridgeZ, ridgeHopHeight, ridges); }
             // 출발 예고 유령: 예고 칸마다 하나 (첫 칸은 원본, 나머지는 복제)
+            if (!showWarnings)
+            {
+                if (warning != null) warning.gameObject.SetActive(false);
+                if (landingMarker != null) landingMarker.gameObject.SetActive(false);
+                return;
+            }
             if (warning != null)
             {
                 warning.gameObject.SetActive(false);
@@ -205,7 +221,7 @@ namespace VaroGO.Client
 
             int pick = Random.Range(0, count), chosen = -1;
             for (int i = 0; i < pool.Length; i++) if (pool[i] != null && (busy & (1 << i)) == 0 && pick-- == 0) { chosen = i; break; }
-            bool giant = !giantPending && Random.value < giantChance; // 거대 예고는 동시에 하나까지
+            bool giant = giantChance >= 1f || (!giantPending && Random.value < giantChance); // 섞일 때만 거대 예고는 동시에 하나까지
             float newSize = giant ? Random.Range(GiantSize, 3f) : Random.Range(0.8f, 1.7f);
             if (!TryPickLane(s, newSize, out float newLane)) { next = Now + 0.2; return; }
             bool newHop = Random.value < hopChance;

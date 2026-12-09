@@ -1437,7 +1437,8 @@ namespace VaroGO.Client.EditorTools
                         if (t.name == MoverDress) { Undo.DestroyObjectImmediate(t.gameObject); continue; }
                         var r = t.GetComponent<MeshRenderer>();
                         if (r == null) continue;
-                        if (!r.enabled && zone.Skips(t.name) && t.GetComponent<Collider>() && !t.name.StartsWith("Door_")) { Undo.RecordObject(r, "Restore"); r.enabled = true; }
+                        // VARCO 겉모습(FW_Look)을 단 기믹(그네 발판 등)은 회색 도형을 다시 켜지 않는다 — 켜면 VARCO 발판을 덮는다 (2026-12-10 Z6 발판 텍스처 안 보임)
+                        if (!r.enabled && zone.Skips(t.name) && t.GetComponent<Collider>() && !t.name.StartsWith("Door_") && t.Find("FW_Look") == null) { Undo.RecordObject(r, "Restore"); r.enabled = true; }
                         if (t.name.StartsWith("Relic_Plaque_") && r.sharedMaterial != null && r.sharedMaterial.name == "M_Stage2_GuideRune")
                         { Undo.RecordObject(r, "Restore"); r.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/04_Resources/Map/Stage2/Z5/Gold.mat"); }
                     }

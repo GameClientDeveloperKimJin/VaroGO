@@ -8,6 +8,7 @@ namespace VaroGO.Client
     // 맞으면 기절 (사용자 결정 2026-12-04, 이전: 넉백). 기절 중 또 맞으면 그 사람만 체크포인트로. 색과 상관없이 둘 다 맞는다(보이는 것만 각자 색).
     // 맞으면 넉백 (사용자 결정 2026-12-02: 시제품대로 — 2026-12-04 기절로 바뀜, 아래 넉백 값은 쓰지 않는다). 모든 물건은 엎드린 사람을 뛰어넘는다 (5단계 평가 1회차 사용자 결정: 엎드리기가 주된 회피).
     // 공중에 뜬 동안은 떨어질 자리에 롤러 모양 유령과 바닥 그림자를 보여 준다 (모든 PC가 같은 계산. 2026-12-04 2차 피드백: 원판 대신).
+    // 2026-12-10 팀 테스트: 오르막 가로 턱(DebrisCourse.ridgeZ)에서 판정 주인 PC가 위로 튀게 한다 (턱 충돌체와는 부딪히지 않음).
     // 2026-12-09 빌드 테스트 피드백: 맞음 판정을 캐릭터 몸통(캡슐)과 물건 겉면 사이 거리로 바꾸고, 지나간 길도 검사한다.
     // 빠르기는 위치가 실제로 바뀐 순간으로 구한다 (방장이 아닌 PC는 위치가 네트워크 틱마다만 바뀐다).
     // 출처: 기획자 시제품 Assets/Stage2_Z7/Z7Debris.cs (2026-12-02).
@@ -65,6 +66,20 @@ namespace VaroGO.Client
             pitMin = pitZMin; pitMax = pitZMax;
             if (downhillDirection.sqrMagnitude > 0.0001f) downhill = downhillDirection.normalized;
         }
+        // 오르막 가로 턱 (2026-12-10 팀 테스트): 앞면이 턱 z에 닿으면 턱마다 한 번 위로 튄다 (판정 주인 PC)
+        float[] ridgeZ = new float[0];
+        Collider[] ridgeColliders = new Collider[0];
+        float ridgeHopSpeed;
+        int ridgesPassed;       // 이번 출발에서 이미 튄 턱 (비트)
+        bool ridgesIgnored;     // 이번 출발에서 턱 충돌체와 부딪히지 않게 했는가 (충돌체를 껐다 켜면 풀린다)
+
+        public void SetRidges(float[] zs, float hopHeight, Collider[] cols)
+        {
+            ridgeZ = zs ?? new float[0];
+            ridgeColliders = cols ?? new Collider[0];
+            ridgeHopSpeed = Mathf.Sqrt(2f * Mathf.Abs(Physics.gravity.y) * Mathf.Max(0f, hopHeight));
+        }
+
         /// <summary>오르막 끝을 지나 낭떠러지 위에 있다 (모든 PC가 위치로 안다). 여기서는 맞지 않고 착지 표시도 없다</summary>
         bool OverPit => transform.position.z < pitMax - 0.1f;
         readonly Dictionary<PlayerController, float> hits = new Dictionary<PlayerController, float>();
@@ -121,6 +136,8 @@ namespace VaroGO.Client
         public void AuthorityLaunch(Vector3 position, float size, bool hopping, Vector3 startVelocity, float cruiseSpeed = 0f)
         {
             cruise = cruiseSpeed;
+            ridgesPassed = 0;
+            ridgesIgnored = false;
             born = Time.time;
             slowSince = -1f;
             dropping = false;
@@ -166,8 +183,36 @@ namespace VaroGO.Client
             IgnorePlayers();
             if (body.isKinematic || dropping) return;
             if (TryBeginDrop()) return;
+            IgnoreRidges();
+            if (HopOverRidge()) return;
             KeepRolling();
             HopOverProne();
+        }
+
+        void IgnoreRidges()
+        {
+            if (ridgesIgnored) return;
+            ridgesIgnored = true;
+            foreach (var r in ridgeColliders)
+                if (r != null) foreach (var c in colliders) if (c != null && c.enabled) Physics.IgnoreCollision(c, r, true);
+        }
+
+        // 판정 주인 PC: 앞면(비탈 아래쪽 = -z)이 턱에 닿으면 위로 튄다. 앞으로 가는 빠르기는 그대로.
+        // 비탈을 따라 내려가던 세로 빠르기(약 -2m/s)에 더한다 → 비탈 바닥에서 가장 높이 뜬 높이가 ridgeHopHeight
+        // (그냥 위로 6.6m/s를 주면 바닥이 내려가는 만큼 더 떠서 바닥 위 3.7m·17m 비행이었다)
+        bool HopOverRidge()
+        {
+            float front = transform.position.z - transform.localScale.x * 0.5f;
+            for (int i = 0; i < ridgeZ.Length && i < 31; i++)
+            {
+                int bit = 1 << i;
+                if ((ridgesPassed & bit) != 0 || front > ridgeZ[i] || transform.position.z < ridgeZ[i]) continue;
+                ridgesPassed |= bit;
+                var v = body.linearVelocity;
+                float along = Vector3.Dot(v, downhill) * downhill.y; // 비탈을 따라가는 세로 빠르기 (내려가면 음수)
+                body.linearVelocity = new Vector3(v.x, Mathf.Max(v.y, along + ridgeHopSpeed), v.z);                return true;
+            }
+            return false;
         }
 
         // 판정 주인 PC: 바닥에 닿아 있고 목표 빠르기보다 느리면 비탈 아래로 민다.

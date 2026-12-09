@@ -40,6 +40,8 @@ namespace VaroGO.Client
         // ---------- 물건별 성질 (기본 = 돌) ----------
         /// <summary>E를 누르고 있다 떼면 던진다. 끄면 E는 레버 등 다른 상호작용으로 넘어간다</summary>
         public virtual bool CanThrow => true;
+        /// <summary>줍기·놓기 때 몸을 숙이는 동작(PickUp/PutDown)을 쓰나. 큰 상자는 false → 숙이지 않고 바로 든 자세 (2026-12-10)</summary>
+        public virtual bool BendToPickUp => true;
         /// <summary>든 동안 걷기 빠르기 배율</summary>
         public virtual float CarrySpeedMultiplier => 1f;
         /// <summary>든 동안 점프할 수 있나</summary>

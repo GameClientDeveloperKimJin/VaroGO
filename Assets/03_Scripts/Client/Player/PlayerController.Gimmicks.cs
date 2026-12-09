@@ -195,10 +195,19 @@ namespace VaroGO.Client
         const float PickUpContactTime = 0.57f;
         const float PickUpCarryBlendTime = 1.0f;
         float pickUpStartedAt = float.NegativeInfinity;
+        // 원격: 든 물건 짐작 (줍기 신호 때 앞에 있던 물건, 공유 상태로 알게 되면 그것). 들기 신호와 공유 상태가 따로 와서 생기는 틈에 팔 자세가 풀리지 않게
+        CarryItem remoteHeldGuess;
 
         void StartPickUpAnim()
         {
             pickUpStartedAt = Time.time;
+            // 숙이지 않는 물건(상자): 줍기 동작 없이 바로 든 자세 (손이 닿은 것으로, 든 자세 켜는 시각도 지난 것으로)
+            var held = HeldItem;
+            // 원격: 줍기 신호(PickedUp)가 물건의 공유 상태(Holder)보다 0.1~0.2초 먼저 오면 든 물건을 아직 모른다
+            // → 그 캐릭터 앞에 있는 물건으로 판단 (모르면 상자도 숙이는 줍기 동작이 나와 머리가 상자에 박혔다, 2026-12-10 3-B 온라인 시험)
+            if (held == null && !Simulated) held = CarryItem.FindNearestInFront(transform.position, transform.forward, tuning.pickUpRange + 0.5f);
+            if (!Simulated) remoteHeldGuess = held;
+            if (held != null && !held.BendToPickUp) { pickUpStartedAt = Time.time - PickUpCarryBlendTime; return; }
             SetAnimTrigger(PickUpHash);
         }
 
@@ -1198,8 +1207,12 @@ namespace VaroGO.Client
             hasPutDownPose = carried.PutDownPose(this, out putDownPos, out putDownRot);
             CancelThrowCharge();
             puttingDown = true;
-            putDownStartedAt = Time.time;
-            SetAnimTrigger(PutDownHash);
+            if (carried.BendToPickUp)
+            {
+                putDownStartedAt = Time.time;
+                SetAnimTrigger(PutDownHash);
+            }
+            else putDownStartedAt = Time.time - PutDownAnimTime - 0.01f; // 숙이지 않는 물건(상자): 바로 놓는다 (든 자세 유지)
             Raise(PlayerEvent.PutDown);
         }
 
@@ -1411,8 +1424,12 @@ namespace VaroGO.Client
                     SetAnimTrigger(ThrowHash);
                     break;
                 case PlayerEvent.PutDown:
-                    putDownStartedAt = Time.time; // 원격: 애니만 (돌 위치는 손을 따라가다 권한 PC가 놓은 자리로)
-                    SetAnimTrigger(PutDownHash);
+                    {
+                        var held = HeldItem;
+                        if (held != null && !held.BendToPickUp) break; // 상자: 숙이는 동작 없음 (상자 쪽에서 겉모습을 부드럽게 옮김)
+                        putDownStartedAt = Time.time; // 원격: 애니만 (돌 위치는 손을 따라가다 권한 PC가 놓은 자리로)
+                        SetAnimTrigger(PutDownHash);
+                    }
                     break;
             }
             UpdateGimmickAnimator();
@@ -1548,7 +1565,11 @@ namespace VaroGO.Client
             UpdateStunFx();
             SetAnimBool(StruggleHash, InSap);
             int carryPose = HeldCarryPose();
-            bool carryAnim = IsCarrying && Time.time - pickUpStartedAt >= PickUpCarryBlendTime && Time.time - putDownStartedAt >= PutDownAnimTime;
+            // 원격: 놓기 신호가 공유 상태보다 먼저 오면 든 자세가 먼저 풀려 상자가 손을 따라 내려간 뒤 바닥으로 튄다
+            // → 숙이지 않는 물건(상자)은 공유 상태로 아직 들고 있으면 든 자세 유지 (상자가 놓일 때 한 번에 0.25초 옮겨 감)
+            bool carrying = IsCarrying;
+            if (!carrying && !Simulated) { var h = HeldItem; carrying = h != null && !h.BendToPickUp; }
+            bool carryAnim = carrying && Time.time - pickUpStartedAt >= PickUpCarryBlendTime && Time.time - putDownStartedAt >= PutDownAnimTime;
             // 방패를 든 채 엎드리면 방패는 등에 붙고, 팔은 기어가는 동작 그대로 둔다
             if (carryPose == 2 && IsProne) carryAnim = false;
             SetAnimInt(CarryPoseHash, carryPose);
@@ -1599,11 +1620,13 @@ namespace VaroGO.Client
         /// <summary>이 역할이 든 물건 종류: 0 = 한 손(돌 등), 1 = 상자, 2 = 방패. 로컬은 들고 있는 물건, 원격은 물건의 Holder로 찾는다</summary>
         int HeldCarryPose()
         {
-            if (!IsCarrying) return 0;
-            CarryItem held = carried;
-            if (held == null)
-                foreach (var it in CarryItem.All)
-                    if (it != null && it.Holder == Role) { held = it; break; }
+            if (!IsCarrying && Simulated) return 0; // 원격은 공유 상태(Holder)로 아직 든 물건이 있으면 그 자세 유지 (놓기 신호가 먼저 와도 손이 먼저 풀리지 않게)
+            CarryItem held = HeldItem;
+            if (!Simulated)
+            {
+                if (held != null) remoteHeldGuess = held;
+                else if (IsCarrying) held = remoteHeldGuess; // 들기 신호는 왔는데 공유 상태가 아직(줍기) / 이미 풀림(놓기): 짐작한 물건 자세 유지
+            }
             if (held is CarryShield) return 2;
             if (held is CarryCrate) return 1;
             return 0;
@@ -1614,16 +1637,44 @@ namespace VaroGO.Client
         bool remoteHasLast;
         float remoteSpeed;
 
+        // 2026-12-10 팀 테스트: 발판에 실려 가기만 해도 달리는 모습이었다 → 발밑 발판이 실어 준 빠르기는 빼고 센다.
+        // 발판 빠르기는 지금 시각 기준이고 원격 위치는 조금 늦게 오므로, 발판 위에서는 이 값(m/s) 아래를 0으로 본다 (출발·멈춤 때 다리 꿈틀거림 방지)
+        const float RemoteRideDeadZone = 0.3f;
+
+        /// <summary>원격 캐릭터 애니용 수평 빠르기: 위치 변화 빠르기에서 발판이 실어 준 수평 빠르기를 뺀 크기 (테스트에서도 부른다)</summary>
+        public static float RemoteWalkSpeed(Vector3 displacement, float dt, Vector3 rideVelocity, bool onRide)
+        {
+            if (dt <= 0f) return 0f;
+            Vector3 v = displacement / dt;
+            v.y = 0f;
+            if (!onRide) return v.magnitude;
+            rideVelocity.y = 0f;
+            float walk = (v - rideVelocity).magnitude;
+            return walk < RemoteRideDeadZone ? 0f : walk;
+        }
+
         void UpdateRemoteSpeed()
         {
             Vector3 pos = transform.position;
             float dt = Time.deltaTime;
+            // 원격은 발밑을 짧게 내려다봐서 땅에 있는지 본다 (CharacterController 안에서 시작하므로 자기 몸은 안 맞는다)
+            Vector3 feet = pos + cc.center - Vector3.up * (cc.height * 0.5f - cc.radius);
+            bool onGround = Physics.SphereCast(feet, cc.radius * 0.9f, Vector3.down, out RaycastHit groundHit, cc.radius * 0.1f + 0.15f,
+                ~0, QueryTriggerInteraction.Ignore);
+            // 발밑 시계 발판: 오르내리는 발판 위에서 원격 위치는 네트워크로 조금 늦게 와서 발판 속에 파묻히거나(올라갈 때) 떠 보인다(내려갈 때).
+            // 시계로 움직이는 발판일 때만 위아래 0.5m 여유를 둔다 (일반 점프 판정은 그대로)
+            ClockDrivenObstacle ride = onGround && groundHit.collider != cc ? groundHit.collider.GetComponentInParent<ClockDrivenObstacle>() : null;
+            if (!onGround && Physics.SphereCast(feet + Vector3.up * 0.5f, cc.radius * 0.9f, Vector3.down, out RaycastHit rideHit, 1.0f,
+                    ~0, QueryTriggerInteraction.Ignore)
+                && rideHit.collider != cc && (ride = rideHit.collider.GetComponentInParent<ClockDrivenObstacle>()) != null)
+                onGround = true;
             if (remoteHasLast && dt > 0f)
             {
                 Vector3 d = pos - remoteLastPos;
                 remoteVerticalSpeed = d.y / dt;
-                d.y = 0f;
-                float v = d.magnitude / dt;
+                // 점프 중(올라가는 중)에는 발판 빠르기를 빼지 않는다 (내 캐릭터도 공중에서는 발판 이동을 받지 않는다)
+                bool onRide = ride != null && remoteVerticalSpeed <= 0.5f + Mathf.Max(0f, ride.GetVelocityAt(pos).y);
+                float v = RemoteWalkSpeed(d, dt, onRide ? ride.RiderVelocityAt(pos) : Vector3.zero, onRide);
                 if (v > tuning.moveSpeed * 4f) v = 0f; // 순간이동·부활은 달리기로 치지 않는다
                 remoteSpeed = Mathf.Lerp(remoteSpeed, v, 1f - Mathf.Exp(-15f * dt)); // 네트워크 보간 떨림 완화
             }
@@ -1631,16 +1682,6 @@ namespace VaroGO.Client
             remoteHasLast = true;
             if (animator == null || animator.runtimeAnimatorController == null) return;
             SetAnimFloat(SpeedHash, remoteSpeed);
-            // 원격은 발밑을 짧게 내려다봐서 땅에 있는지 본다 (CharacterController 안에서 시작하므로 자기 몸은 안 맞는다)
-            Vector3 feet = transform.position + cc.center - Vector3.up * (cc.height * 0.5f - cc.radius);
-            bool onGround = Physics.SphereCast(feet, cc.radius * 0.9f, Vector3.down, out RaycastHit _, cc.radius * 0.1f + 0.15f,
-                ~0, QueryTriggerInteraction.Ignore);
-            // 오르내리는 발판 위: 원격 위치는 네트워크로 조금 늦게 와서 발판 속에 파묻히거나(올라갈 때) 떠 보인다(내려갈 때).
-            // 시계로 움직이는 발판일 때만 위아래 0.5m 여유를 둔다 (일반 점프 판정은 그대로)
-            if (!onGround && Physics.SphereCast(feet + Vector3.up * 0.5f, cc.radius * 0.9f, Vector3.down, out RaycastHit rideHit, 1.0f,
-                    ~0, QueryTriggerInteraction.Ignore)
-                && rideHit.collider != cc && rideHit.collider.GetComponentInParent<ClockDrivenObstacle>() != null)
-                onGround = true;
             // 상대 머리 위: 원격 위치가 조금 늦게 와서 머리에서 살짝 떠 보일 수 있다 → 여유를 더 준다. 올라가는 중(점프)은 제외
             if (!onGround && remoteVerticalSpeed <= 0.5f && StandingOnPlayer(0.35f)) onGround = true;
             SetGroundAnim(onGround, Time.time);

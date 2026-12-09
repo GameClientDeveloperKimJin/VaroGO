@@ -17,12 +17,11 @@ namespace VaroGO.Client.EditorTools
         const string HolderName = "Z2_DecorCollision";
         static readonly Bounds Z2Area = MinMax(new Vector3(-19, -3, 60), new Vector3(19, 16, 103));
 
-        // (겉모습 묶음, 이름): 횃불 기둥·횃불, 리프트 가이드 기둥, 매달린 레일·멈춤쇠
+        // (겉모습 묶음, 이름): 횃불 기둥·횃불.
+        // 리프트 가이드 기둥·매달린 레일·멈춤쇠는 2026-12-10 겉모습째 삭제(팀 테스트: 떠 있고 걸림) → 충돌도 만들지 않는다.
         static readonly (string group, string name)[] Targets =
         {
             ("Stage2_Dress/Z2", "TorchColumn"), ("Stage2_Dress/Z2", "Torch"),
-            ("Stage2_Dress/Props_FW01", "Beam_Lift_Guide_Tower"),
-            ("Stage2_Dress/Props_FW01", "Beam_Shuttle_Suspended_Rail"), ("Stage2_Dress/Props_FW01", "Shuttle_Stop"),
         };
 
         static Bounds MinMax(Vector3 a, Vector3 b) { var x = new Bounds(); x.SetMinMax(a, b); return x; }
@@ -49,11 +48,6 @@ namespace VaroGO.Client.EditorTools
                 {
                     if (t.name != name || !t.gameObject.activeInHierarchy) continue;
                     if (!TryBounds(t, out var b) || !Z2Area.Intersects(b)) continue;
-                    // 리프트 가이드 기둥은 높이 눈금(Lift_Height_Marker, 같은 x·z)까지 감싼다
-                    if (name == "Beam_Lift_Guide_Tower")
-                        foreach (Transform m in g)
-                            if (m.name == "Lift_Height_Marker" && TryBounds(m, out var mb) && Mathf.Abs(mb.center.x - b.center.x) < 0.3f && Mathf.Abs(mb.center.z - b.center.z) < 0.3f)
-                                b.Encapsulate(mb);
                     var box = new GameObject("Col_" + name).transform;
                     box.SetParent(holder, false);
                     box.position = b.center;

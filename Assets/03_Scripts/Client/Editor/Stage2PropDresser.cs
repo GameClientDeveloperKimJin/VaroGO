@@ -21,7 +21,6 @@ namespace VaroGO.Client.EditorTools
 
         const string Beam = "P_FW01_Prison_Beam_01";      // 철 들보 (0.13×2.09×0.16, 긴 축 y)
         const string BeamThin = "P_FW01_Prison_Beam_02";  // 가는 철 들보
-        const string Joint = "P_FW01_Prison_Beam_Joint_01";
         const string LinkA = "P_FW01_Chainlink_01", LinkB = "P_FW01_Chainlink_02";
         const string Wall = "P_FW01_Ruins_Int_Wall_A_4x6_01"; // 높은 곳 장식 벽: Stage2Dresser 위쪽 줄 규칙과 같은 단순한 벽 (삼각형 464)
         const string Grille = "P_FW01_Prison_Wall_4x4_01";
@@ -58,15 +57,10 @@ namespace VaroGO.Client.EditorTools
                     case "Barrel": Stage2Dresser.FitBox(barrel++ % 2 == 0 ? "P_FW01_Barrel_A_01" : "P_FW01_Barrel_B_01", parent, Bounds(t)); break;
                     case "Hoop": break; // FW01 술통에 테가 있다
                     case "Iron_Masonry_Band": Frame(parent, t); break;
-                    case "Lift_Guide_Tower": case "Shuttle_Suspended_Rail": case "Upper_Exit_Trim": BeamTiled(parent, t, 2f); break;
-                    case "Lift_Height_Marker": case "Shuttle_Stop":
-                        {
-                            // 높이 눈금·멈춤 쇠: 모양은 철 이음쇠, 색은 원래 금색 그대로(읽기 쉽게)
-                            var go = Stage2Dresser.Fit(Joint, parent, t.position, t.rotation, t.lossyScale); go.name = n;
-                            var mat = t.GetComponent<MeshRenderer>().sharedMaterial;
-                            foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true)) r.sharedMaterials = Enumerable.Repeat(mat, r.sharedMaterials.Length).ToArray();
-                            break;
-                        }
+                    // Z2 철 들보(리프트 가이드·매달린 레일·출구 위 테두리)와 거기 붙은 높이 눈금·멈춤쇠는 겉모습 없이 숨기기만 한다
+                    // (2026-12-09 팀 테스트: 떠 있고 걸림 → 2026-12-10 삭제, 받칠 것이 없어지는 눈금·멈춤쇠도 같이)
+                    case "Lift_Guide_Tower": case "Shuttle_Suspended_Rail": case "Upper_Exit_Trim":
+                    case "Lift_Height_Marker": case "Shuttle_Stop": break;
                     case "UpperHall_Frieze": case "UpperSanctum_Wall": FitOriented(Wall, parent, t).name = n; break;
                     case "Rescue_Grille": case "Reunion_Exit_Gate":
                         FitOriented(Grille, Stage2Dresser.MoverHolder(t), t).name = n == "Rescue_Grille" ? "Grille" : "ExitGrille"; break;
@@ -107,23 +101,6 @@ namespace VaroGO.Client.EditorTools
             var rot = t.rotation * (prefabThinX == targetThinX ? Quaternion.identity : Quaternion.Euler(0, 90, 0));
             var size = prefabThinX == targetThinX ? s : new Vector3(s.z, s.y, s.x);
             return Stage2Dresser.Fit(prefab, parent, t.position, rot, size);
-        }
-
-        // 긴 축을 따라 철 들보를 약 seg m 간격으로 이어 붙인다 (늘림이 심하지 않게)
-        static void BeamTiled(Transform parent, Transform t, float seg)
-        {
-            var s = t.lossyScale;
-            int ax = s.x >= s.y && s.x >= s.z ? 0 : s.y >= s.z ? 1 : 2;
-            var axes = new[] { Vector3.right, Vector3.up, Vector3.forward };
-            var rot = t.rotation * Quaternion.FromToRotation(Vector3.up, axes[ax]);
-            float len = s[ax]; int n = Mathf.Max(1, Mathf.RoundToInt(len / seg));
-            float thick = (s.x + s.y + s.z - len) * 0.5f;
-            var g = Stage2Dresser.NewChild(parent, "Beam_" + t.name);
-            for (int i = 0; i < n; i++)
-            {
-                var local = Vector3.zero; local[ax] = (i + 0.5f) / n - 0.5f;
-                Stage2Dresser.Fit(Beam, g, t.TransformPoint(local), rot, new Vector3(thick, len / n * 1.01f, thick));
-            }
         }
 
         // 납작한 정사각 철판(기둥 띠) → 네 변을 가는 철 들보로 두른 테

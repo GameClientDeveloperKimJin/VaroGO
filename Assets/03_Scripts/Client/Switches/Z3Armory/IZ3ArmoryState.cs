@@ -24,10 +24,19 @@ namespace VaroGO.Client
         void RequestLift(int crate);
         /// <summary>방패 꽂기 (권한 PC가 검사: 아직 안 꽂힘)</summary>
         void RequestInsert(int shield, PlayerRole requester);
+
+        // ---- 22번 Z3 화살 개편 (2026-12-10): 방장이 정한 발사 정보 ----
+        /// <summary>이 PC가 발사를 정하나 (오프라인 true, 온라인 방장)</summary>
+        bool CanDecideShots { get; }
+        /// <summary>발사대마다 마지막 발사: x 좌우각(도, 발사대 앞 기준) · y 위아래각(도, 위 +) · z 날아가는 거리(m) · w 예고 시작 시각(공유 시계). 없으면 false</summary>
+        bool Shot(int launcher, out Vector4 shot);
+        /// <summary>발사 정보 쓰기 (CanDecideShots인 PC만)</summary>
+        void PublishShot(int launcher, Vector4 shot);
     }
 
     public static class Z3ArmoryRules
     {
-        public const int CrateCount = 3;
+        public const int CrateCount = 6; // 2026-12-10 팀 테스트: 3 → 6 (쌓기는 3개, 나머지는 여분)
+        public const int LauncherCount = 12; // 2026-12-10 팀 테스트: 층마다 6개 (Z3ArrowDirector 발사대 번호 0~11)
     }
 }

@@ -16,7 +16,7 @@ namespace VaroGO.Client
     {
         [Header("막는 판 (든 사람 기준)")]
         [Tooltip("판 크기: 폭, 높이 (m)")]
-        [SerializeField] Vector2 plateSize = new Vector2(1.4f, 2.0f); // 2026-12-09 방패를 키에 맞게 키움 (보이는 방패 1.0×1.95m)
+        [SerializeField] Vector2 plateSize = new Vector2(1.4f, 2.0f); // 2026-12-09 키에 맞춘 막는 판. 보이는 방패는 0.67×1.3m(팀 테스트로 2/3)지만 판은 그대로
         [Tooltip("판 가운데가 발보다 이만큼 위 (m)")]
         [SerializeField] float plateHeight = 1.0f;
         [Tooltip("판이 몸 중심보다 이만큼 앞 (m)")]

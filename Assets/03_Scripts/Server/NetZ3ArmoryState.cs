@@ -16,8 +16,13 @@ namespace VaroGO.Net
         [Networked, OnChangedRender(nameof(OnValuesChanged))] Vector4 Crate0Pose { get; set; }
         [Networked, OnChangedRender(nameof(OnValuesChanged))] Vector4 Crate1Pose { get; set; }
         [Networked, OnChangedRender(nameof(OnValuesChanged))] Vector4 Crate2Pose { get; set; }
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] Vector4 Crate3Pose { get; set; } // 2026-12-10 상자 6개
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] Vector4 Crate4Pose { get; set; }
+        [Networked, OnChangedRender(nameof(OnValuesChanged))] Vector4 Crate5Pose { get; set; }
         [Networked, OnChangedRender(nameof(OnValuesChanged))] int PlacedMask { get; set; }
         [Networked, OnChangedRender(nameof(OnValuesChanged))] int SocketNet { get; set; }
+        // 22번 Z3 화살 개편 (2026-12-10): 발사대마다 방장이 정한 마지막 발사 (좌우각·위아래각·거리·예고 시작 시각). 0 = 아직 안 쏨
+        [Networked, Capacity(Z3ArmoryRules.LauncherCount)] NetworkArray<Vector4> Shots => default;
 
         bool spawned;
         Z3Armory armory;
@@ -34,7 +39,10 @@ namespace VaroGO.Net
             {
                 case 0: return Crate0Pose;
                 case 1: return Crate1Pose;
-                default: return Crate2Pose;
+                case 2: return Crate2Pose;
+                case 3: return Crate3Pose;
+                case 4: return Crate4Pose;
+                default: return Crate5Pose;
             }
         }
 
@@ -72,6 +80,22 @@ namespace VaroGO.Net
             if (Live) RPC_Insert(shield, requester);
         }
 
+        public bool CanDecideShots => Live && HasStateAuthority;
+
+        public bool Shot(int launcher, out Vector4 shot)
+        {
+            shot = default;
+            if (!Live || launcher < 0 || launcher >= Z3ArmoryRules.LauncherCount) return false;
+            shot = Shots[launcher];
+            return shot.w != 0f;
+        }
+
+        public void PublishShot(int launcher, Vector4 shot)
+        {
+            if (!CanDecideShots || launcher < 0 || launcher >= Z3ArmoryRules.LauncherCount) return;
+            Shots.Set(launcher, shot);
+        }
+
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         void RPC_Place(int crate, Vector3 position, float yaw)
         {
@@ -84,6 +108,9 @@ namespace VaroGO.Net
                 case 0: Crate0Pose = v; break;
                 case 1: Crate1Pose = v; break;
                 case 2: Crate2Pose = v; break;
+                case 3: Crate3Pose = v; break;
+                case 4: Crate4Pose = v; break;
+                case 5: Crate5Pose = v; break;
             }
             PlacedMask |= 1 << crate;
             OnValuesChanged(); // 방장 자신에게도 바로 알림 (OnChangedRender는 다음 렌더에 온다)

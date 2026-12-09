@@ -12,19 +12,24 @@ namespace VaroGO.Client
     public class CarryCrate : CarryItem
     {
         [Tooltip("든 동안 걷기 빠르기 배율")]
-        [SerializeField] float speedMultiplier = 0.7f;
+        [SerializeField] float speedMultiplier = 0.4f; // 2026-12-10 팀 테스트: 0.7 → 0.4
         [Tooltip("든 자세: 상자 밑면이 발보다 이만큼 위 (m)")]
         [SerializeField] float holdHeight = 0.45f;
         [Tooltip("든 자세: 몸 겉면과 상자 앞쪽 면 사이 (m)")]
-        [SerializeField] float holdGap = 0.1f;
-        [Tooltip("두 손에 붙이기: 두 손 가운데에서 상자 가운데까지 (위, 앞, m). 좌우는 몸 가운데(+오른쪽 값). 손 뼈가 없으면 위 두 값으로 몸 앞")]
-        [SerializeField] Vector3 handOffset = new Vector3(0f, 0.1f, 0.8f); // 2026-12-09: 상자 뒷면이 머리·손 앞에 오게 (머리 박힘 수정)
+        [SerializeField] float holdGap = 0.13f; // 2026-12-10 Fable 검수: 내려놓을 때 코가 상자에 닿지 않게 0.1 → 0.13
+        [Tooltip("두 손으로 밑을 받쳐 들기: x = 좌우(+오른쪽), y = 두 손목 가운데에서 상자 밑면까지 위, z = 손목에서 상자 몸 쪽 면까지 뒤(+면 손목보다 몸 쪽). 손 뼈가 없으면 위 두 값으로 몸 앞")]
+        [SerializeField] Vector3 handOffset = new Vector3(0f, 0.02f, 0.05f); // 2026-12-10 로드맵 21번: 밑을 받쳐 들기 (CarryBoxArmBake)
+
+        [Tooltip("상자 몸 쪽 면이 몸 가운데에서 최소 이만큼 앞 (m). 줍기 동작 중 상자가 몸을 덮지 않게")]
+        [SerializeField] float bodyClear = 0.3f;
+        [Tooltip("상자 몸 쪽 면이 가슴 뼈에서 최소 이만큼 앞 (m). 달릴 때 상체를 숙여도 얼굴이 상자에 닿지 않게")]
+        [SerializeField] float chestClear = 0.28f;
 
         [SerializeField] string blockedMessage = "위에 상자가 있어 들 수 없습니다";
 
         Z3Armory armory;
         int index = -1;
-        Vector3 half = new Vector3(0.7f, 0.65f, 0.7f);
+        Vector3 half = new Vector3(0.56f, 0.65f, 0.56f);
         bool wasPlaced;
 
         public int Index => index;
@@ -33,6 +38,8 @@ namespace VaroGO.Client
         public void Bind(Z3Armory owner, int i) { armory = owner; index = i; }
 
         public override bool CanThrow => false;
+        // 2026-12-10: 키 큰 상자에 숙이는 줍기 동작을 쓰면 머리가 상자를 뚫는다 → 숙이지 않고 들어 올린다 (겉모습은 아래 BlendVisual이 부드럽게 옮김)
+        public override bool BendToPickUp => false;
         public override float CarrySpeedMultiplier => speedMultiplier;
         public override bool CarryAllowsJump => false;
         public override string DropLabel => "내려놓기";
@@ -133,7 +140,13 @@ namespace VaroGO.Client
                 Vector3 feet = holder.transform.position;
                 Vector3 mid = (l.position + r.position) * 0.5f - feet;
                 Vector3 right = Vector3.Cross(Vector3.up, fwd);
-                position = feet + Vector3.up * (mid.y + handOffset.y) + fwd * (Vector3.Dot(mid, fwd) + handOffset.z) + right * handOffset.x;
+                // 두 손바닥 위에 상자 밑면, 몸 쪽 면은 손목보다 handOffset.z 뒤 (손바닥이 밑면 아래에 들어감)
+                // 줍기 동작 중(손이 몸 가까이 낮게 올라옴)에도 상자가 몸을 덮지 않게 몸 쪽 면은 몸 가운데에서 bodyClear 앞까지만
+                float ahead = Mathf.Max(Vector3.Dot(mid, fwd) - handOffset.z, bodyClear) + half.z;
+                // 달리기처럼 상체를 숙이면 머리가 앞으로 나온다 → 가슴 뼈보다 chestClear 앞까지 민다 (2026-12-10 Fable 검수)
+                Transform chest = holder.BackBone;
+                if (chest != null) ahead = Mathf.Max(ahead, Vector3.Dot(chest.position - feet, fwd) + chestClear + half.z);
+                position = feet + Vector3.up * (mid.y + handOffset.y + half.y) + fwd * ahead + right * handOffset.x;
                 return;
             }
             position = holder.transform.position + Vector3.up * (holdHeight + half.y) + fwd * (BodyRadius(holder) + holdGap + half.z);
@@ -180,8 +193,59 @@ namespace VaroGO.Client
         {
             bool placed = Placed;
             if (placed != wasPlaced) { wasPlaced = placed; ApplyPhysics(); }
-            if (placed && Holder == PlayerRole.None) { SnapToPlaced(); return; }
-            base.LateUpdate();
+            if (placed && Holder == PlayerRole.None) SnapToPlaced();
+            else base.LateUpdate();
+            BlendVisual();
+        }
+
+        // ---------- 겉모습 부드럽게 옮기기 (2026-12-10) ----------
+        // 숙이지 않고 줍고 놓으므로 상자 자리가 한 프레임에 크게 바뀐다(바닥 ↔ 손). 판정은 바로 옮기고, 겉모습(Visual)만 짧게 따라간다
+        [Tooltip("줍기·놓기 때 상자 겉모습이 새 자리로 옮겨 가는 시간 (초)")]
+        [SerializeField] float visualBlendTime = 0.25f;
+        const float JumpDistance = 0.3f; // 한 프레임에 이보다 많이 움직이면 부드럽게 옮긴다
+        Transform visual;
+        Vector3 visualRestPos, lastRestPos, blendFromPos, lastShownPos;
+        Quaternion visualRestRot = Quaternion.identity, blendFromRot = Quaternion.identity, lastShownRot = Quaternion.identity;
+        bool visualReady, hasLastRest;
+        PlayerRole lastHolder;
+        float blendStart = float.NegativeInfinity;
+
+        void BlendVisual()
+        {
+            if (!visualReady)
+            {
+                visualReady = true;
+                visual = transform.Find("Visual");
+                if (visual != null) { visualRestPos = visual.localPosition; visualRestRot = visual.localRotation; }
+            }
+            if (visual == null) return;
+            Vector3 restPos = transform.TransformPoint(visualRestPos);
+            Quaternion restRot = transform.rotation * visualRestRot;
+            // 상대 화면에서는 놓인 상자가 프레임마다 조금씩(0.3m 미만) 내려와 거리로는 못 잡는다 → 든 사람이 바뀐 순간도 옮기기 시작 (2026-12-10 3-B 온라인 시험)
+            var holderNow = Holder;
+            bool holderChanged = hasLastRest && holderNow != lastHolder;
+            lastHolder = holderNow;
+            if (hasLastRest && (holderChanged || (restPos - lastRestPos).sqrMagnitude > JumpDistance * JumpDistance))
+            {
+                blendFromPos = lastShownPos; // 지난 프레임에 보이던 자리에서 출발 (옮기는 중에 또 바뀌어도 끊기지 않게)
+                blendFromRot = lastShownRot;
+                blendStart = Time.time;
+            }
+            lastRestPos = restPos;
+            hasLastRest = true;
+            float t = visualBlendTime > 0f ? (Time.time - blendStart) / visualBlendTime : 1f;
+            if (t >= 1f)
+            {
+                visual.localPosition = visualRestPos;
+                visual.localRotation = visualRestRot;
+            }
+            else
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t);
+                visual.SetPositionAndRotation(Vector3.Lerp(blendFromPos, restPos, k), Quaternion.Slerp(blendFromRot, restRot, k));
+            }
+            lastShownPos = visual.position;
+            lastShownRot = visual.rotation;
         }
     }
 }

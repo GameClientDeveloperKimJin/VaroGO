@@ -9,7 +9,7 @@ namespace VaroGO.Client.EditorTools
     // 사다리꼴 오르막 가운데를 폭 ±5m 통로로 막고, 대피 홈 6개를 번갈아 새로 판다 (왼쪽 k=0·2·4, 오른쪽 k=1·3·5, z 303+10k).
     // 홈 입구에는 물건만 막는 투명 벽(DebrisBlocker). 기존 홈 12개·난간 조각은 끈다(지우지 않음).
     // 예고 원판 방향 화살표와 떨어질 자리 원판도 만든다. 다시 실행하면 지우고 새로 만든다. 겉모습은 Stage2Dresser.Dress("Z7").
-    // 2026-12-09: 오르막 아래 낭떠러지(BuildPit) 추가.
+    // 2026-12-09: 오르막 아래 낭떠러지(BuildPit) 추가. 2026-12-10: 낭떠러지 바닥 용암, 오르막 가로 턱(BuildRidges) 추가.
     public static class Stage2Z7Corridor
     {
         public const float Half = 5f, RefugeDepth = 3.5f, RefugeHalfLen = 2f, WallThick = 1.2f;
@@ -115,6 +115,7 @@ namespace VaroGO.Client.EditorTools
                 extra = "착지 원판 연결, 비스듬 30%";
             }
             extra += "\n" + BuildPit();
+            extra += "\n" + BuildRidges();
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             return "통로 벽 " + walls + ", 홈 6, " + extra;
         }
@@ -124,6 +125,68 @@ namespace VaroGO.Client.EditorTools
         // 빠지면 KillZone → CP_Z7_Entry. 다시 실행해도 같은 결과가 나온다.
         public const float PitMinZ = 295f + DZ, PitMaxZ = 298f + DZ;
         const float LinkMinZ = 292f + DZ, PitSpawnZ = 293.3f + DZ;
+        const string LavaMat = "Assets/04_Resources/Map/Stage2/Shaders/M_Stage2_Lava.mat";
+        const float PitLavaTop = 5f, PitGlowRange = 8f, PitGlowIntensity = 6f;
+
+        // ---- 오르막 가로 턱 2줄 (2026-12-10 팀 테스트, 사용자 결정) ----
+        // 대피 홈(317.4+10k) 사이, 오르막을 20m씩 셋으로 나누는 자리. 높이 0.25m(캐릭터 stepOffset 0.3보다 낮아 걸어서 넘음).
+        // 롤러는 턱 충돌체와 부딪히지 않고 DebrisCourse.ridgeZ에서 코드로 튄다. 다시 실행하면 지우고 새로 만든다.
+        public static readonly float[] RidgeZ = { 332.4f, 352.4f };
+        const float RidgeHeight = 0.25f, RidgeDepth = 0.5f, RidgeEmbed = 0.3f;
+        const string RidgeLook = "P_FW01_Ruins_Int_Floor_Trim_2m_01"; // 2.0×0.28×0.61, 긴 축 x
+
+        [MenuItem("VaroGO/Stage2/Z7 오르막 턱 만들기")]
+        static void RidgesMenu() => Debug.Log("[Stage2Z7Corridor] " + BuildRidges());
+
+        public static string BuildRidges()
+        {
+            var stage = GameObject.Find("Stage02_Rough_20261127")?.transform;
+            var corridor = stage?.Find("Z7_Narrowing_Roller_Ascent/Z7_Corridor");
+            var stoneMat = stage?.Find("Z3_Z5_Link/Rest_Connector")?.GetComponent<MeshRenderer>()?.sharedMaterial;
+            if (corridor == null || stoneMat == null) return "턱: Z7_Corridor 또는 Stone 재질 없음";
+            var old = corridor.Find("Ridges"); if (old) Undo.DestroyObjectImmediate(old.gameObject);
+            var holder = new GameObject("Ridges").transform; Undo.RegisterCreatedObjectUndo(holder.gameObject, "Z7 ridges");
+            holder.SetParent(corridor, true);
+            var rot = Quaternion.Euler(-Mathf.Atan(Slope) * Mathf.Rad2Deg, 0f, 0f);
+            var normal = rot * Vector3.up;
+            var cols = new System.Collections.Generic.List<Collider>();
+            var log = new System.Text.StringBuilder("턱: ");
+            foreach (float z in RidgeZ)
+            {
+                // 실제 오르막 윗면 (광선, 못 찾으면 계산값)
+                float y = RampY(z);
+                foreach (var hit in Physics.RaycastAll(new Vector3(0f, y + 5f, z), Vector3.down, 10f, ~0, QueryTriggerInteraction.Ignore))
+                    if (!hit.collider.transform.IsChildOf(holder) && Mathf.Abs(hit.point.y - y) < 1f) { y = hit.point.y; break; }
+                float thick = RidgeHeight + RidgeEmbed;
+                var t = Box(holder, "Ridge_" + z.ToString("F0"), stoneMat, new Vector3(0f, y, z) + normal * (RidgeHeight - thick * 0.5f), new Vector3(Half * 2f, thick, RidgeDepth), true);
+                cols.Add(t.GetComponent<Collider>());
+                // 겉모습: FW01 바닥 테두리 돌 2m × 5 (회색 상자는 충돌만). 늘린 민무늬 상자는 오르막 돌바닥과 안 어울렸다
+                t.GetComponent<MeshRenderer>().enabled = false;
+                var look = new GameObject(t.name + "_Look").transform; Undo.RegisterCreatedObjectUndo(look.gameObject, "Z7 ridges");
+                look.SetParent(holder, true);
+                int n = Mathf.RoundToInt(Half * 2f / 2f);
+                for (int i = 0; i < n; i++)
+                {
+                    float x = -Half + (i + 0.5f) * (Half * 2f / n);
+                    Stage2Dresser.Fit(RidgeLook, look, new Vector3(x, y, z) + normal * (RidgeHeight - 0.15f), rot, new Vector3(Half * 2f / n * 1.005f, 0.3f, RidgeDepth));
+                }
+                log.Append("z " + z + " 바닥 y " + y.ToString("F2") + "; ");
+            }
+            var dc = Object.FindAnyObjectByType<DebrisCourse>();
+            if (dc != null)
+            {
+                var so = new SerializedObject(dc);
+                var zp = so.FindProperty("ridgeZ"); zp.arraySize = RidgeZ.Length;
+                for (int i = 0; i < RidgeZ.Length; i++) zp.GetArrayElementAtIndex(i).floatValue = RidgeZ[i];
+                var cp = so.FindProperty("ridges"); cp.arraySize = cols.Count;
+                for (int i = 0; i < cols.Count; i++) cp.GetArrayElementAtIndex(i).objectReferenceValue = cols[i];
+                so.FindProperty("hopChance").floatValue = 0f; // 무작위 튀기 뺌
+                so.ApplyModifiedProperties();
+                log.Append("롤러 연결, 무작위 튀기 0");
+            }
+            EditorSceneManager.MarkSceneDirty(corridor.gameObject.scene);
+            return log.ToString();
+        }
 
         [MenuItem("VaroGO/Stage2/Z7 오르막 아래 낭떠러지 만들기")]
         public static string BuildPit()
@@ -186,28 +249,46 @@ namespace VaroGO.Client.EditorTools
                 float side = s == 0 ? -1f : 1f;
                 Box(pit, "Pit_Wall_" + (side < 0 ? "L" : "R"), wallsMat, new Vector3(side * wallX, (8f + DY + bottom) * 0.5f, (PitMinZ + PitMaxZ) * 0.5f), new Vector3(1.2f, 8f + DY - bottom, PitMaxZ - PitMinZ + 0.1f), false);
             }
+            // 오르막 쪽 면: 오르막 덩어리의 앞면은 겉모습이 없어 검게 뚫려 보였다 (2026-12-10 용암을 깔며 발견) → 겉모습만 있는 벽 (충돌은 오르막 덩어리가 맡음)
+            float rampTop = RampY(PitMaxZ) - 0.05f;
+            var north = Box(pit, "Pit_Wall_North", wallsMat, new Vector3(0f, (rampTop + bottom) * 0.5f, PitMaxZ + 0.6f), new Vector3(wallX * 2f + 1.2f, rampTop - bottom, 1.2f), false);
+            Object.DestroyImmediate(north.GetComponent<Collider>());
             var kill = new GameObject("Pit_KillZone"); Undo.RegisterCreatedObjectUndo(kill, "Z7 pit");
             kill.transform.SetParent(pit, true);
             kill.transform.position = new Vector3(0f, 3f + DY, (PitMinZ + PitMaxZ) * 0.5f);
             kill.tag = "KillZone";
             var kc = kill.AddComponent<BoxCollider>(); kc.isTrigger = true; kc.size = new Vector3(12f, 4f, PitMaxZ - PitMinZ);
-            log.Append("구덩이 벽 3 + KillZone, ");
+            log.Append("구덩이 벽 4 + KillZone, ");
 
-            // 5) 롤러 값: 사라지는 조건·낭떠러지 범위 + 2026-12-09 빠르기 값
+            // 4-1) 바닥 용암 (2026-12-10 팀 테스트: 출발 발판 아래 빈 곳을 용암으로). Z6 Lava_Death_Surface와 같은 재질·얇은 판, 충돌 없음.
+            //      윗면 y PitLavaTop(위 평지보다 5.4m 아래), 죽음은 위 KillZone(y 2.4~6.4)이 맡는다
+            var lavaMat = AssetDatabase.LoadAssetAtPath<Material>(LavaMat);
+            var lava = GameObject.CreatePrimitive(PrimitiveType.Cube); Undo.RegisterCreatedObjectUndo(lava, "Z7 pit");
+            lava.name = "Pit_Lava"; lava.transform.SetParent(pit, true);
+            Object.DestroyImmediate(lava.GetComponent<Collider>());
+            lava.transform.position = new Vector3(0f, PitLavaTop - 0.1f, (PitMinZ + PitMaxZ) * 0.5f);
+            lava.transform.localScale = new Vector3(wallX * 2f - 1.2f, 0.2f, PitMaxZ - PitMinZ + 0.1f);
+            var lmr = lava.GetComponent<MeshRenderer>(); if (lavaMat) lmr.sharedMaterial = lavaMat;
+            lmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var glow = new GameObject("Pit_LavaGlow"); Undo.RegisterCreatedObjectUndo(glow, "Z7 pit");
+            glow.transform.SetParent(pit, true);
+            glow.transform.position = new Vector3(0f, PitLavaTop + 1.5f, (PitMinZ + PitMaxZ) * 0.5f);
+            var light = glow.AddComponent<Light>(); light.type = LightType.Point; light.color = new Color(1f, 0.3f, 0.05f);
+            light.range = PitGlowRange; light.intensity = PitGlowIntensity; light.shadows = LightShadows.None;
+            log.Append("용암" + (lavaMat ? "" : "(재질 없음)") + " 윗면 y " + PitLavaTop + ", ");
+
+            // 5) 롤러 값: 사라지는 조건·낭떠러지 범위
             var dc = Object.FindAnyObjectByType<DebrisCourse>();
             if (dc != null)
             {
                 var so = new SerializedObject(dc);
                 so.FindProperty("pitZ").vector2Value = new Vector2(PitMinZ, PitMaxZ);
                 so.FindProperty("despawnZ").floatValue = PitMinZ - 5f;   // 안전망 (보통은 높이로 사라진다)
-                so.FindProperty("despawnY").floatValue = 4f + DY;
+                so.FindProperty("despawnY").floatValue = PitLavaTop - 1.5f; // 용암에 반쯤 잠긴 뒤 사라짐 (2026-12-10, 전: 5.35)
                 so.FindProperty("activeZ").vector2Value = new Vector2(LinkMinZ, so.FindProperty("activeZ").vector2Value.y);
-                so.FindProperty("gapSeconds").vector2Value = new Vector2(1.0f, 1.8f);
-                so.FindProperty("giantChance").floatValue = 0.35f;
-                so.FindProperty("launchSpeed").vector2Value = new Vector2(4f, 7f);
-                so.FindProperty("rollSpeed").vector2Value = new Vector2(10f, 13f);
+                // 난이도 값(간격·거대 확률·빠르기)은 여기서 덮어쓰지 않는다 (2026-12-09: 옛 값으로 되돌리던 함정). DebrisCourse 기본값·씬 값이 기준
                 so.ApplyModifiedProperties();
-                log.Append("롤러: 간격 1.0~1.8초, 거대 35%, 출발 4~7m/s, 굴림 10~13m/s");
+                log.Append("롤러: 낭떠러지·사라짐·작동 범위");
             }
             EditorSceneManager.MarkSceneDirty(link.gameObject.scene);
             return log.ToString();

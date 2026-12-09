@@ -11,6 +11,8 @@ namespace VaroGO.Client
         readonly float[] yaws = new float[Z3ArmoryRules.CrateCount];
         readonly bool[] placed = new bool[Z3ArmoryRules.CrateCount];
         int socket = -1;
+        readonly Vector4[] shots = new Vector4[Z3ArmoryRules.LauncherCount];
+        readonly bool[] shotSet = new bool[Z3ArmoryRules.LauncherCount];
         Z3Armory armory;
 
         public bool Ready => true;
@@ -48,6 +50,22 @@ namespace VaroGO.Client
             if (socket >= 0 || shield < 0) return;
             socket = shield;
             Changed?.Invoke();
+        }
+
+        public bool CanDecideShots => true;
+
+        public bool Shot(int launcher, out Vector4 shot)
+        {
+            shot = default;
+            if (launcher < 0 || launcher >= shots.Length || !shotSet[launcher]) return false;
+            shot = shots[launcher];
+            return true;
+        }
+
+        public void PublishShot(int launcher, Vector4 shot)
+        {
+            if (launcher < 0 || launcher >= shots.Length) return;
+            shots[launcher] = shot; shotSet[launcher] = true; // Changed는 안 부른다 (상자·방패 연출과 무관)
         }
     }
 }

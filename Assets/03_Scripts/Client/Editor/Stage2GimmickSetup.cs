@@ -399,7 +399,18 @@ namespace VaroGO.Client.EditorTools
         static readonly int[] SawAfterSwing = { 3, 5, 7 };
         // 톱 시작 어긋남: 시제품은 번호 × 2. 톱 1은 3.75 (그네 3→4 점프 틈이 매번 0.6초 이상 열리게, 2026-12-02 조정값)
         static readonly float[] SawPhase = { 3.75f, 2f, 4f };
+        // 톱 가운데(판정 중심) 높이 = 앞뒤 발판 윗면 평균 + 이 값 (2026-12-09 팀 테스트 "점프할 때 안 맞음": 판정이 발판 높이 근처였고
+        // 보이는 톱날은 1.73m 위에 붙어 판정 중심을 축으로 원을 그리며 돌았다 → 판정을 점프 높이로 올리고 톱날은 제자리에서 돈다)
+        const float SawAboveDeck = 2.0f;
         static readonly Vector3 Late = new Vector3(0, 0, 64);
+
+        // 그네 발판 윗면 높이 (충돌 상자 기준, 가만히 있을 때)
+        static float DeckTop(IronSwing s)
+        {
+            float top = float.MinValue;
+            foreach (var col in s.GetComponentsInChildren<Collider>(true)) if (!col.isTrigger) top = Mathf.Max(top, col.bounds.max.y);
+            return top > float.MinValue ? top : s.transform.position.y;
+        }
         /// <summary>2026-12-09 Z6 확장: 6번 그네 뒤(z 279.5)부터 Z6 출구·Z7·Z8 전체가 이만큼 옮겨졌다 (그네 3개 × 4.8m, 높이 3 × 0.45m)</summary>
         public static readonly Vector3 Z6Shift = new Vector3(0f, 1.35f, 14.4f);
         public const float Z6Cut = 279.5f;
@@ -442,9 +453,15 @@ namespace VaroGO.Client.EditorTools
                     float midZ = (((IronSwing)swings[k - 1]).transform.position.z + ((IronSwing)swings[k]).transform.position.z) * 0.5f;
                     var rail = rails.OrderBy(r => Mathf.Abs(r.position.z - c.position.z)).FirstOrDefault();
                     if (rail != null) { Undo.RecordObject(rail, "Stage2 setup"); rail.position = new Vector3(rail.position.x, rail.position.y, midZ); rails.Remove(rail); }
+                    float deckTop = (DeckTop((IronSwing)swings[k - 1]) + DeckTop((IronSwing)swings[k])) * 0.5f;
                     Undo.RecordObject(c, "Stage2 setup");
-                    c.position = new Vector3(c.position.x, c.position.y, midZ);
+                    c.position = new Vector3(c.position.x, deckTop + SawAboveDeck, midZ);
                 }
+                // 보이는 톱날(FW_Look 아래)은 판정 중심에 둔다. 어긋나 있으면 도는 축에서 벗어나 원을 그린다
+                var look = c.Find("FW_Look");
+                if (look != null)
+                    foreach (Transform v in look)
+                        if (v.localPosition != Vector3.zero) { Undo.RecordObject(v, "Stage2 setup"); v.localPosition = Vector3.zero; }
                 var saw = Ensure<RailSaw>(c.gameObject);
                 var so = new SerializedObject(saw);
                 so.FindProperty("phase").floatValue = sawIndex < SawPhase.Length ? SawPhase[sawIndex] : sawIndex * 2f;

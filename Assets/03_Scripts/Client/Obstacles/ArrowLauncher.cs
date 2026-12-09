@@ -11,6 +11,8 @@ namespace VaroGO.Client
     /// - 들려 있는 방패 판(CarryShield.BlocksSegment)을 지나면 거기서 멈춘다.
     /// - 맞은 사람은 기절(PlayerController.ProjectileHit). 판정은 맞은 사람의 PC.
     /// - stopState(Z3Armory)가 켜지면(방패가 꽂히면) 더 쏘지 않는다.
+    /// 22번 개편 (2026-12-10): director가 연결되면 주기 대신 방장이 정한 발사(사람을 노린 방향·거리·시작 시각, Z3ArrowDirector)를 따른다.
+    /// director가 비면 예전처럼 period/phase로 앞으로 쏜다 (낱개 ArrowLauncher.prefab).
     /// </summary>
     public class ArrowLauncher : MonoBehaviour
     {
@@ -39,6 +41,12 @@ namespace VaroGO.Client
         [Tooltip("캐릭터 몸(발~머리 선)에서 이 거리 안이면 맞음 (m)")]
         [SerializeField] float hitRadius = 0.45f;
 
+        [Header("조준 (22번)")]
+        [Tooltip("사람을 노려 쏘게 하는 지휘 (Z3ArrowDirector). 비우면 주기대로 앞으로 쏜다")]
+        [SerializeField] Z3ArrowDirector director;
+        [Tooltip("지휘의 발사대 번호 (0~11)")]
+        [SerializeField] int launcherIndex;
+
         [Header("멈춤")]
         [Tooltip("켜지면 더 쏘지 않는 스위치 상태 (Z3Armory: 방패가 꽂히면 켜짐)")]
         [SerializeField] GameObject stopState;
@@ -46,9 +54,9 @@ namespace VaroGO.Client
         ISwitchState stop;
         bool stopResolved;
         Vector3 previous;
-        int lastCycle = int.MinValue;
-        int blockedCycle = int.MinValue;
-        int hitCycle = int.MinValue;
+        double lastCycle = double.MinValue;
+        double blockedCycle = double.MinValue;
+        double hitCycle = double.MinValue;
         bool wasFlying;
         float blockFxUntil, impactFxUntil;
         Light warnLight; float warnLightBase;
@@ -65,6 +73,10 @@ namespace VaroGO.Client
         public float Range => range;
         public float HitRadius => hitRadius;
         public bool IsStopped => Stopped;
+        public bool IsAimed => director != null;
+        public int LauncherIndex => launcherIndex;
+        /// <summary>발사 기준점 (화살이 나오는 곳)</summary>
+        public Vector3 Muzzle => transform.position;
 
         void Awake()
         {
@@ -105,8 +117,44 @@ namespace VaroGO.Client
         }
 
         Vector3 Origin => transform.position;
-        Vector3 Dir => transform.forward;
-        float FlightSeconds => range / Mathf.Max(0.1f, speed);
+        float FlightSeconds(float r) => r / Mathf.Max(0.1f, speed);
+
+        /// <summary>발사 정보(좌우각·위아래각)를 월드 방향으로</summary>
+        public Vector3 AimDirection(float yaw, float pitch) => transform.rotation * (Quaternion.Euler(-pitch, yaw, 0f) * Vector3.forward);
+
+        // 지금 볼 발사: key = 발사 하나를 가리키는 값(주기 번호 또는 시작 시각), local = 예고 시작부터 지난 시간
+        bool CurrentShot(out double key, out float local, out Vector3 dir, out float shotRange)
+        {
+            key = 0; local = 0f; dir = transform.forward; shotRange = range;
+            if (GameServices.Clock == null) return false;
+            if (director != null)
+            {
+                if (!director.Shot(launcherIndex, out var s)) return false;
+                key = s.w;
+                local = (float)(GameServices.Clock.Now - s.w);
+                dir = AimDirection(s.x, s.y);
+                shotRange = s.z;
+                return local >= 0f && local < warnSeconds + FlightSeconds(shotRange) + 0.5f;
+            }
+            double t = GameServices.Clock.Now + phase;
+            double cycle = System.Math.Floor(t / period);
+            key = cycle;
+            local = (float)(t - cycle * period);
+            return true;
+        }
+
+        /// <summary>
+        /// 봇·시험용: 앞으로 쏠(또는 날고 있는) 화살. fireIn = 화살이 발사대를 떠나기까지 남은 초(이미 날면 음수).
+        /// 조준 방식은 이미 정해진 발사만 알 수 있다. 주기 방식은 다음 주기까지 계산한다
+        /// </summary>
+        public bool NextShot(out Vector3 dir, out float shotRange, out float fireIn)
+        {
+            fireIn = 0f; dir = transform.forward; shotRange = range;
+            if (Stopped || !CurrentShot(out _, out float local, out dir, out shotRange)) return false;
+            fireIn = warnSeconds - local;
+            if (director == null && local >= warnSeconds + FlightSeconds(shotRange)) fireIn += period;
+            return true;
+        }
 
         void SetFlying(bool on)
         {
@@ -157,11 +205,15 @@ namespace VaroGO.Client
                 return;
             }
 
-            double t = GameServices.Clock.Now + phase;
-            int cycle = (int)System.Math.Floor(t / period);
-            float local = (float)(t - (double)cycle * period);
+            if (!CurrentShot(out double cycle, out float local, out Vector3 dir, out float shotRange))
+            {
+                if (warnObject != null && warnObject.activeSelf) warnObject.SetActive(false);
+                if (wasFlying) { SetFlying(false); wasFlying = false; }
+                return;
+            }
+            float flight = FlightSeconds(shotRange);
             bool warn = local < warnSeconds;
-            bool flying = local >= warnSeconds && local < warnSeconds + FlightSeconds
+            bool flying = local >= warnSeconds && local < warnSeconds + flight
                 && cycle != blockedCycle && cycle != hitCycle;
             if (warnObject != null && warnObject.activeSelf != warn) warnObject.SetActive(warn);
             if (warn && warnLight != null) warnLight.intensity = warnLightBase * Mathf.Clamp01(local / Mathf.Max(0.05f, warnSeconds)); // 예고 빛이 차오른다
@@ -169,18 +221,18 @@ namespace VaroGO.Client
             if (!flying)
             {
                 // 끝까지 날아가 사라질 때 그 자리에서 작게 터진다 (막히거나 맞은 화살은 이미 처리됨)
-                if (wasFlying && cycle == lastCycle && local >= warnSeconds + FlightSeconds)
-                    PlayFx(impactFx, Origin + Dir * range, ref impactFxUntil, 0.8f);
+                if (wasFlying && cycle == lastCycle && local >= warnSeconds + flight)
+                    PlayFx(impactFx, Origin + dir * shotRange, ref impactFxUntil, 0.8f);
                 if (wasFlying) SetFlying(false);
                 wasFlying = false;
                 lastCycle = cycle;
                 return;
             }
 
-            Vector3 p = Origin + Dir * (speed * (local - warnSeconds));
+            Vector3 p = Origin + dir * (speed * (local - warnSeconds));
             bool started = !wasFlying || cycle != lastCycle;
             if (started) previous = Origin;
-            if (arrow != null) arrow.SetPositionAndRotation(p, Quaternion.LookRotation(Dir));
+            if (arrow != null) arrow.SetPositionAndRotation(p, Quaternion.LookRotation(dir));
             if (started) SetFlying(true);
             wasFlying = true;
             lastCycle = cycle;
@@ -203,6 +255,7 @@ namespace VaroGO.Client
             foreach (var actor in PlayerController.All)
             {
                 if (actor == null || actor.IsDead || actor.IsSeated || !actor.IsLocal) continue;
+                if (director != null && director.IsSafe(actor.transform.position)) continue; // 받침대 위·입구 칸은 맞지 않는다 (22번 후속)
                 if (SegmentDistance(previous, p, actor.transform.position + Vector3.up * 0.3f, actor.transform.position + Vector3.up * 1.5f) > hitRadius) continue;
                 int r = actor.ProjectileHit();
                 if (r == 0) continue;
@@ -253,7 +306,7 @@ namespace VaroGO.Client
         }
 
         // 두 선분 사이 가장 가까운 거리 (화살 이동 구간 ↔ 캐릭터 발~머리)
-        static float SegmentDistance(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2)
+        public static float SegmentDistance(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2)
         {
             Vector3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
             float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), f = Vector3.Dot(d2, r);
@@ -280,6 +333,11 @@ namespace VaroGO.Client
         {
             Gizmos.color = new Color(1f, 0.4f, 0.1f);
             Gizmos.DrawLine(transform.position, transform.position + transform.forward * range);
+            if (director != null && Application.isPlaying && director.Shot(launcherIndex, out var s))
+            {
+                Gizmos.color = Color.red;
+                Gizmos.DrawLine(transform.position, transform.position + AimDirection(s.x, s.y) * s.z);
+            }
             Gizmos.DrawWireSphere(transform.position + transform.forward * range, hitRadius);
         }
     }

@@ -390,9 +390,9 @@ namespace VaroGO.Client
                 // 세 번째 상자(-75, 79.6)는 East 화살 줄(z 80) 위라 화살이 막 지나간 뒤 들어간다 (호위가 다른 줄을 막다 늦으면 기절한 채 두 번 맞음, 2026-12-09 시험).
                 // 받침대에서 내려와 구조 자리로 갈 때는 호위가 없어 South 화살 줄(x -44)을 화살이 없는 때 건넌다
                 "waitfor partnerLog blueShield; goto -20 98.5 0.6; goto -36 97 0.4; look -58 96 12; " + S("shot Z3_entry; perf Z3_lower 4; ") +
-                "goto -40 77.6 0.4; face -40 76; e; waitfor holding ~4; goto -55 98.2 0.4; goto -55 101.6 0.15; wait 0.3; g; waitfor z3slots 1 ~8; " +
-                "goto -71 96.6 0.4; face -71 95; e; waitfor holding ~4; goto -55 98.2 0.4; goto -55 101.6 0.15; wait 0.3; g; waitfor z3slots 2 ~8; " +
-                "goto -62 90 0.8; waitfor arrowfree -75 79.6 5.2; goto -75 79.6 0.4; face -75 78; e; waitfor holding ~4; goto -62 90 0.8; goto -55 98.2 0.4; goto -55 100.15 0.15; wait 0.3; g; waitfor z3slots 3 ~8; look -55 104 25; " + S("shot Z3_stairs; ") +
+                "goto -40 77.6 0.4; face -40 76; e; waitfor holding ~4; goto -55 98.2 0.4; goto -55 101.9 0.15; wait 0.3; g; waitfor z3slots 1 ~8; " +
+                "goto -71 96.6 0.4; face -71 95; e; waitfor holding ~4; goto -55 98.2 0.4; goto -55 101.9 0.15; wait 0.3; g; waitfor z3slots 2 ~8; " +
+                "goto -62 90 0.8; waitfor arrowfree -75 79.6 5.2; goto -75 79.6 0.4; face -75 78; e; waitfor holding ~4; goto -62 90 0.8; goto -55 98.2 0.4; goto -55 100.73 0.15; wait 0.3; g; waitfor z3slots 3 ~8; look -55 104 25; " + S("shot Z3_stairs; ") +
                 "goto -55 99.4 0.3; face -55 103; run 0 1 0.9 0.2; wait 0.5; run 0 1 0.5 0.05; wait 0.4; run 0 1 0.7 0.05; wait 0.5; grounded; goto -55 107.6 0.3; face -55 110; mark redReady; waitfor partnerLog blueUp; goto -55 104.5 0.4; goto -49 104.5 0.5; waitfor arrowfree -44 104.8 2.5; goto -40 105 0.5; goto -36 107.0 0.4; mark redWaiting; waitfor rope 3; " +
                 "look -20 118 15; " + S("shot Z3_rescued; ") + "goto -33 118.8 0.8; goto -12 118 0.5; look 0 118 30; " + S("shot Z3_bridge; perf Z3_upper 4; ") + "goto -8 118 0.4; jumpto -4 118 0.8; wait 1.5; grounded; look -5 112 35; " + S("shot Z3_landing; ") + "mark phaseE");
             return "OK Z1경로=" + glass.Replace("SHOT", "");
