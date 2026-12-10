@@ -152,11 +152,23 @@ namespace VaroGO.Client
             var col = hit.collider;
             var explicitSurface = col.GetComponentInParent<LandSurface>();
             if (explicitSurface != null && explicitSurface.type != LandSurfaceType.Auto) return explicitSurface.type;
+            // 시간 제한 발판은 색과 상관없이 마법 소리로 통일 (2026-12-09 KJ)
+            if (col.GetComponentInParent<TimedPlatform>() != null || (col.GetComponentInParent<Renderer>() is Renderer tr && tr.sharedMaterial != null && tr.sharedMaterial.name.ToLowerInvariant().Contains("timed")))
+                return LandSurfaceType.MagicTimed;
             if (magic != null)
             {
                 if (magic.Type == MagicType.Red) return LandSurfaceType.MagicRed;
                 if (magic.Type == MagicType.Blue) return LandSurfaceType.MagicBlue;
+                return LandSurfaceType.MagicTimed; // 공통·드러남·붙는 발판 등 그 밖의 마법 발판
             }
+            if (col.GetComponentInParent<Renderer>() is Renderer mr && mr.sharedMaterial != null && mr.sharedMaterial.name.ToLowerInvariant().Contains("magicplatform"))
+                return LandSurfaceType.MagicTimed;
+            // 동굴 바닥은 바위 머티리얼이지만 밟는 건 흙길·나무 (2026-12-09 KJ). 나뭇가지 발판은 나무
+            string colName = col.name.ToLowerInvariant();
+            if (colName.Contains("branch")) return LandSurfaceType.Wood;
+            if (colName.Contains("cave")) return LandSurfaceType.Dust;
+            // Stage1 섬·테라스 윗면은 Cliff(바위) 머티리얼을 쓰지만 밟는 건 흙바닥 (Z2 등)
+            if (colName.Contains("terrace") || colName.Contains("sign_garden")) return LandSurfaceType.Dust;
             if (col is TerrainCollider tc && tc.terrainData != null)
             {
                 var t = FromName(DominantTerrainLayer(tc, hit.point));
@@ -170,7 +182,9 @@ namespace VaroGO.Client
                 if (t != LandSurfaceType.Auto) return t;
             }
             var byObject = FromName(col.name);
-            return byObject != LandSurfaceType.Auto ? byObject : LandSurfaceType.Dust;
+            if (byObject != LandSurfaceType.Auto) return byObject;
+            // 던전(Stage2)은 바닥이 전부 석재 계열인데 이름에 단서가 없는 경우가 많다 (FloorTiles, Route, Trim, Iron …) → 기본 석재
+            return UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("Stage2") ? LandSurfaceType.Stone : LandSurfaceType.Dust;
         }
 
         static string DominantTerrainLayer(TerrainCollider tc, Vector3 point)
@@ -194,9 +208,10 @@ namespace VaroGO.Client
         {
             if (string.IsNullOrEmpty(name)) return LandSurfaceType.Auto;
             string n = name.ToLowerInvariant();
+            if (n.Contains("cave")) return LandSurfaceType.Dust; // 동굴 바위 머티리얼·지형 레이어도 흙 소리
             if (Has(n, "grass", "moss", "leaf", "lawn", "잔디", "풀")) return LandSurfaceType.Grass;
             if (Has(n, "wood", "plank", "log", "bridge", "crate", "barrel", "나무", "목재")) return LandSurfaceType.Wood;
-            if (Has(n, "stone", "rock", "cliff", "brick", "pebble", "boulder", "돌", "바위")) return LandSurfaceType.Stone;
+            if (Has(n, "stone", "rock", "cliff", "brick", "pebble", "boulder", "tile", "ruins", "floor", "iron", "돌", "바위")) return LandSurfaceType.Stone;
             return LandSurfaceType.Auto;
         }
 
@@ -216,6 +231,7 @@ namespace VaroGO.Client
                 case LandSurfaceType.Wood: p = wood; break;
                 case LandSurfaceType.MagicRed: p = magicRed; break;
                 case LandSurfaceType.MagicBlue: p = magicBlue; break;
+                case LandSurfaceType.MagicTimed: p = magicBlue; break;
             }
             return p != null ? p : dust;
         }

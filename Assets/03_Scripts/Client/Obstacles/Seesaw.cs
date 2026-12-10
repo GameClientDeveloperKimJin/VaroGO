@@ -56,8 +56,8 @@ namespace VaroGO.Client
         [SerializeField, Min(0.1f)] float fallSteerAccel = 20f;
         [Tooltip("이 높이(m) 이상에서 떨어져 밟아야 발동한다. 0.8 = 제자리 점프로도 발동, 걸어 올라오면 발동 안 함")]
         [SerializeField] float minDropHeight = 0.8f;
-        [Tooltip("밟은 뒤 날아가기까지 지연 (초)")]
-        [SerializeField] float launchDelay = 0.05f;
+        [Tooltip("밟은 뒤 날아가기까지 지연 (초). 2026-12-09 KJ: 0 = 지연 없음 (밟은 PC는 바로 판이 튕기고, 날아갈 사람 PC는 네트워크 신호가 오는 즉시)")]
+        [SerializeField, Min(0f)] float launchDelay = 0f;
         [Tooltip("오프라인 혼자 테스트용: 날아가는 쪽 끝에 아무도 없으면, 높은 쪽 끝을 밟은 사람이 대신 날아간다 (온라인에는 영향 없음)")]
         [SerializeField] bool offlineSoloSelfLaunch = true;
 
@@ -80,7 +80,9 @@ namespace VaroGO.Client
         [Tooltip("포물선 미리보기의 착지 높이 (이 오브젝트 기준, m)")]
         [SerializeField] float previewLandingHeight = 1f;
 
-        const float FireWindow = 0.5f;      // 켜진 뒤 이 시간 안에 본 PC만 날린다 (늦게 들어온 PC는 날리지 않음)
+        const float FireWindow = 0.5f;
+        const float PredictWindow = 2f;     // 밟은 PC가 미리 튕긴 뒤 이 시간 안에 온 켜짐 신호는 같은 발사로 본다
+        double predictedAt = double.NegativeInfinity;      // 켜진 뒤 이 시간 안에 본 PC만 날린다 (늦게 들어온 PC는 날리지 않음)
         const float ColliderSwapDelay = 0.15f;
         const double StomperGrace = 1.0;    // 밟고 이 시간 안에 온 발사 신호에선 밟은 사람을 날리지 않는다
 
@@ -246,6 +248,8 @@ namespace VaroGO.Client
             soloBack = TwoWay && flipped; // 날아갈 사람이 서는 끝 (뒤 끝인가)
             localStompAt = Time.timeAsDouble;
             state.RequestSet(true, SwitchStates.LocalRole);
+            // 밟은 PC는 신호 왕복을 기다리지 않고 바로 판을 튕긴다 (2026-12-09 KJ: 딜레이 제거). 날아갈 사람은 각자 PC가 신호를 받는 즉시 날아감
+            if (launchDelay <= 0f && GameServices.IsOnline) { predictedAt = Time.timeAsDouble; Fire(); }
         }
 
         bool AnyoneIn(Collider zone)
@@ -294,8 +298,14 @@ namespace VaroGO.Client
             double since = SwitchStates.Now - onTime;
             if (since < launchDelay) return;
             handledOnTime = onTime;
+            // 밟은 PC가 이미 미리 튕겼으면 이번 신호는 건너뜀 (두 번 뒤집기 방지)
+            if (Time.timeAsDouble - predictedAt < PredictWindow) { predictedAt = double.NegativeInfinity; return; }
             if (since > launchDelay + FireWindow) return;
+            Fire();
+        }
 
+        void Fire()
+        {
             // 양방향: 이번 발사 방향 = 지금 내려가 있던 끝 쪽. 발사 뒤 판은 뒤집힌 채 남는다
             bool back = TwoWay && flipped;
             Collider stomped = ActiveJumpZone;

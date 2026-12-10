@@ -7476,6 +7476,7 @@ GameObject:
   - component: {fileID: 12434569}
   - component: {fileID: 12434568}
   - component: {fileID: 12434567}
+  - component: {fileID: 12434570}
   m_Layer: 0
   m_Name: Branch_Rejoin_1
   m_TagString: Untagged
@@ -7576,6 +7577,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 12434565}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &12434570
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 12434565}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &12623618
 GameObject:
   m_ObjectHideFlags: 0
@@ -33408,6 +33422,7 @@ GameObject:
   - component: {fileID: 95187761}
   - component: {fileID: 95187760}
   - component: {fileID: 95187759}
+  - component: {fileID: 95187762}
   m_Layer: 0
   m_Name: Branch_Rejoin_2
   m_TagString: Untagged
@@ -33508,6 +33523,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 95187757}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &95187762
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 95187757}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &95419886
 GameObject:
   m_ObjectHideFlags: 0
@@ -34546,6 +34574,7 @@ GameObject:
   - component: {fileID: 100533454}
   - component: {fileID: 100533453}
   - component: {fileID: 100533452}
+  - component: {fileID: 100533455}
   m_Layer: 0
   m_Name: Dead_Log
   m_TagString: Untagged
@@ -34646,6 +34675,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 100533450}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &100533455
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100533450}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1001 &101271882
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -35904,6 +35946,9 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2232116273894843465, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1629547554}
     - targetCorrespondingSourceObject: {fileID: 2462661149339471913, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
       insertIndex: -1
       addedObject: {fileID: 762678924}
@@ -37862,6 +37907,7 @@ GameObject:
   - component: {fileID: 125929461}
   - component: {fileID: 125929460}
   - component: {fileID: 125929459}
+  - component: {fileID: 125929462}
   m_Layer: 0
   m_Name: Branch_Rejoin_2
   m_TagString: Untagged
@@ -37962,6 +38008,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 125929457}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &125929462
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 125929457}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1001 &126237184
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -47290,6 +47349,7 @@ GameObject:
   - component: {fileID: 158080836}
   - component: {fileID: 158080835}
   - component: {fileID: 158080834}
+  - component: {fileID: 158080837}
   m_Layer: 0
   m_Name: Branch_Rejoin_1
   m_TagString: Untagged
@@ -47390,6 +47450,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 158080832}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &158080837
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 158080832}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1001 &158207796
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -57172,8 +57245,8 @@ Transform:
   m_GameObject: {fileID: 192109140}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: 0.9998182, z: -0, w: 0.019070221}
-  m_LocalPosition: {x: -41.553772, y: -2.3833523, z: 272.50024}
-  m_LocalScale: {x: 19, y: 11, z: 1}
+  m_LocalPosition: {x: -42.18, y: -18.539, z: 272.48}
+  m_LocalScale: {x: 19.4313, y: 43.309925, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1932365248}
@@ -66931,6 +67004,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 258974055}
   m_Mesh: {fileID: 407167489113308669, guid: 07d4f1fc7a206f54c8f8c61d62f00f09, type: 3}
+--- !u!1 &259031696 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2232116273894843465, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
+  m_PrefabInstance: {fileID: 1343924103}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &259435853
 GameObject:
   m_ObjectHideFlags: 0
@@ -93847,6 +93925,7 @@ GameObject:
   - component: {fileID: 406492444}
   - component: {fileID: 406492443}
   - component: {fileID: 406492442}
+  - component: {fileID: 406492445}
   m_Layer: 0
   m_Name: Branch_Rejoin_2
   m_TagString: Untagged
@@ -93947,6 +94026,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 406492440}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &406492445
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 406492440}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &406764557
 GameObject:
   m_ObjectHideFlags: 0
@@ -98958,6 +99050,7 @@ GameObject:
   - component: {fileID: 441204464}
   - component: {fileID: 441204463}
   - component: {fileID: 441204462}
+  - component: {fileID: 441204465}
   m_Layer: 0
   m_Name: Branch_Rejoin_0
   m_TagString: Untagged
@@ -99058,6 +99151,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 441204460}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &441204465
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 441204460}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &442407207
 GameObject:
   m_ObjectHideFlags: 0
@@ -105879,6 +105985,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.GoalZone
   stateObject: {fileID: 491408529}
   stateSource: {fileID: 0}
+  requiredRole: 0
+  centerRadius: 0
 --- !u!65 &491408532
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -109679,6 +109787,7 @@ GameObject:
   - component: {fileID: 519559650}
   - component: {fileID: 519559649}
   - component: {fileID: 519559648}
+  - component: {fileID: 519559651}
   m_Layer: 0
   m_Name: Branch_Rejoin_0
   m_TagString: Untagged
@@ -109779,6 +109888,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 519559646}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &519559651
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519559646}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1001 &521391744
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -112915,6 +113037,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 539735139}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &539748385 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3925028373476811738, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
+  m_PrefabInstance: {fileID: 1534647441}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &540207720
 GameObject:
   m_ObjectHideFlags: 0
@@ -116636,6 +116763,7 @@ GameObject:
   - component: {fileID: 566215533}
   - component: {fileID: 566215532}
   - component: {fileID: 566215531}
+  - component: {fileID: 566215534}
   m_Layer: 0
   m_Name: Branch_Rejoin_1
   m_TagString: Untagged
@@ -116736,6 +116864,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 566215529}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &566215534
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 566215529}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!4 &566353679 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 93519633269748932, guid: 8b090d34a77e1434cb50f03822691220, type: 3}
@@ -137623,6 +137764,7 @@ GameObject:
   - component: {fileID: 628508738}
   - component: {fileID: 628508737}
   - component: {fileID: 628508736}
+  - component: {fileID: 628508739}
   m_Layer: 0
   m_Name: Dead_Log
   m_TagString: Untagged
@@ -137723,6 +137865,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 628508734}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &628508739
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 628508734}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1001 &629585201
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -149617,6 +149772,9 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3925028373476811738, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1052368826}
     - targetCorrespondingSourceObject: {fileID: 411219672384348105, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 403209537}
@@ -154959,6 +155117,9 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1183748745245403372, guid: 72b1a91ecb7e53243a6c724421d8abd8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 958820477}
     - targetCorrespondingSourceObject: {fileID: 1231599228206100443, guid: 72b1a91ecb7e53243a6c724421d8abd8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 775495889}
@@ -156578,7 +156739,10 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1678004375081268780, guid: c479ed5bba2c8a54c9bb9215d5ad02b2, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1931094723}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6426907080250564129, guid: c479ed5bba2c8a54c9bb9215d5ad02b2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1737527614}
   m_SourcePrefab: {fileID: 100100000, guid: c479ed5bba2c8a54c9bb9215d5ad02b2, type: 3}
 --- !u!4 &722570205 stripped
 Transform:
@@ -156724,6 +156888,7 @@ GameObject:
   - component: {fileID: 723108050}
   - component: {fileID: 723108049}
   - component: {fileID: 723108048}
+  - component: {fileID: 723108051}
   m_Layer: 0
   m_Name: Dead_Log
   m_TagString: Untagged
@@ -156824,6 +156989,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 723108046}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &723108051
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 723108046}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1001 &723314987
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -158917,7 +159095,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3925028373476811738, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 932944847}
   m_SourcePrefab: {fileID: 100100000, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
 --- !u!4 &736895171 stripped
 Transform:
@@ -171354,6 +171535,7 @@ GameObject:
   - component: {fileID: 842226080}
   - component: {fileID: 842226079}
   - component: {fileID: 842226078}
+  - component: {fileID: 842226081}
   m_Layer: 0
   m_Name: Branch_Rejoin_0
   m_TagString: Untagged
@@ -171454,6 +171636,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 842226076}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &842226081
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 842226076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1001 &843734295
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -171577,6 +171772,7 @@ GameObject:
   - component: {fileID: 843957859}
   - component: {fileID: 843957858}
   - component: {fileID: 843957857}
+  - component: {fileID: 843957860}
   m_Layer: 0
   m_Name: Branch_Rejoin_2
   m_TagString: Untagged
@@ -171677,6 +171873,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 843957855}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &843957860
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 843957855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1001 &844114820
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -172287,6 +172496,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 847017366}
+  - component: {fileID: 847017367}
   m_Layer: 0
   m_Name: Z3_Rails
   m_TagString: Untagged
@@ -172361,6 +172571,19 @@ Transform:
   - {fileID: 497816134}
   m_Father: {fileID: 688035293}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &847017367
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 847017365}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &848608575
 GameObject:
   m_ObjectHideFlags: 0
@@ -172473,6 +172696,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 848608575}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &849197508 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2232116273894843465, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
+  m_PrefabInstance: {fileID: 1597181622}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &849586236
 GameObject:
   m_ObjectHideFlags: 0
@@ -176202,6 +176430,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 874127651}
+  - component: {fileID: 874127652}
   m_Layer: 0
   m_Name: Timber_Bridge
   m_TagString: Untagged
@@ -176225,6 +176454,19 @@ Transform:
   - {fileID: 730632683}
   m_Father: {fileID: 1638701838}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &874127652
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 874127650}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1001 &876567719
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -177485,6 +177727,9 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5225216911254717224, guid: 5192883c7b4123747931a4b8903188ad, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1851553785}
     - targetCorrespondingSourceObject: {fileID: 2774302899170760714, guid: 5192883c7b4123747931a4b8903188ad, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7262117}
@@ -184565,6 +184810,24 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4258162173628987783, guid: 8269712999bd165468102c177b0df233, type: 3}
   m_PrefabInstance: {fileID: 395477758}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &932944844 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3925028373476811738, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
+  m_PrefabInstance: {fileID: 736895170}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &932944847
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 932944844}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &933100967
 GameObject:
   m_ObjectHideFlags: 0
@@ -189404,6 +189667,24 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 958803697}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &958820474 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1183748745245403372, guid: 72b1a91ecb7e53243a6c724421d8abd8, type: 3}
+  m_PrefabInstance: {fileID: 715330817}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &958820477
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 958820474}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &959025011
 GameObject:
   m_ObjectHideFlags: 0
@@ -193604,6 +193885,7 @@ GameObject:
   - component: {fileID: 986779009}
   - component: {fileID: 986779008}
   - component: {fileID: 986779007}
+  - component: {fileID: 986779010}
   m_Layer: 0
   m_Name: Branch_Rejoin_0
   m_TagString: Untagged
@@ -193704,6 +193986,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 986779005}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &986779010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 986779005}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1001 &986792171
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -197629,6 +197924,7 @@ GameObject:
   - component: {fileID: 1013798367}
   - component: {fileID: 1013798366}
   - component: {fileID: 1013798365}
+  - component: {fileID: 1013798368}
   m_Layer: 0
   m_Name: Branch_Rejoin_1
   m_TagString: Untagged
@@ -197729,6 +198025,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1013798363}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1013798368
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1013798363}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1014286921
 GameObject:
   m_ObjectHideFlags: 0
@@ -200666,6 +200975,7 @@ GameObject:
   - component: {fileID: 1029353931}
   - component: {fileID: 1029353930}
   - component: {fileID: 1029353929}
+  - component: {fileID: 1029353932}
   m_Layer: 0
   m_Name: Branch_Rejoin_2
   m_TagString: Untagged
@@ -200766,6 +201076,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1029353927}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1029353932
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1029353927}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1029984700
 GameObject:
   m_ObjectHideFlags: 0
@@ -203252,6 +203575,24 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6115215350871174096, guid: 35aa51164e4699047b56367cd5f61a4f, type: 3}
   m_PrefabInstance: {fileID: 1048879294}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1052368823 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3925028373476811738, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
+  m_PrefabInstance: {fileID: 682070420}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1052368826
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1052368823}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!4 &1053870679 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: f2332008f6804aad9d94c147a022e976, type: 3}
@@ -205651,7 +205992,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3843048240345212904, guid: 64c222ab8da21044987ac65c57d5b710, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1562610979}
   m_SourcePrefab: {fileID: 100100000, guid: 64c222ab8da21044987ac65c57d5b710, type: 3}
 --- !u!4 &1069591514 stripped
 Transform:
@@ -221079,6 +221423,11 @@ MonoBehaviour:
   - neck.004
   - head
   headNodPhase: 0
+--- !u!1 &1198466164 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5180669553096737036, guid: 2d82f65a920944d4ba04bd84e2893af1, type: 3}
+  m_PrefabInstance: {fileID: 1210719377}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1198986854
 GameObject:
   m_ObjectHideFlags: 0
@@ -223335,13 +223684,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5180669553096737036, guid: 2d82f65a920944d4ba04bd84e2893af1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1210719386}
   m_SourcePrefab: {fileID: 100100000, guid: 2d82f65a920944d4ba04bd84e2893af1, type: 3}
 --- !u!4 &1210719378 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2578313093078192761, guid: 2d82f65a920944d4ba04bd84e2893af1, type: 3}
   m_PrefabInstance: {fileID: 1210719377}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1210719386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1198466164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1001 &1211713708
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -227540,6 +227905,7 @@ GameObject:
   - component: {fileID: 1244097649}
   - component: {fileID: 1244097648}
   - component: {fileID: 1244097647}
+  - component: {fileID: 1244097650}
   m_Layer: 0
   m_Name: Branch_Rejoin_2
   m_TagString: Untagged
@@ -227640,6 +228006,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1244097645}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1244097650
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1244097645}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1244215687
 GameObject:
   m_ObjectHideFlags: 0
@@ -241586,13 +241965,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2232116273894843465, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1343924107}
   m_SourcePrefab: {fileID: 100100000, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
 --- !u!4 &1343924104 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1563243027779993331, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
   m_PrefabInstance: {fileID: 1343924103}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1343924107
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 259031696}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &1345555399
 GameObject:
   m_ObjectHideFlags: 0
@@ -271900,6 +272295,7 @@ GameObject:
   - component: {fileID: 1456514407}
   - component: {fileID: 1456514406}
   - component: {fileID: 1456514405}
+  - component: {fileID: 1456514408}
   m_Layer: 0
   m_Name: Dead_Log
   m_TagString: Untagged
@@ -272000,6 +272396,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1456514403}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1456514408
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1456514403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &1456883918
 GameObject:
   m_ObjectHideFlags: 0
@@ -283021,6 +283430,9 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3925028373476811738, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1534647445}
     - targetCorrespondingSourceObject: {fileID: 411219672384348105, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1884158440}
@@ -283030,6 +283442,19 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4409956618974427488, guid: 4e4ba22e4ddbe1a45a00f3239393e14c, type: 3}
   m_PrefabInstance: {fileID: 1534647441}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1534647445
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 539748385}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &1534898838
 GameObject:
   m_ObjectHideFlags: 0
@@ -285236,6 +285661,7 @@ GameObject:
   - component: {fileID: 1549863235}
   - component: {fileID: 1549863234}
   - component: {fileID: 1549863233}
+  - component: {fileID: 1549863236}
   m_Layer: 0
   m_Name: Branch_Rejoin_1
   m_TagString: Untagged
@@ -285336,6 +285762,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1549863231}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1549863236
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1549863231}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1551259061
 GameObject:
   m_ObjectHideFlags: 0
@@ -286728,6 +287167,24 @@ Transform:
   - {fileID: 1493652061}
   m_Father: {fileID: 1047004864}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1562610976 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3843048240345212904, guid: 64c222ab8da21044987ac65c57d5b710, type: 3}
+  m_PrefabInstance: {fileID: 1069591513}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1562610979
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1562610976}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &1562745061
 GameObject:
   m_ObjectHideFlags: 0
@@ -290928,13 +291385,29 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2232116273894843465, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1597181626}
   m_SourcePrefab: {fileID: 100100000, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
 --- !u!4 &1597181623 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1563243027779993331, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
   m_PrefabInstance: {fileID: 1597181622}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &1597181626
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 849197508}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &1597596795
 GameObject:
   m_ObjectHideFlags: 0
@@ -295728,6 +296201,24 @@ MonoBehaviour:
   squashVisual: {fileID: 0}
   squashAmount: 0.3
   squashTime: 0.25
+--- !u!1 &1629547551 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2232116273894843465, guid: ca6e6e2c3fea5f94c92a80d8c2dadcc6, type: 3}
+  m_PrefabInstance: {fileID: 114614807}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1629547554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1629547551}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &1629776834
 GameObject:
   m_ObjectHideFlags: 0
@@ -313786,6 +314277,7 @@ GameObject:
   - component: {fileID: 1689885296}
   - component: {fileID: 1689885295}
   - component: {fileID: 1689885294}
+  - component: {fileID: 1689885297}
   m_Layer: 0
   m_Name: Branch_Rejoin_0
   m_TagString: Untagged
@@ -313886,6 +314378,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1689885292}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1689885297
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1689885292}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1690341716
 GameObject:
   m_ObjectHideFlags: 0
@@ -318159,6 +318664,7 @@ GameObject:
   - component: {fileID: 1719375050}
   - component: {fileID: 1719375049}
   - component: {fileID: 1719375048}
+  - component: {fileID: 1719375051}
   m_Layer: 0
   m_Name: Branch_Rejoin_1
   m_TagString: Untagged
@@ -318259,6 +318765,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1719375046}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1719375051
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1719375046}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1719601999
 GameObject:
   m_ObjectHideFlags: 0
@@ -318795,7 +319314,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1183748745245403372, guid: 72b1a91ecb7e53243a6c724421d8abd8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2049898948}
   m_SourcePrefab: {fileID: 100100000, guid: 72b1a91ecb7e53243a6c724421d8abd8, type: 3}
 --- !u!4 &1723122451 stripped
 Transform:
@@ -321364,6 +321886,24 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1736669679}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1737527612 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6426907080250564129, guid: c479ed5bba2c8a54c9bb9215d5ad02b2, type: 3}
+  m_PrefabInstance: {fileID: 722570204}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1737527614
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1737527612}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &1738169843
 GameObject:
   m_ObjectHideFlags: 0
@@ -332463,6 +333003,7 @@ GameObject:
   - component: {fileID: 1814291863}
   - component: {fileID: 1814291862}
   - component: {fileID: 1814291861}
+  - component: {fileID: 1814291864}
   m_Layer: 0
   m_Name: Branch_Rejoin_0
   m_TagString: Untagged
@@ -332563,6 +333104,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1814291859}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1814291864
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1814291859}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1814941092
 GameObject:
   m_ObjectHideFlags: 0
@@ -338330,6 +338884,24 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1851530513}
   m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &1851553782 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5225216911254717224, guid: 5192883c7b4123747931a4b8903188ad, type: 3}
+  m_PrefabInstance: {fileID: 888410316}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1851553785
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1851553782}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1001 &1851697452
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -347803,6 +348375,7 @@ GameObject:
   - component: {fileID: 1917083653}
   - component: {fileID: 1917083652}
   - component: {fileID: 1917083651}
+  - component: {fileID: 1917083654}
   m_Layer: 0
   m_Name: Branch_Rejoin_0
   m_TagString: Untagged
@@ -347903,6 +348476,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1917083649}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1917083654
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1917083649}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1917239018
 GameObject:
   m_ObjectHideFlags: 0
@@ -355682,6 +356268,7 @@ GameObject:
   - component: {fileID: 1973598655}
   - component: {fileID: 1973598654}
   - component: {fileID: 1973598653}
+  - component: {fileID: 1973598656}
   m_Layer: 0
   m_Name: Branch_Rejoin_1
   m_TagString: Untagged
@@ -355782,6 +356369,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1973598651}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1973598656
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1973598651}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &1973600517
 GameObject:
   m_ObjectHideFlags: 0
@@ -364152,6 +364752,24 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2048698508}
   m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &2049898945 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1183748745245403372, guid: 72b1a91ecb7e53243a6c724421d8abd8, type: 3}
+  m_PrefabInstance: {fileID: 1723122450}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2049898948
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2049898945}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 4
 --- !u!1 &2049913744
 GameObject:
   m_ObjectHideFlags: 0
@@ -370611,6 +371229,7 @@ GameObject:
   - component: {fileID: 2102809017}
   - component: {fileID: 2102809016}
   - component: {fileID: 2102809015}
+  - component: {fileID: 2102809018}
   m_Layer: 0
   m_Name: Branch_Rejoin_2
   m_TagString: Untagged
@@ -370711,6 +371330,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2102809013}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &2102809018
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2102809013}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 585eed51e87ff8347906e8b8a3eb5c34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.LandSurface
+  type: 3
 --- !u!1 &2103055821
 GameObject:
   m_ObjectHideFlags: 0

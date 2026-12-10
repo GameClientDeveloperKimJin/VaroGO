@@ -197,6 +197,7 @@ namespace VaroGO.Client
         readonly Dictionary<PlayerController, float> stunUntil = new Dictionary<PlayerController, float>();
         readonly Dictionary<PlayerController, Animator> animators = new Dictionary<PlayerController, Animator>();
         readonly Dictionary<PlayerController, bool> animBlock = new Dictionary<PlayerController, bool>();
+        readonly HashSet<PlayerController> needRepress = new HashSet<PlayerController>();
         sealed class Push { public int slot, seq; public float until, lat; public Transform carrier; }
         readonly Dictionary<PlayerController, Push> pushes = new Dictionary<PlayerController, Push>();
         float lastSeenPlayers;
@@ -694,6 +695,7 @@ namespace VaroGO.Client
                 bool eNow = rdr != null && rdr.InteractHeld && !PlayerInputReader.Blocked;
                 prevInteract.TryGetValue(p, out bool ePrev);
                 prevInteract[p] = eNow;
+                if (!eNow) needRepress.Remove(p);
                 var role = RoleOf(p);
 
                 if (stunUntil.TryGetValue(p, out float su) && Time.time >= su) stunUntil.Remove(p);
@@ -740,7 +742,7 @@ namespace VaroGO.Client
                 if (near)
                 {
                     InteractPrompt.Show(p, p.transform.position + Vector3.up * 2.3f, braceLabel);
-                    if (eNow) { StartGuard(p); continue; }
+                    if (eNow && !needRepress.Contains(p)) { StartGuard(p); continue; } // E 한 번에 돌 하나 (2026-12-09 KJ)
                 }
 
                 // 맞음 (막지 않음). 회피 지점 안·잠깐 무적·매달림이면 안 맞는다
@@ -817,7 +819,17 @@ namespace VaroGO.Client
                 if (Time.time >= hitStopUntil) g.carrier.position = TopPos + Down * (rockS + c.rockRadius - 0.1f) + Side * g.lat;
                 float left = c.maxHoldDuration - (float)(now - s.PhaseStart(g.slot));
                 if (left <= 0f) { int slot = g.slot, seq = g.seq; s.RequestRelease(slot, role, seq, true); EndGuard(p, false, true); StartPush(p, slot, seq); return; } // 가드 브레이크
-                if (!held || dodge || p.IsDead) { s.RequestRelease(g.slot, role, g.seq, false); EndGuard(p, true, false); return; } // 놓기 → 비킴
+                if (dodge || p.IsDead) { s.RequestRelease(g.slot, role, g.seq, false); EndGuard(p, !p.IsDead, false); return; } // 스페이스 → 옆으로 비킴
+                if (!held)
+                {
+                    // E를 뗌 → 돌이 다시 굴러가며 그대로 밀고 내려간다 (통과 금지, 2026-12-09 KJ)
+                    int slot = g.slot, seq = g.seq;
+                    s.RequestRelease(slot, role, seq, false);
+                    EndGuard(p, false, false);
+                    hitUntil[p] = Time.time + c.pushTime + c.hitCooldown;
+                    StartPush(p, slot, seq);
+                    return;
+                }
                 return;
             }
             // 버티던 돌이 파트너에게 밀려 떨어짐(또는 다른 이유로 끝남) → 바로 자세 풀기 (E를 계속 누르고 있으면 다음 돌을 또 버틸 수 있다)
@@ -833,6 +845,7 @@ namespace VaroGO.Client
             if (!guards.TryGetValue(p, out var g)) return;
             guards.Remove(p);
             if (p == null) return;
+            if (g.carrier != null) needRepress.Add(p); // 돌 하나를 붙잡았으면 E를 뗐다 다시 눌러야 다음 돌을 막는다
             SetAnimBool(p, RockBlockHash, false);
             if (g.carrier != null && p.Seat == g.carrier) p.SetSeat(null);
             if (g.carrier != null) Destroy(g.carrier.gameObject);

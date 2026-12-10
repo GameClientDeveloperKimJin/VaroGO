@@ -47,9 +47,9 @@ namespace VaroGO.Client
         public float blockCatchRadius = 2f;
         [Tooltip("버티기 게이지가 이 비율 아래면 돌이 크게 떨리고 경고 (파트너에게 '빨리 숨어!')")]
         [Range(0f, 1f)] public float holdWarnRatio = 0.3f;
-        [Tooltip("놓을 때(E 떼기·Space) 옆으로 비키는 거리 (m). 돌이 지나가는 동안 잠깐 안 맞는다")]
+        [Tooltip("Space로 비킬 때 옆으로 비키는 거리 (m). E를 떼면 비키지 않고 돌에 밀려 내려간다 (2026-12-09)")]
         public float releaseDodge = 1.2f;
-        [Tooltip("놓은 뒤 돌에 안 맞는 시간 (초)")]
+        [Tooltip("Space로 비킨 뒤 돌에 안 맞는 시간 (초)")]
         public float releaseImmunity = 1.2f;
         [Tooltip("붙잡는 순간 돌·막는 사람만 잠깐 멈칫 (초, 게임 시간은 그대로)")]
         public float catchHitStop = 0.05f;
