@@ -8,7 +8,7 @@ namespace VaroGO.Client
     /// Stage2 Z3 방패 (2026-12-09). E 줍기 / G 내려놓기. 던질 수 없다. 든 채로 점프·턱 매달리기·엎드려 기어가기 가능.
     /// - 2개라 두 사람이 하나씩 들 수 있다 (2026-12-09 "한 명만" 규칙 삭제). 방패를 든 동안은 상자 등 다른 물건을 못 든다(물건은 하나만).
     /// - 든 사람 앞의 방패 판을 지나는 불화살은 멈춘다 (ArrowLauncher가 BlocksSegment로 묻는다). 뒤에 붙어 선 파트너도 가려진다.
-    /// - 엎드리면 등에 붙고 막지 않는다. 일어나면 다시 앞으로.
+    /// - 엎드리면 등에 붙고 막지 않으며, 모든 화면에서 숨긴다(2026-12-10, 큰 방패가 머리를 뚫어 보이지 않게). 일어나면 다시 앞으로.
     /// - 2층 꽂는 곳에서 E = 꽂기 (Z3Armory). 꽂힌 방패는 그 자리에 고정.
     /// 어디에 붙는지는 든 사람의 위치·방향·엎드림(모두 이미 동기화됨)으로 모든 PC가 같게 계산한다.
     /// </summary>
@@ -16,7 +16,7 @@ namespace VaroGO.Client
     {
         [Header("막는 판 (든 사람 기준)")]
         [Tooltip("판 크기: 폭, 높이 (m)")]
-        [SerializeField] Vector2 plateSize = new Vector2(1.4f, 2.0f); // 2026-12-09 키에 맞춘 막는 판. 보이는 방패는 0.67×1.3m(팀 테스트로 2/3)지만 판은 그대로
+        [SerializeField] Vector2 plateSize = new Vector2(1.4f, 2.0f); // 2026-12-09 키에 맞춘 막는 판 (보이는 방패 1.0×1.95m, 2026-12-10 원래 크기로 되돌림)
         [Tooltip("판 가운데가 발보다 이만큼 위 (m)")]
         [SerializeField] float plateHeight = 1.0f;
         [Tooltip("판이 몸 중심보다 이만큼 앞 (m)")]
@@ -39,7 +39,7 @@ namespace VaroGO.Client
         Z3Armory armory;
         int index = -1;
         Renderer[] renderers;
-        bool shadowOnly;
+        bool hiddenProne;
         bool wasLocked;
 
         public int Index => index;
@@ -143,16 +143,17 @@ namespace VaroGO.Client
             UpdateFirstPersonHide();
         }
 
-        // 내가 엎드린 1인칭 화면에서는 내 몸처럼 그림자만 (ProneFirstPersonCamera와 같은 규칙)
+        // 2026-12-10 팀 피드백: 든 사람이 엎드린 동안은 모든 PC에서 방패를 숨긴다(그림자까지). 큰 방패가 엎드린 머리를 뚫어 보이지 않게.
+        // IsProne은 원격 캐릭터도 동기화된 값이라 양쪽 화면이 같다. 숨기는 건 겉모습뿐(엎드리면 원래 막지 않음, BlocksSegment)
         void UpdateFirstPersonHide()
         {
             var h = Holder;
             var holder = h != PlayerRole.None ? PlayerController.FindByRole(h) : null;
-            bool want = holder != null && holder.IsLocal && holder.IsProne;
-            if (want == shadowOnly || renderers == null) return;
-            shadowOnly = want;
+            bool want = holder != null && holder.IsProne;
+            if (want == hiddenProne || renderers == null) return;
+            hiddenProne = want;
             foreach (var r in renderers)
-                if (r != null) r.shadowCastingMode = want ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+                if (r != null) r.enabled = !want;
         }
 
         void OnDrawGizmosSelected()

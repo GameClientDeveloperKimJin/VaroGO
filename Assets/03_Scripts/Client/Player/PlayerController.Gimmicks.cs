@@ -1546,6 +1546,59 @@ namespace VaroGO.Client
             at = float.NegativeInfinity;
             return true;
         }
+
+        // 원격 부활 연출 보류 (2026-12-11 온라인 "부활 2번" 수정).
+        // 상대 PC에서 죽음 값(Dead)은 최신값으로 바로 읽히지만 위치는 보간 때문에 약 0.4초 늦게 따라온다.
+        // 그래서 Respawned를 바로 내면 죽은 자리(용암 속 등)에서 모델이 다시 보이고 튀어나옴·반짝이·소리가 난 뒤
+        // 체크포인트로 또 나타났다. 위치가 실제로 옮겨지거나(RemoteRespawnMinMove 이상) RemoteRespawnMaxWait가 지나면 그때 낸다.
+        // 상태(remoteDead 등)는 ApplyRemoteGimmickEvent에서 바로 바꾸고, 연출 이벤트만 미룬다.
+        const float RemoteRespawnMinMove = 1.5f, RemoteRespawnMaxWait = 0.6f;
+        bool remoteRespawnPending, remoteLandAfterRespawn;
+        Vector3 remoteRespawnFrom;
+        float remoteRespawnSince;
+
+        void HoldRemoteRespawn()
+        {
+            remoteRespawnPending = true;
+            remoteLandAfterRespawn = false;
+            remoteRespawnFrom = transform.position;
+            remoteRespawnSince = Time.time;
+        }
+
+        void FlushRemoteRespawn()
+        {
+            remoteRespawnPending = false;
+            Raise(PlayerEvent.Respawned);
+            if (remoteLandAfterRespawn) { remoteLandAfterRespawn = false; Raise(PlayerEvent.Landed); }
+        }
+
+        // 온라인 내 캐릭터: 부활은 틱 밖 순간이동이라 다음 틱에 확정되기 전 한 프레임쯤 화면(모델·카메라)이 죽은 자리에 머문다.
+        // 그 프레임에 모델이 보이고 부활 소리가 멀리서(카메라 기준 수백 m) 재생됐다 (2026-12-11 측정).
+        // 부활 연출(모델 다시 보이기·소리·반짝이)은 자리가 맞은 뒤 한다. Respawned 이벤트 자체(부활 직후 보호 등 로직)는 그대로 바로 난다.
+        const float RespawnSettleMaxWait = 0.3f;
+
+        public void AfterRespawnSettled(System.Action action)
+        {
+            if (!IsLocal || !GameServices.IsOnline || !isActiveAndEnabled) { action(); return; }
+            StartCoroutine(WaitRespawnSettled(transform.position, action));
+        }
+
+        System.Collections.IEnumerator WaitRespawnSettled(Vector3 target, System.Action action)
+        {
+            float until = Time.time + RespawnSettleMaxWait;
+            yield return null;
+            while (Time.time < until && (transform.position - target).sqrMagnitude > 0.25f) yield return null;
+            if (!dead) action(); // 그 사이 또 죽었으면 생략
+        }
+
+        // LateUpdate(Seat.cs): 네트워크 위치가 이번 프레임에 반영된 뒤 본다
+        void UpdateRemoteRespawnHold()
+        {
+            if (!remoteRespawnPending) return;
+            if (IsLocal) { remoteRespawnPending = false; return; }
+            bool moved = (transform.position - remoteRespawnFrom).sqrMagnitude >= RemoteRespawnMinMove * RemoteRespawnMinMove;
+            if (moved || Time.time - remoteRespawnSince >= RemoteRespawnMaxWait) FlushRemoteRespawn();
+        }
         public bool IsThrowCharging => throwCharging;
         public bool IsPushingNow => IsPushingObject;
 
@@ -1639,10 +1692,16 @@ namespace VaroGO.Client
 
         // 2026-12-10 팀 테스트: 발판에 실려 가기만 해도 달리는 모습이었다 → 발밑 발판이 실어 준 빠르기는 빼고 센다.
         // 발판 빠르기는 지금 시각 기준이고 원격 위치는 조금 늦게 오므로, 발판 위에서는 이 값(m/s) 아래를 0으로 본다 (출발·멈춤 때 다리 꿈틀거림 방지)
-        const float RemoteRideDeadZone = 0.3f;
+        const float RemoteRideDeadZone = 0.8f;  // 발판 위 원격: 부드럽게 한 남는 걸음이 이보다 작으면 서 있음 (걷기 6m/s, 2026-12-10 0.3→0.8)
+        const int RemoteLagSteps = 8;          // 늦음 후보: 0, 0.05, … 0.4초
+        float remoteRideWalk;
+        const double RemoteLagStep = 0.05;
 
         /// <summary>원격 캐릭터 애니용 수평 빠르기: 위치 변화 빠르기에서 발판이 실어 준 수평 빠르기를 뺀 크기 (테스트에서도 부른다)</summary>
-        public static float RemoteWalkSpeed(Vector3 displacement, float dt, Vector3 rideVelocity, bool onRide)
+        public static float RemoteWalkSpeed(Vector3 displacement, float dt, Vector3 rideVelocity, bool onRide) =>
+            RemoteWalkSpeed(displacement, dt, rideVelocity, onRide, RemoteRideDeadZone);
+
+        public static float RemoteWalkSpeed(Vector3 displacement, float dt, Vector3 rideVelocity, bool onRide, float deadZone)
         {
             if (dt <= 0f) return 0f;
             Vector3 v = displacement / dt;
@@ -1650,7 +1709,7 @@ namespace VaroGO.Client
             if (!onRide) return v.magnitude;
             rideVelocity.y = 0f;
             float walk = (v - rideVelocity).magnitude;
-            return walk < RemoteRideDeadZone ? 0f : walk;
+            return walk < deadZone ? 0f : walk;
         }
 
         void UpdateRemoteSpeed()
@@ -1674,7 +1733,19 @@ namespace VaroGO.Client
                 remoteVerticalSpeed = d.y / dt;
                 // 점프 중(올라가는 중)에는 발판 빠르기를 빼지 않는다 (내 캐릭터도 공중에서는 발판 이동을 받지 않는다)
                 bool onRide = ride != null && remoteVerticalSpeed <= 0.5f + Mathf.Max(0f, ride.GetVelocityAt(pos).y);
-                float v = RemoteWalkSpeed(d, dt, onRide ? ride.RiderVelocityAt(pos) : Vector3.zero, onRide);
+                // 원격 위치는 네트워크로 0.1~0.3초 늦게 온다 → 가속하는 발판(Z2 가로 발판 등)에서는 지금 시각의 발판 빠르기와 어긋나 걷는 것처럼 보였다.
+                // 늦음 0~0.3초 중 남는 걸음이 가장 작은 값을 쓴다 (실려 가기만 하면 거의 0, 실제로 걸으면 걸음 빠르기가 그대로 남는다) (2026-12-10 온라인 시험)
+                // 그래도 원격 위치가 프레임마다 조금씩 들쭉날쭉해 0.2~0.5로 튀었다(걷기 기준 0.1) → 발판 위에서는 남는 걸음을 먼저 부드럽게 한 뒤 0.8m/s 밑은 서 있는 것으로 본다
+                float v = RemoteWalkSpeed(d, dt, Vector3.zero, false);
+                if (onRide)
+                {
+                    float raw = float.MaxValue;
+                    for (int k = 0; k <= RemoteLagSteps; k++)
+                        raw = Mathf.Min(raw, RemoteWalkSpeed(d, dt, ride.RiderVelocityAt(pos, k * RemoteLagStep), true, 0f));
+                    remoteRideWalk = Mathf.Lerp(remoteRideWalk, raw, 1f - Mathf.Exp(-6f * dt));
+                    v = remoteRideWalk < RemoteRideDeadZone ? 0f : remoteRideWalk;
+                }
+                else remoteRideWalk = 0f;
                 if (v > tuning.moveSpeed * 4f) v = 0f; // 순간이동·부활은 달리기로 치지 않는다
                 remoteSpeed = Mathf.Lerp(remoteSpeed, v, 1f - Mathf.Exp(-15f * dt)); // 네트워크 보간 떨림 완화
             }

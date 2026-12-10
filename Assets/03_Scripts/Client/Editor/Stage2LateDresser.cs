@@ -558,6 +558,9 @@ namespace VaroGO.Client.EditorTools
             int torches = 0;
             // 2026-12-02 재설계 통로가 있으면 새 대피 홈 6개(Z7_Corridor/Markers/Refuge_*), 없으면 기존 홈 발판
             var corridor = root.Find("Z7_Narrowing_Roller_Ascent/Z7_Corridor/Markers");
+            // 2026-12-10 대피 홈 배치(A·B): 횃불은 Stage2Z7Corridor.BuildRefuges가 홈 묶음 안에 직접 만든다 (닫힌 홈 횃불이 같이 꺼지게)
+            bool refugeLayout = root.Find("Z7_Narrowing_Roller_Ascent/Z7_Corridor/Refuges") != null;
+            if (!refugeLayout)
             foreach (Transform t in corridor != null ? corridor : root.Find("Z7_Narrowing_Roller_Ascent/Z7_Refuges"))
             {
                 if (!System.Text.RegularExpressions.Regex.IsMatch(t.name, @"^Refuge_[LR]\d+$")) continue; // 홈 바닥 발판 / 홈 위치 표시
@@ -653,7 +656,12 @@ namespace VaroGO.Client.EditorTools
                     if (t.name == "Floating_Crystal" || (t.parent != null && t.parent.name == "Floating_Crystal") || (r.sharedMaterial != null && r.sharedMaterial.name == "Look_Crystal")) { r.sharedMaterial = mat; crystals++; }
                     else if ((t.name == "Ritual_Inlay" || (t.parent != null && t.parent.name == "Ritual_Inlay")) && rune != null) { r.sharedMaterial = rune; inlays++; }
                 }
-            log.AppendLine("Z8 마법의 돌, 수정 " + crystals + ", 금색 무늬 " + inlays);
+            // 떠 있는 수정 조각(꽃잎 3개): 마법의 돌이 떠오를 때 아래에 남아 몸통이 뚫고 지나가 보였다 → 끈다 (2026-12-10 사용자 결정 "꽃잎 삭제")
+            int petals = 0;
+            if (sanctum != null)
+                foreach (Transform t in sanctum.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "Floating_Crystal" && t.gameObject.activeSelf) { Undo.RecordObject(t.gameObject, "Z8 petals"); t.gameObject.SetActive(false); petals++; }
+            log.AppendLine("Z8 마법의 돌, 수정 " + crystals + " (꽃잎 끔 " + petals + "), 금색 무늬 " + inlays);
         }
     }
 }

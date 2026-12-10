@@ -6,7 +6,8 @@ namespace VaroGO.Client
     // Stage2 Z7 굴러오는 물건 하나 (바위·항아리·통·석상 조각·부러진 기둥·쇠붙이). DebrisCourse가 켜고 끈다.
     // 판정 주인 PC만 물리로 굴리고(중력·마찰·튀는 물리 재질), 다른 PC는 NetworkTransform 위치를 그대로 그린다.
     // 맞으면 기절 (사용자 결정 2026-12-04, 이전: 넉백). 기절 중 또 맞으면 그 사람만 체크포인트로. 색과 상관없이 둘 다 맞는다(보이는 것만 각자 색).
-    // 맞으면 넉백 (사용자 결정 2026-12-02: 시제품대로 — 2026-12-04 기절로 바뀜, 아래 넉백 값은 쓰지 않는다). 모든 물건은 엎드린 사람을 뛰어넘는다 (5단계 평가 1회차 사용자 결정: 엎드리기가 주된 회피).
+    // 맞으면 넉백 (사용자 결정 2026-12-02: 시제품대로 — 2026-12-04 기절로 바뀜, 아래 넉백 값은 쓰지 않는다).
+    // 2026-12-11 사용자 결정: 롤러는 턱에서만 튀고 나머지는 물리대로 구른다. 엎드린 사람을 뛰어넘는 동작·엎드림 무적은 없앴다 (엎드리기는 턱에서 튄 롤러 밑으로 피할 때만 쓸모).
     // 공중에 뜬 동안은 떨어질 자리에 롤러 모양 유령과 바닥 그림자를 보여 준다 (모든 PC가 같은 계산. 2026-12-04 2차 피드백: 원판 대신).
     // 2026-12-10 팀 테스트: 오르막 가로 턱(DebrisCourse.ridgeZ)에서 판정 주인 PC가 위로 튀게 한다 (턱 충돌체와는 부딪히지 않음).
     // 2026-12-09 빌드 테스트 피드백: 맞음 판정을 캐릭터 몸통(캡슐)과 물건 겉면 사이 거리로 바꾸고, 지나간 길도 검사한다.
@@ -26,15 +27,12 @@ namespace VaroGO.Client
         [SerializeField] float hitMarginBase = 0.08f;
         [Tooltip("맞음 여유에 물건 크기(m)마다 더하는 값 (큰 물건일수록 조금 넉넉하게)")]
         [SerializeField] float hitMarginPerSize = 0.04f;
+        [Tooltip("맞음 판정 겉면을 크기(m)마다 이만큼 안쪽으로 들인다. 충돌 원기둥은 가시 끝까지 꽉 차 있어(크기 1 기준 반지름 0.5, 드럼 몸통 약 0.38)\n가시 사이 빈 곳에 닿아도 맞았다 (2026-12-11 사용자 지적). 0.12면 여유를 더해 가시 중간 깊이(크기 3.5에서 축에서 약 1.55m)에 몸이 닿아야 맞는다")]
+        [SerializeField] float hitInsetPerSize = 0.12f;
         [Tooltip("넉백 수평 빠르기 = 물건 빠르기 × 이 값 (최소·최대로 자름)")]
         [SerializeField] float knockScale = 1.4f;
         [SerializeField] float knockMin = 5f, knockMax = 16f;
         [SerializeField] float knockUp = 4f;
-        [Tooltip("물건이 엎드린 사람 앞 이 거리(m)에서 뛰어오른다 (판정 주인 PC)")]
-        [SerializeField] float hopAheadDistance = 3f;
-        [SerializeField] float hopUpSpeed = 6f;
-        [Tooltip("뛰어오르는 빠르기에 크기(m)마다 더하는 값 (큰 물건이 더 높이 넘는다)")]
-        [SerializeField] float hopUpPerSize = 1.6f;
         [Tooltip("모양대로 만든 충돌체 (비우면 이 오브젝트의 모든 충돌체). 크기 기준인 원래 구·캡슐은 꺼 둔다")]
         [SerializeField] Collider[] shapeColliders = new Collider[0];
         [Tooltip("굴러가는 빠르기가 목표보다 느릴 때 비탈 아래로 미는 세기 (m/s², 판정 주인 PC)")]
@@ -43,11 +41,19 @@ namespace VaroGO.Client
         [SerializeField] float stuckSeconds = 2.5f;
 
         const float MaxRealSpeed = 40f; // 이보다 빠르면 순간이동으로 본다 (실제 롤러는 15m/s 안쪽)
+        // 크기 1일 때 롤러 축(로컬 Y) 길이: Roller_Collider 원기둥 높이 2 × 0.9. 유령(Ghost_Mesh·Footprint)도 같은 비율
+        public const float LengthAtScale1 = 1.8f;
+        float axisLength;       // 롤러 가로 길이 (m). 0이면 굵기와 같은 비율 (DebrisCourse가 알려 준다, 2026-12-11)
+
+        /// <summary>롤러 가로 길이를 굵기와 따로 정한다 (0 = 같은 비율). 모든 PC가 같은 값 (씬 값)</summary>
+        public void SetLength(float length, float mass = 0f) { axisLength = Mathf.Max(0f, length); fixedMass = Mathf.Max(0f, mass); }
+        float fixedMass;        // 롤러 무게 (kg). 0이면 크기로 계산 (2026-12-11)
+        Vector3 ScaleFor(float size) => axisLength > 0f ? new Vector3(size, axisLength / LengthAtScale1, size) : Vector3.one * size;
         Rigidbody body;
         Collider[] colliders;
         Vector3 home;
         Quaternion homeRot;
-        float born, lastHopAt;
+        float born;
         bool active, hop;
         bool leftHome;          // 방장이 아닌 PC: 켜진 뒤 위치가 보관 자리를 벗어났는가
         Vector3 lastPos, velocity;
@@ -128,7 +134,7 @@ namespace VaroGO.Client
             foreach (var c in colliders) if (c.enabled != solid) c.enabled = solid;
             bool kinematic = !authority || !on;
             if (body.isKinematic != kinematic) body.isKinematic = kinematic;
-            if (on && Mathf.Abs(transform.localScale.x - size) > 0.001f) transform.localScale = Vector3.one * size;
+            if (on && (transform.localScale - ScaleFor(size)).sqrMagnitude > 1e-6f) transform.localScale = ScaleFor(size);
             if (!on && authority && (transform.position - home).sqrMagnitude > 0.01f) transform.SetPositionAndRotation(home, homeRot);
         }
 
@@ -143,7 +149,7 @@ namespace VaroGO.Client
             dropping = false;
             hits.Clear();
             hasLastHitPos = false;
-            transform.localScale = Vector3.one * size;
+            transform.localScale = ScaleFor(size);
             body.isKinematic = false;
             body.useGravity = true;
             body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -151,7 +157,7 @@ namespace VaroGO.Client
             body.linearDamping = 0.015f;
             body.angularDamping = 0.025f;
             body.maxAngularVelocity = 30f;
-            body.mass = 35f * size * size * size;
+            body.mass = fixedMass > 0f ? fixedMass : 35f * size * size * size;
             foreach (var c in colliders) c.sharedMaterial = hopping ? bouncyMaterial : rollingMaterial;
             if (visual) visual.transform.localRotation = Quaternion.identity;
             body.position = position;
@@ -183,10 +189,21 @@ namespace VaroGO.Client
             IgnorePlayers();
             if (body.isKinematic || dropping) return;
             if (TryBeginDrop()) return;
+            KeepAxisAcross();
             IgnoreRidges();
             if (HopOverRidge()) return;
             KeepRolling();
-            HopOverProne();
+        }
+
+        // 판정 주인 PC: 길이를 따로 정한 롤러는 축(로컬 Y)을 늘 통로를 가로지르게(월드 X) 두고 그 축으로만 구르게 한다.
+        // 2026-12-11 싱글 테스트: 8.4m 롤러가 벽·다른 롤러에 부딪혀 세로로 돌면(최대 87°) 3m 낭떠러지에 다리처럼 걸쳐 뒤 롤러가 줄줄이 막혔다
+        void KeepAxisAcross()
+        {
+            if (axisLength <= 0f) return;
+            var up = transform.up;
+            var target = up.x >= 0f ? Vector3.right : Vector3.left;
+            if (Vector3.Angle(up, target) > 0.05f) body.rotation = Quaternion.FromToRotation(up, target) * body.rotation;
+            body.angularVelocity = target * Vector3.Dot(body.angularVelocity, target);
         }
 
         void IgnoreRidges()
@@ -267,14 +284,14 @@ namespace VaroGO.Client
         public void SetLandingMarker(Transform m) { landingMarker = m; }
 
         /// <summary>롤러 유령 배치: 바닥 점·법선, 롤러 축, 크기(지름). 유령의 로컬 X = 롤러 축, 로컬 Y = 바닥 법선.
-        /// 깜빡이지 않는다 (2026-12-05 피드백: 투명도 깜빡임 제거)</summary>
-        public static void PlaceGhost(Transform marker, Vector3 ground, Vector3 normal, Vector3 axis, float size)
+        /// 깜빡이지 않는다 (2026-12-05 피드백: 투명도 깜빡임 제거). length: 롤러 가로 길이 (0 = 굵기와 같은 비율)</summary>
+        public static void PlaceGhost(Transform marker, Vector3 ground, Vector3 normal, Vector3 axis, float size, float length = 0f)
         {
             axis = Vector3.ProjectOnPlane(axis, normal);
             if (axis.sqrMagnitude < 0.0001f) axis = Vector3.ProjectOnPlane(Vector3.right, normal);
             axis.Normalize();
             marker.SetPositionAndRotation(ground + normal * 0.03f, Quaternion.LookRotation(Vector3.Cross(axis, normal), normal));
-            marker.localScale = Vector3.one * size;
+            marker.localScale = length > 0f ? new Vector3(length / LengthAtScale1, size, size) : Vector3.one * size;
         }
 
         // 표시가 켜졌다 꺼졌다 하지 않게: 짧은 튐(공중 0.25초 미만)에는 켜지 않고,
@@ -301,7 +318,7 @@ namespace VaroGO.Client
                 {
                     show = true;
                     markerSeenAt = Time.time;
-                    PlaceGhost(landingMarker, point, normal, transform.up, transform.localScale.x); // 롤러 축 = 원기둥 충돌체의 로컬 Y
+                    PlaceGhost(landingMarker, point, normal, transform.up, transform.localScale.x, axisLength); // 롤러 축 = 원기둥 충돌체의 로컬 Y
                 }
                 else if (on && Time.time - markerSeenAt < MarkerHold) show = true;
             }
@@ -342,25 +359,6 @@ namespace VaroGO.Client
             }
         }
 
-        // 앞에 엎드린 사람이 있으면 뛰어올라 넘어간다 (모든 물건)
-        void HopOverProne()
-        {
-            if (Time.time - lastHopAt < 1f) return;
-            var v = body.linearVelocity; var flat = new Vector3(v.x, 0f, v.z);
-            if (flat.sqrMagnitude < 1f || Mathf.Abs(v.y) > 1.5f) return;
-            foreach (var pl in PlayerController.All)
-            {
-                if (pl == null || pl.IsDead || !pl.IsProne) continue;
-                var to = pl.transform.position - transform.position; to.y = 0f;
-                if (to.magnitude < hopAheadDistance + transform.localScale.x && Vector3.Dot(to.normalized, flat.normalized) > 0.6f)
-                {
-                    body.linearVelocity = new Vector3(v.x, hopUpSpeed + hopUpPerSize * transform.localScale.x, v.z);
-                    lastHopAt = Time.time;
-                    return;
-                }
-            }
-        }
-
         readonly Dictionary<PlayerController, CharacterController> capsules = new Dictionary<PlayerController, CharacterController>();
 
         // 각 PC가 자기 캐릭터만 판정한다 (매 화면 프레임).
@@ -376,12 +374,14 @@ namespace VaroGO.Client
             float speed = velocity.magnitude;
             if (speed <= minHitSpeed) return;
             float size = transform.localScale.x;
-            float margin = hitMarginBase + hitMarginPerSize * size;
+            float margin = hitMarginBase + hitMarginPerSize * size - hitInsetPerSize * size; // 음수면 몸이 판정 원기둥 안으로 그만큼 들어와야 맞음
+            // 롤러 양 끝(축 방향 끝면)은 가시가 없는 통짜 테두리라 들이지 않는다 (2026-12-11 밸런스 측정: 끝까지 들이면 판정 길이가 7.2 → 6.76m로 짧아짐)
+            float halfLength = axisLength > 0f ? axisLength * 0.5f : 0f;
             foreach (var pl in PlayerController.All)
             {
                 if (pl == null || !pl.IsLocal || pl.IsDead || pl.IsSeated) continue;
                 bool wasStunned = pl.IsStunned;
-                if (pl.IsProne) continue; // 엎드리면 모든 물건이 넘어간다
+                // 엎드려도 닿으면 맞는다 (2026-12-11 사용자 결정). 엎드린 몸은 충돌 캡슐이 낮아져 턱에서 튄 롤러 밑으로만 피한다
                 if (hits.TryGetValue(pl, out float t) && Time.time - t < 1f) continue;
 
                 if (!capsules.TryGetValue(pl, out var cc) || cc == null) capsules[pl] = cc = pl.GetComponent<CharacterController>();
@@ -399,7 +399,9 @@ namespace VaroGO.Client
                     float d = Vector3.Distance(onBody, c.ClosestPoint(onBody));
                     if (d < distance) distance = d;
                 }
-                bool touch = distance <= bodyRadius + margin;
+                float useMargin = margin;
+                if (halfLength > 0f && Mathf.Abs(Vector3.Dot(onBody - center, transform.up)) > halfLength - bodyRadius) useMargin = hitMarginBase;
+                bool touch = distance <= bodyRadius + useMargin;
                 // ② 지나간 길 (한 프레임에 반지름의 절반 넘게 움직였을 때만. 물건을 구로 보고 조금 작게 잡는다)
                 if (!touch && (center - from).sqrMagnitude > size * size * 0.0625f)
                 {

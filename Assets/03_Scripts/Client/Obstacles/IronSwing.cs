@@ -23,10 +23,53 @@ namespace VaroGO.Client
         [Tooltip("켜면 위에 선 사람을 싣고 간다. 끄면 좌우로는 싣지 않아, 가만히 서 있으면 발판이 발밑에서 빠져나간다 (위아래는 따라간다)")]
         [SerializeField] bool carryRiders = true;
 
-        public override Vector3 RiderVelocityAt(Vector3 worldPoint)
+        // 2026-12-10 팀 피드백: 발판 움직임에 따라 약한 방향 힘을 받게 (여러 방식 시험 → 사용자가 고름). carryRiders가 꺼져 있을 때만 쓴다.
+        public enum RiderForce
         {
+            Off,            // 힘 없음 (2026-12-09 결정: 발판이 발밑에서 빠져나감)
+            Carry,          // A: 서 있는 동안 발판 좌우 이동의 일부만 싣고 간다
+            Momentum,       // B: 서 있을 땐 그대로, 떠나는(점프·걸어 나감) 순간 발판 속도 일부를 받아 공중에서 줄어든다
+            CarryMomentum,  // C: A + B
+            Inertia,        // D: 발판이 빨라지거나 느려질 때 반대쪽으로 밀린다 (흔들림 끝에서 가장 셈)
+        }
+        [Tooltip("발판이 위에 선 사람에게 주는 좌우 힘 방식 (carryRiders가 꺼져 있을 때)")]
+        [SerializeField] RiderForce riderForce = RiderForce.CarryMomentum; // 2026-12-11 사용자 결정: C (마리오·셀레스트처럼 뛰면 그네 속도를 받는다)
+        [Tooltip("A·C: 서 있는 동안 싣고 가는 비율 (0 = 안 실음, 1 = 다 실음)")]
+        [SerializeField, Range(0f, 1f)] float carryFraction = 0.5f; // 2026-12-11 사용자 결정 50%
+        [Tooltip("B·C: 떠날 때 받는 발판 속도 비율")]
+        [SerializeField, Range(0f, 1.5f)] float leaveFraction = 1.0f; // 2026-12-11 사용자 결정 100% (다른 게임 표준)
+        [Tooltip("D: 발판 가속도에 곱하는 값 (클수록 세게 밀림)")]
+        [SerializeField, Range(0f, 0.5f)] float inertiaFactor = 0.35f; // 2026-12-11 0.12 → 0.35
+
+        RiderForce Mode => riderForce;
+
+        public override Vector3 RiderVelocityAt(Vector3 worldPoint, double lag)
+        {
+            Vector3 v = GetVelocityAt(worldPoint, lag);
+            if (carryRiders) return v;
+            var h = new Vector3(v.x, 0f, v.z);
+            var result = new Vector3(0f, v.y, 0f);
+            switch (Mode)
+            {
+                case RiderForce.Carry:
+                case RiderForce.CarryMomentum:
+                    result += h * carryFraction;
+                    break;
+                case RiderForce.Inertia:
+                    var a = AccelerationAt(worldPoint);
+                    result += -new Vector3(a.x, 0f, a.z) * inertiaFactor;
+                    break;
+            }
+            return result;
+        }
+
+        public override Vector3 LeaveVelocityAt(Vector3 worldPoint)
+        {
+            if (carryRiders) return Vector3.zero;
+            var m = Mode;
+            if (m != RiderForce.Momentum && m != RiderForce.CarryMomentum) return Vector3.zero;
             Vector3 v = GetVelocityAt(worldPoint);
-            return carryRiders ? v : new Vector3(0f, v.y, 0f);
+            return new Vector3(v.x, 0f, v.z) * leaveFraction;
         }
 
         Vector3 Anchor(int i) => originPos + anchorOffsets[i];

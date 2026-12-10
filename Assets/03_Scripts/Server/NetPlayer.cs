@@ -157,6 +157,10 @@ namespace VaroGO.Net
             hasPendingTeleport = true;
             pendingPosition = position;
             pendingRotation = transform.rotation;
+            // 2026-12-11: 다음 틱까지 기다리는 사이 이번 프레임 화면 보간이 예전 자리(죽은 곳)를 보여 줘서
+            // 부활한 모델이 한 프레임 죽은 자리에 나타나고, 카메라도 거기 머물러 내 부활 소리가 멀리서 재생됐다.
+            // 보간만 지금 끊는다. 확정은 그대로 다음 틱 ApplyPendingTeleport가 한다
+            netTransform.Teleport(position, transform.rotation);
         }
 
         void ApplyPendingTeleport()

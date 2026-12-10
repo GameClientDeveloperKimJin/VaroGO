@@ -24,6 +24,11 @@ namespace VaroGO.Client
 
         void SetPending(int i, int slot, float lane, float size, float dir, bool hop, double warnUntil);
         void SetActive(int slot, bool active, float size, bool hop);
+
+        // 대피 홈 배치 (2026-12-10, Z7RefugeLayout): 0 = 아직 없음, 1 = A, 2 = B. 처음은 무작위.
+        int RefugeLayout { get; }
+        /// <summary>둘 다 기절해 돌아갈 때 반대 배치로. 어느 PC에서 불러도 된다 (온라인은 방장에게 요청, 겹친 요청은 한 번만)</summary>
+        void RequestRefugeSwap();
     }
 
     public static class DebrisPending
@@ -42,6 +47,14 @@ namespace VaroGO.Client
 
         public bool Ready => true;
         public bool IsAuthority => true;
+        public int RefugeLayout { get; private set; } = UnityEngine.Random.value < 0.5f ? 1 : 2;
+        float nextSwap;
+        public void RequestRefugeSwap()
+        {
+            if (UnityEngine.Time.time < nextSwap) return;
+            nextSwap = UnityEngine.Time.time + 3f;
+            RefugeLayout = RefugeLayout == 1 ? 2 : 1;
+        }
         public int ActiveMask { get; private set; }
         public int HopMask { get; private set; }
         public float SizeOf(int slot) => slot >= 0 && slot < sizes.Length ? sizes[slot] : 1f;

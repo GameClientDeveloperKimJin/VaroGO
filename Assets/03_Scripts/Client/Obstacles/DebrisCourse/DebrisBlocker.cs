@@ -20,6 +20,9 @@ namespace VaroGO.Client
             foreach (var r in GetComponentsInChildren<Renderer>()) r.enabled = false;
         }
 
+        // 꺼졌다 켜지면(대피 홈 배치 바꾸기, 2026-12-10) Unity가 충돌 무시를 풀어 버린다 → 기억을 지우고 다시 건다
+        void OnEnable() { ignored.Clear(); nextScan = 0f; }
+
         void Update()
         {
             if (Time.time < nextScan) return;

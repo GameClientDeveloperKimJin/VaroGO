@@ -27,12 +27,14 @@ namespace VaroGO.Net
         [Networked] double WarnUntil1 { get; set; }
         [Networked] double WarnUntil2 { get; set; }
         [Networked] NetworkBool Initialized { get; set; }
+        [Networked] int RefugeLayoutNet { get; set; } // 대피 홈 배치 1 = A, 2 = B (2026-12-10)
 
         bool spawned;
 
         public bool Ready => spawned && Initialized;
         public bool IsAuthority => spawned && HasStateAuthority;
         public int ActiveMask => spawned ? ActiveNet : 0;
+        public int RefugeLayout => spawned ? RefugeLayoutNet : 0;
         public int HopMask => spawned ? HopNet : 0;
         public float SizeOf(int slot) => spawned && slot >= 0 && slot < Max ? Mathf.Max(0.1f, Sizes[slot]) : 1f;
 
@@ -51,8 +53,30 @@ namespace VaroGO.Net
             {
                 ActiveNet = 0; HopNet = 0; PendingHopNet = 0;
                 for (int i = 0; i < PMax; i++) PendingSlotPlus1.Set(i, 0);
+                RefugeLayoutNet = Random.value < 0.5f ? 1 : 2;
                 Initialized = true;
             }
+            if (HasStateAuthority && RefugeLayoutNet == 0) RefugeLayoutNet = Random.value < 0.5f ? 1 : 2; // 이 값이 생기기 전 상태를 이어받은 경우
+        }
+
+        // 대피 홈 배치 바꾸기: 두 PC가 각자 "둘 다 기절"을 보고 요청하므로, 요청한 사람이 본 배치(from)가 지금과 같을 때만 바꾼다 (+3초 안 중복 무시)
+        float nextSwap;
+        public void RequestRefugeSwap()
+        {
+            if (!spawned) return;
+            if (HasStateAuthority) SwapFrom(RefugeLayoutNet);
+            else RpcRefugeSwap(RefugeLayoutNet);
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        void RpcRefugeSwap(int from) => SwapFrom(from);
+
+        void SwapFrom(int from)
+        {
+            if (!HasStateAuthority || from != RefugeLayoutNet || Time.time < nextSwap) return;
+            nextSwap = Time.time + 3f;
+            RefugeLayoutNet = from == 1 ? 2 : 1;
+            Debug.Log($"[Net] Z7 대피 홈 배치 {from} → {RefugeLayoutNet}");
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) => spawned = false;

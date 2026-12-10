@@ -133,6 +133,20 @@ namespace VaroGO.Client
             catch (System.IO.IOException) { }
         }
 
+        // Z2 디졸브 대조용 (2026-12-10): 켜졌거나 녹는 중인 발판만 "R2:켜짐시각/디졸브값"
+        static readonly FieldInfo Z2DissolveField = typeof(Z2Platform).GetField("lastDissolve", BindingFlags.Instance | BindingFlags.NonPublic);
+        static void ProbeZ2Fade(StringBuilder sb, string tag, Z2Platform[] list)
+        {
+            if (list == null) return;
+            for (int i = 0; i < list.Length; i++)
+            {
+                var pl = list[i]; if (pl == null) continue;
+                float d = Z2DissolveField != null ? (float)Z2DissolveField.GetValue(pl) : -1f;
+                if (!pl.IsActive && (d >= 0.999f || d < 0f)) continue;
+                sb.Append(string.Format(CultureInfo.InvariantCulture, " {0}{1}:{2:F2}/{3:F2}", tag, i, pl.ActivatedAt, d));
+            }
+        }
+
         // 2초마다 상태 한 줄: 두 에디터 로그를 게임 시계(clock)로 맞대어 비교한다
         void Probe()
         {
@@ -143,7 +157,12 @@ namespace VaroGO.Client
             sb.Append(string.Format(CultureInfo.InvariantCulture, "[Probe] {0} clock={1:F2} 레드={2} 블루={3}", localName, clock, Fmt(Red.player.transform.position), Fmt(Blue.player.transform.position)));
             var cp = GameServices.Checkpoints; sb.Append(" cp=" + (cp != null ? cp.ActiveOrder : -9));
             if (glass != null) sb.Append(" z1=" + GlassRound(glass) + "/" + GlassLayout(glass) + "/" + GlassBroken(glass));
-            if (z2 != null) sb.Append(" z2=" + z2.RedIndex + "/" + z2.BlueIndex + "/" + z2.Revision);
+            if (z2 != null)
+            {
+                sb.Append(" z2=" + z2.RedIndex + "/" + z2.BlueIndex + "/" + z2.Revision);
+                ProbeZ2Fade(sb, "R", z2.redPlatforms); ProbeZ2Fade(sb, "B", z2.bluePlatforms);
+            }
+            if (Z7RefugeLayout.Instance != null) sb.Append(" z7홈=" + Z7RefugeLayout.Instance.Applied);
             if (rope != null) sb.Append(" z3=" + RopeStage(rope));
             var ms = Maze != null ? Maze.State : null;
             if (ms != null && ms.Ready) sb.Append(" z5=" + ms.Round + "/" + ms.Seed + "/" + ms.Snap.PackRooms.ToString("X") + "/" + ms.Snap.PackFlags.ToString("X") + "/" + ms.Snap.Keys + "/" + ms.Snap.Spent + "/" + ms.Snap.Clues.ToString("X"));
@@ -355,6 +374,7 @@ namespace VaroGO.Client
         int lastCp = -2, lastGlassRound = -1, lastZ2Rev = -1, lastZ2R = -1, lastZ2B = -1, lastRope = -1;
         GlassBridge glass;
         Z2Sequence z2;
+        float nextZ2Watch;
         RopeRescue rope;
         public int GlassFails { get; private set; }
         bool lastHints;
@@ -678,6 +698,26 @@ namespace VaroGO.Client
                     case "stunhit": // 롤러에 맞은 것처럼 (Z7 둘 다 기절 시험): 0 무시 / 1 기절 / 2 체크포인트
                         owner.Log($"{name} 롤러 맞음 처리 결과={player.RollerHit()} 위치={Fmt(p)}");
                         return true;
+                    case "refugeswap": // Z7 대피 홈 배치 바꾸기를 이 PC에서 요청 (비방장 → 방장 RPC 시험, 2026-12-10)
+                    {
+                        var dcs = FindAnyObjectByType<DebrisCourse>();
+                        if (dcs != null && dcs.State != null) { owner.Log($"{name} 홈 배치 바꾸기 요청 (지금 {dcs.State.RefugeLayout})"); dcs.State.RequestRefugeSwap(); }
+                        else owner.Log($"{name} 홈 배치 바꾸기: DebrisCourse 상태 없음");
+                        return true;
+                    }
+                    case "z2watch": // z2watch 초 : 0.05초마다 Z2 디졸브 값 한 줄 ([Z2W] clock …) — 두 에디터 대조용 (2026-12-10)
+                    {
+                        Send(Vector2.zero);
+                        if (Time.unscaledTime >= owner.nextZ2Watch && owner.z2 != null)
+                        {
+                            owner.nextZ2Watch = Time.unscaledTime + 0.05f;
+                            var wsb = new StringBuilder();
+                            wsb.Append(string.Format(CultureInfo.InvariantCulture, "[Z2W] {0} clock={1:F3}", owner.localName, GameServices.Clock != null ? GameServices.Clock.Now : -1));
+                            ProbeZ2Fade(wsb, "R", owner.z2.redPlatforms); ProbeZ2Fade(wsb, "B", owner.z2.bluePlatforms);
+                            Debug.Log(wsb.ToString());
+                        }
+                        return cmdTime >= F(cmd[1]);
+                    }
                     case "tp": // tp x y z (준비용 순간이동, 측정에는 쓰지 않음)
                         player.Teleport(new Vector3(F(cmd[1]), F(cmd[2]), F(cmd[3])), player.transform.rotation);
                         return true;
@@ -925,10 +965,14 @@ namespace VaroGO.Client
                 if (Z7Gap(p)) return false;
                 if (p.z > 374.4f && p.y > 21.35f && player.IsGrounded && !PartnerDoneZ7()) { Send(Vector2.zero); return false; } // 먼저 올라왔으면 파트너를 기다린다 (기절하면 내려가 깨움)
                 if (p.z > 374.4f && p.y > 21.35f && player.IsGrounded) { proneOn = false; owner.Log($"{name} ✔ Z7 꼭대기 {Fmt(p)} {cmdTime:F1}s 비키기={z7Dodges} 엎드림={z7Prones} 홈={z7Refuges} 기절={z7Stuns} 깨우기E={z7Wakes}"); z7Dodges = z7Prones = z7Refuges = z7Stuns = z7Wakes = 0; return true; }
-                if (z7Next < 0 || (z7Next < 6 && p.z > 317.4f + 10f * z7Next + 2.5f) || (z7Next > 0 && p.z < 317.4f + 10f * (z7Next - 1) - 3f))
+                // 2026-12-10: 홈은 배치(A/B)에 따라 3곳만 열린다 → 지금 열린 홈 목록(z 순)을 읽는다
+                var refuges = Z7Refuges();
+                int nRef = refuges.Count;
+                if (z7Next > nRef) z7Next = -1; // 배치가 바뀌어 수가 달라짐
+                if (z7Next < 0 || (z7Next < nRef && p.z > refuges[z7Next].x + 2.5f) || (z7Next > 0 && z7Next <= nRef && p.z < refuges[z7Next - 1].x - 3f))
                 {
-                    z7Next = 6;
-                    for (int k = 0; k < 6; k++) if (p.z < 317.4f + 10f * k + 1.5f) { z7Next = k; break; }
+                    z7Next = nRef;
+                    for (int k = 0; k < nRef; k++) if (p.z < refuges[k].x + 1.5f) { z7Next = k; break; }
                 }
                 bool inRefuge = Mathf.Abs(p.x) > 5.1f;
                 // 피하기 세 가지 (기획 2026-12-03): 움직여 비키기 · 엎드리기 · 홈으로 숨기.
@@ -952,9 +996,9 @@ namespace VaroGO.Client
                 // 2026-12-09 사용자 결정: Z7 봇은 엎드리지 않는다(필요 없을 때도 자꾸 엎드려 느려짐) — 못 비키면 그냥 계속 오른다
                 proneOn = false;
                 Vector3 goal;
-                if (z7Next < 6)
+                if (z7Next < nRef)
                 {
-                    float zk = 317.4f + 10f * z7Next, side = z7Next % 2 == 0 ? -1f : 1f;
+                    float zk = refuges[z7Next].x, side = refuges[z7Next].y;
                     // 홈(앞뒤 4m)에 둘이 나란히: 레드는 아래쪽, 블루는 위쪽을 노린다 (2026-12-09: 둘 다 가운데를 노려 입구에서 밀치며 오래 멈췄다)
                     float zt = zk + (name == "red" ? -0.9f : 0.9f);
                     if (inRefuge && Mathf.Abs(p.z - zk) < 2f && Mathf.Sign(p.x) == side)
@@ -984,6 +1028,16 @@ namespace VaroGO.Client
                 }
                 Send(InputToward(goal - p));
                 return false;
+            }
+
+            // 지금 열린 Z7 대피 홈 (x = 홈 가운데 z, y = 쪽 -1 왼쪽 / 1 오른쪽), z 순. 배치 컴포넌트가 없으면 옛 6곳
+            static List<Vector2> Z7Refuges()
+            {
+                var list = new List<Vector2>();
+                var layout = Z7RefugeLayout.Instance;
+                if (layout != null) foreach (var t in layout.OpenRefuges()) list.Add(new Vector2(t.position.z, Mathf.Sign(t.position.x)));
+                else for (int k = 0; k < 6; k++) list.Add(new Vector2(317.4f + 10f * k, k % 2 == 0 ? -1f : 1f));
+                return list;
             }
 
             // ---- Z3 불화살 (2026-12-09) ----
@@ -1225,7 +1279,26 @@ namespace VaroGO.Client
             f.SetValue(orb, axis);
         }
 
+        // 캡처는 그 프레임 끝(모든 Update 뒤)에 찍고 그때 시계를 적는다. 봇 명령 처리 중에 바로 찍으면 발판 등이 아직 지난 프레임 상태라
+        // 프레임이 느린 클론에서 그림과 시각이 한 프레임(0.1~0.25초) 어긋났다 (2026-12-10 온라인 T3)
+        readonly System.Collections.Generic.List<string> pendingShots = new System.Collections.Generic.List<string>();
+        bool shotRoutine;
+
         public void Shot(string name)
+        {
+            pendingShots.Add(name);
+            if (!shotRoutine) { shotRoutine = true; StartCoroutine(ShotAtFrameEnd()); }
+        }
+
+        System.Collections.IEnumerator ShotAtFrameEnd()
+        {
+            yield return new WaitForEndOfFrame();
+            shotRoutine = false;
+            var names = pendingShots.ToArray(); pendingShots.Clear();
+            foreach (var n in names) ShotNow(n);
+        }
+
+        void ShotNow(string name)
         {
             var cam = Camera.main;
             if (cam == null) { Log("캡처 실패: Main Camera 없음"); return; }

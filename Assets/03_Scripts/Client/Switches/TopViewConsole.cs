@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 namespace VaroGO.Client
 {
     // Stage2 Z1 관측 장치. 범위(트리거) 안에서 상호작용 키(E)를 누르면 내 화면만 위에서 내려다보는 시점으로 바뀐다.
-    // 화면은 바로 바뀌고(컷) 카메라가 다리 가운데 위에서 위로만 올라가 멈춘다. 돌아갈 때도 컷.
+    // 화면은 바로 바뀌고(컷) 카메라가 수정구 뒤(startPoint)에서 천장 위 내려다보는 자리(Top Camera 위치·방향)까지 날아가 멈춘다. 돌아갈 때도 컷.
     // 켜져 있는 동안: 움직일 수 없고, GlassBridge의 내 색 안전 칸 표시가 보인다. 다시 E를 누르면 돌아온다.
     // 각자 화면 연출이라 동기화하지 않는다. 횟수 제한 없음.
     [RequireComponent(typeof(Collider))]
@@ -28,11 +28,19 @@ namespace VaroGO.Client
         [Header("카메라 연출")]
         // E → 화면이 바로 바뀌고(컷), 카메라가 제자리에서 위로만 올라가 씬에 놓인 위치에서 멈춘다. 돌아갈 때도 컷.
         // 예전에는 플레이어 카메라에서 2초 동안 부드럽게 넘어가 옆으로 끌려가며 멀미가 났다 (2026-12-09 빌드 테스트)
-        [Tooltip("올라가는 거리 (m). 씬에 놓인 Top Camera 위치보다 이만큼 아래에서 시작해 그 위치에서 멈춘다 (기본 22 = 높이 8m → 30m)")]
+        // 2026-12-10 팀 피드백: 아래에서 올라오기(1.2초) → 수정구 뒤 카메라(startPoint)에서 천장(지금 도착 자리)까지 0.9초 비행
+        [Tooltip("출발 자리·방향 (수정구 뒤 카메라). 비우면 예전처럼 Top Camera 위치보다 riseDistance 아래에서 위로만 올라간다")]
+        [SerializeField] Transform startPoint;
+        [Tooltip("startPoint에서 도착 자리(Top Camera)까지 걸리는 시간 (초). 0이면 바로 도착")]
+        [SerializeField, Min(0f)] float flySeconds = 0.9f;
+        [Tooltip("비행 빠르기 곡선 (가로 0~1 = 시간, 세로 0~1 = 진행). 기본은 처음·끝 감속")]
+        [SerializeField] AnimationCurve flyCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
+        [Tooltip("startPoint가 비었을 때만: 올라가는 거리 (m)")]
         [SerializeField, Min(0f)] float riseDistance = 22f;
-        [Tooltip("올라가는 시간 (초). 0이면 바로 끝 높이")]
+        [Tooltip("startPoint가 비었을 때만: 올라가는 시간 (초)")]
         [SerializeField, Min(0f)] float riseSeconds = 1.2f;
         Vector3 cameraEnd;
+        Quaternion cameraEndRot;
         bool cameraEndKnown;
         float riseStartedAt;
         CinemachineCore.GetBlendOverrideDelegate previousBlendOverride, myBlendOverride;
@@ -62,6 +70,7 @@ namespace VaroGO.Client
                 topCamera.Priority = 50;
                 topCamera.enabled = false;
                 cameraEnd = topCamera.transform.position;
+                cameraEndRot = topCamera.transform.rotation;
                 cameraEndKnown = true;
             }
         }
@@ -95,13 +104,22 @@ namespace VaroGO.Client
             return blend;
         }
 
-        // 카메라를 올라가는 중의 자리로 옮긴다 (x·z와 방향은 그대로, 높이만)
+        // 카메라를 비행 중의 자리로 옮긴다: startPoint → 도착 자리 (위치는 직선, 방향은 회전 보간)
         void PlaceCamera()
         {
             if (topCamera == null || !cameraEndKnown) return;
-            float k = riseSeconds > 0.001f ? Mathf.Clamp01((Time.time - riseStartedAt) / riseSeconds) : 1f;
-            k = k * k * (3f - 2f * k); // 처음·끝 감속
-            topCamera.transform.position = cameraEnd + Vector3.down * (riseDistance * (1f - k));
+            if (startPoint != null)
+            {
+                float u = flySeconds > 0.001f ? Mathf.Clamp01((Time.time - riseStartedAt) / flySeconds) : 1f;
+                float k = flyCurve != null && flyCurve.length > 0 ? Mathf.Clamp01(flyCurve.Evaluate(u)) : u;
+                topCamera.transform.SetPositionAndRotation(
+                    Vector3.Lerp(startPoint.position, cameraEnd, k),
+                    Quaternion.Slerp(startPoint.rotation, cameraEndRot, k));
+                return;
+            }
+            float r = riseSeconds > 0.001f ? Mathf.Clamp01((Time.time - riseStartedAt) / riseSeconds) : 1f;
+            r = r * r * (3f - 2f * r); // 처음·끝 감속
+            topCamera.transform.SetPositionAndRotation(cameraEnd + Vector3.down * (riseDistance * (1f - r)), cameraEndRot);
         }
 
         void OnTriggerEnter(Collider other)
@@ -190,7 +208,7 @@ namespace VaroGO.Client
             if (topCamera != null)
             {
                 topCamera.enabled = false;
-                if (cameraEndKnown) topCamera.transform.position = cameraEnd;
+                if (cameraEndKnown) topCamera.transform.SetPositionAndRotation(cameraEnd, cameraEndRot);
             }
             if (bridge != null) bridge.SetHintsVisible(false);
         }

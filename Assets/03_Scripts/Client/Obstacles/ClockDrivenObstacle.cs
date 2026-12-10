@@ -48,10 +48,13 @@ namespace VaroGO.Client
         }
 
         // 넉백(C-09)·발판 태우기용. 포즈 함수의 앞뒤 시간을 비교하므로 상태 없이 어느 시점이든 구할 수 있다.
-        public Vector3 GetVelocityAt(Vector3 worldPoint)
+        public Vector3 GetVelocityAt(Vector3 worldPoint) => GetVelocityAt(worldPoint, 0.0);
+
+        /// <summary>lag초 전의 발판 이동 (원격 캐릭터 위치는 네트워크로 늦게 오므로 그 시각의 발판과 비교한다, 2026-12-10)</summary>
+        public Vector3 GetVelocityAt(Vector3 worldPoint, double lag)
         {
             if (!HasClock) return Vector3.zero;
-            double t = LocalTime;
+            double t = LocalTime - lag;
             Evaluate(t, out Vector3 pos, out Quaternion rot);
             Vector3 local = Quaternion.Inverse(rot) * (worldPoint - pos);
             Evaluate(t - VelocitySampleDelta, out Vector3 p0, out Quaternion r0);
@@ -60,7 +63,27 @@ namespace VaroGO.Client
         }
 
         /// <summary>위에 선 플레이어에게 전해 줄 이동. 기본은 발판 이동 그대로 (싣고 간다). 싣지 않는 발판은 재정의한다</summary>
-        public virtual Vector3 RiderVelocityAt(Vector3 worldPoint) => GetVelocityAt(worldPoint);
+        public Vector3 RiderVelocityAt(Vector3 worldPoint) => RiderVelocityAt(worldPoint, 0.0);
+
+        /// <summary>lag초 전 시각 기준의 실어 주는 이동 (원격 애니용). 재정의는 이쪽을 한다</summary>
+        public virtual Vector3 RiderVelocityAt(Vector3 worldPoint, double lag) => GetVelocityAt(worldPoint, lag);
+
+        /// <summary>발판을 떠나는 순간(점프·걸어 나감) 플레이어가 받는 속도. 공중에서 줄어든다 (PlayerController). 기본 없음 (2026-12-10)</summary>
+        public virtual Vector3 LeaveVelocityAt(Vector3 worldPoint) => Vector3.zero;
+
+        // 발판 위 한 점의 가속도 (앞뒤 시간 속도 차이)
+        public Vector3 AccelerationAt(Vector3 worldPoint)
+        {
+            if (!HasClock) return Vector3.zero;
+            const double d = 0.02;
+            double t = LocalTime;
+            Evaluate(t, out Vector3 pos, out Quaternion rot);
+            Vector3 local = Quaternion.Inverse(rot) * (worldPoint - pos);
+            Vector3 Point(double time) { Evaluate(time, out Vector3 p, out Quaternion r); return p + r * local; }
+            Vector3 v0 = (Point(t) - Point(t - 2 * d)) / (float)(2 * d);
+            Vector3 v1 = (Point(t + 2 * d) - Point(t)) / (float)(2 * d);
+            return (v1 - v0) / (float)(2 * d);
+        }
 
         // 음수 시간에서도 0 ~ period 사이 값
         protected static double Repeat(double t, double period) => t - System.Math.Floor(t / period) * period;
