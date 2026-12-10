@@ -109,9 +109,13 @@ namespace VaroGO.Client
                     break;
                 case PlayerEvent.Respawned:
                     peakY = player.transform.position.y; hasLast = false;
-                    if (deathFx == null || !deathFx.PlaysRespawnSparkle)
-                        Emit(respawnSparkle, transform.position + Vector3.up * sparkleHeight, sparkleCount);
-                    PlayNamed("sfx_com_respawn", volume); // 예전 임시 차임(TempSfx.Chime)은 쓰지 않는다
+                    // 온라인 내 캐릭터는 부활 자리가 화면에 확정된 뒤 (PlayerController.AfterRespawnSettled)
+                    player.AfterRespawnSettled(() =>
+                    {
+                        if (deathFx == null || !deathFx.PlaysRespawnSparkle)
+                            Emit(respawnSparkle, transform.position + Vector3.up * sparkleHeight, sparkleCount);
+                        PlayNamed("sfx_com_respawn", volume); // 예전 임시 차임(TempSfx.Chime)은 쓰지 않는다
+                    });
                     break;
             }
         }

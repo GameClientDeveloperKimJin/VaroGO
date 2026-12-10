@@ -123,6 +123,15 @@ namespace VaroGO.Client.EditorTools
             return t.childCount == 0 || (t.childCount == 1 && t.GetChild(0).name == MoverDress);
         }
 
+        // 다른 빌더가 회색 도형 하나를 바로 꾸밀 때 (Stage2Z7Corridor.BuildRefuges, 2026-12-10). 천장 맞춤 없이 벽/바닥 모양만 입히고 회색 도형은 숨긴다
+        internal static void DressOne(Transform parent, Transform t, bool floor)
+        {
+            if (log == null) log = new StringBuilder();
+            zoneCeilings = new List<Transform>();
+            curFloor = Floor;
+            if (floor) DressFloor(parent, t); else DressWall(parent, t);
+            Hide(t);
+        }
         internal static void Hide(Transform t) { var r = t.GetComponent<MeshRenderer>(); if (r && r.enabled) { Undo.RecordObject(r, "Dress"); r.enabled = false; } }
 
         public static string Dress(string zoneName)
@@ -270,8 +279,10 @@ namespace VaroGO.Client.EditorTools
         static readonly (string name, float x0, float x1, float z0, float z1, float h)[] CeilingFills =
         {
             ("Z1_Rise", -6f, 6f, 51.5f, 60f, 9.5f),
-            ("Z2_Main", -18.6f, 18.6f, 60f, 96f, 16f), // 2026-12-04: 13→16 (후반 발판 위 카메라가 천장 위로 빠지던 문제)
-            ("Z2_North", -31f, 18.6f, 96f, 103.5f, 16f),
+            // 2026-12-10 팀 피드백: 16→22 (플레이어 뒤 카메라가 천장에 가끔 부딪힘). Z3 연결 통로 구간은 16 그대로 (사용자 결정)
+            ("Z2_Main", -18.6f, 18.6f, 60f, 96f, 22f), // 2026-12-04: 13→16 (후반 발판 위 카메라가 천장 위로 빠지던 문제)
+            ("Z2_North", -18.6f, 18.6f, 96f, 103.5f, 22f),
+            ("Z3Link", -31f, -18.6f, 96f, 103.5f, 16f), // 2026-12-10 Z2_North에서 나눔: Z2 → Z3 연결 통로 위
             ("Z3_South", -84f, -30.5f, 70f, 86f, 21.5f),
             ("Z3_West", -84f, -63.5f, 86f, 122f, 21.5f),
             ("Z3_North", -84f, -30.5f, 122f, 134f, 21.5f),
@@ -291,9 +302,11 @@ namespace VaroGO.Client.EditorTools
         // 채움 벽 (이름, x0, x1, z0, z1, 아래, 위): 천장이 기존 벽보다 높은 곳·바깥으로 열린 곳
         static readonly (string name, float x0, float x1, float z0, float z1, float y0, float y1)[] EnclosureFills =
         {
-            ("Z2_West_Top", -19.2f, -18f, 60f, 96f, 10f, 16.5f),
-            ("Z2_East_Top", 18f, 19.2f, 60f, 96f, 10f, 16.5f),
-            ("Z2_Sealed_Top", -17.6f, 17.6f, 101.9f, 103.4f, 15.8f, 17.2f),
+            // 2026-12-10: Z2 천장 22에 맞춰 Z2 둘레 위 끝 +6 (16.x → 22.x)
+            ("Z2_West_Top", -19.2f, -18f, 60f, 96f, 10f, 22.5f),
+            ("Z2_East_Top", 18f, 19.2f, 60f, 96f, 10f, 22.5f),
+            ("Z2_Sealed_Top", -18.6f, 18.6f, 101.9f, 103.4f, 15.8f, 22.5f), // x −17.6 → −18.6, 17.6 → 18.6 (모서리 1m 틈 막기)
+            ("Z2_Link_Top", -19.2f, -18f, 96f, 103.4f, 15.5f, 22.5f), // Z3 연결 통로(천장 16) 위 ↔ Z2(천장 22) 사이 막음 벽
             ("Z3Link_North_Top", -31f, -17.6f, 100.4f, 101.9f, 14.8f, 17.2f),
             ("Plaza_North", 17.6f, 67.3f, 102.9f, 104.1f, -2f, 17.2f),
             ("Plaza_East", 66.3f, 67.5f, 103.5f, 132.5f, -2f, 17.2f),
@@ -304,9 +317,9 @@ namespace VaroGO.Client.EditorTools
             ("Z0Z1_East", 9f, 12.5f, 10f, 10.5f, -8f, 6f),
             ("Z1Rise_West", -4.2f, -3f, 52f, 60f, -2f, 9.6f),         // Z1 출구 경사로 양옆
             ("Z1Rise_East", 3f, 4.2f, 52f, 60f, -2f, 9.6f),
-            ("Z2_South_West", -18.6f, -3f, 59f, 60f, -2f, 16.3f),     // Z2 시작 바닥 남쪽 가장자리
-            ("Z2_South_East", 3f, 18.6f, 59f, 60f, -2f, 16.3f),
-            ("Z2_South_Header", -3f, 3f, 58.7f, 59.9f, 9.5f, 16.3f),  // Z1 경사로 → Z2 입구 위 (Z2 천장을 16으로 올리며 생긴 틈)
+            ("Z2_South_West", -18.6f, -3f, 59f, 60f, -2f, 22.3f),     // Z2 시작 바닥 남쪽 가장자리 (2026-12-10 위 끝 16.3→22.3)
+            ("Z2_South_East", 3f, 18.6f, 59f, 60f, -2f, 22.3f),
+            ("Z2_South_Header", -3f, 3f, 58.7f, 59.9f, 9.5f, 22.3f),  // Z1 경사로 → Z2 입구 위 (Z2 천장을 16으로 올리며 생긴 틈)
             ("Z5Fore_West", -31.2f, -30f, 131.5f, 136.5f, 5.4f, 11.5f), // Z5 앞마당 양 끝
             ("Z5Fore_East", 66f, 67.5f, 131.5f, 136.5f, 5.4f, 11.5f),
             // 2026-12-09 Z6 확장: 아래 7개는 z +14.4, 높이 +1.35 (Z6 북쪽 벽 아래·위 끝은 Z6 벽·천장에 맞춰 그대로)
@@ -317,7 +330,7 @@ namespace VaroGO.Client.EditorTools
             ("Summit_East", 4.5f, 5.7f, 372.4f, 380.4f, 21.15f, 27.85f),
             ("Z8Entry_West", -4.7f, -3.3f, 380.4f, 384.4f, 21.15f, 28.85f), // 꼭대기 → Z8 입구 통로 양옆
             ("Z8Entry_East", 3.3f, 4.7f, 380.4f, 384.4f, 21.15f, 28.85f),
-            ("Z2Reunion_East", 17f, 18.6f, 96f, 103f, -5f, 16.2f),   // Z2 재회 발판 동쪽 끝 (Z2 벽이 z 96에서 끝남)
+            ("Z2Reunion_East", 17f, 18.6f, 96f, 103f, -5f, 22.2f), // 2026-12-10 위 끝 16.2→22.2   // Z2 재회 발판 동쪽 끝 (Z2 벽이 z 96에서 끝남)
             ("Plaza_West", -31f, -30f, 110f, 131.6f, 4.8f, 13f),      // 광장 서쪽 끝 → Z3 위층 회랑 아래 빈 곳 (Z3 출구 문은 y 13.2 위라 그대로)
         };
 

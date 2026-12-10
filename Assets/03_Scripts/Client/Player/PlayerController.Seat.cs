@@ -169,6 +169,7 @@ namespace VaroGO.Client
         {
             if (seat != null && Simulated) StickToSeat();
             UpdateSeatAnimator();
+            UpdateRemoteRespawnHold(); // 원격 부활 연출: 위치가 옮겨진 뒤 (Gimmicks.cs)
         }
     }
 }

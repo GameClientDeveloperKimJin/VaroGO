@@ -252,7 +252,15 @@ namespace VaroGO.Client
 
             Vector3 motion = (horizontalVelocity + pushVelocity + Vector3.up * (0.5f * (verticalStartVelocity + verticalVelocity))) * deltaTime;
             ClockDrivenObstacle riding = grounded ? groundObstacle : null;
-            if (riding != null) motion += riding.RiderVelocityAt(transform.position) * deltaTime;
+            if (riding != null) { motion += riding.RiderVelocityAt(transform.position) * deltaTime; leaveVelocity = Vector3.zero; lastRide = riding; }
+            // 발판을 막 떠남 (2026-12-10 Z6 그네 관성). 걸어 나갈 땐 이 프레임 grounded가 아직 참이라 조건을 두지 않는다 —
+            // 다른 바닥에 바로 내렸으면 아래 "다른 바닥에 내림"에서 0이 된다 (2026-12-11)
+            else if (lastRide != null) { leaveVelocity = lastRide.LeaveVelocityAt(transform.position); leaveStartTime = simTime; lastRide = null; }
+            if (leaveVelocity != Vector3.zero)
+            {
+                motion += leaveVelocity * deltaTime;
+                leaveVelocity = Vector3.MoveTowards(leaveVelocity, Vector3.zero, LeaveVelocityDecay * deltaTime);
+            }
             groundObstacle = null; // cc.Move 안의 OnControllerColliderHit가 다시 채운다
             cc.Move(motion);
             // 오르내리는 발판: 발판(물리 단계)과 캐릭터(프레임) 박자가 달라 한 프레임 발이 뜨면 낙하 애니가 깜빡인다 → 같은 발판으로 다시 붙인다
@@ -261,6 +269,8 @@ namespace VaroGO.Client
 
             bool wasGrounded = grounded;
             grounded = cc.isGrounded;
+            // 다른 바닥에 내림. 떠난 직후 잠깐은 그네 모서리를 스쳐도 바닥으로 잡히므로 지우지 않는다 (2026-12-11)
+            if (grounded && riding == null && groundObstacle == null && simTime - leaveStartTime > LeaveGraceSeconds) leaveVelocity = Vector3.zero;
             // 넉백 직후에는 장애물에 눌려 바닥에 닿아도 착지로 보지 않는다 (Landed가 바로 나면 연출이 끊긴다)
             if (grounded && knockedBack && simTime - knockbackStartTime < KnockbackMinAirTime) grounded = false;
             if (grounded)
@@ -393,6 +403,13 @@ namespace VaroGO.Client
                 ~0, QueryTriggerInteraction.Ignore);
         }
 
+        // 발판을 떠날 때 받은 속도 (ClockDrivenObstacle.LeaveVelocityAt). 공중에서 초당 이만큼(m/s) 줄어든다
+        Vector3 leaveVelocity;
+        float leaveStartTime;
+        const float LeaveGraceSeconds = 0.15f;
+        ClockDrivenObstacle lastRide;
+        const float LeaveVelocityDecay = 1.25f; // 2026-12-11 2.5 → 1.25 (Z6 그네 B 방식이 약 2초 남게)
+
         void StickToRide(ClockDrivenObstacle riding, float deltaTime)
         {
             float speed = Mathf.Abs(riding.GetVelocityAt(transform.position).y);
@@ -417,6 +434,7 @@ namespace VaroGO.Client
             verticalVelocity = 0f;
             jumping = false;
             groundObstacle = null;
+            leaveVelocity = Vector3.zero; lastRide = null;
             knockedBack = false;
             pushVelocity = Vector3.zero;
             pushedPending = false;
@@ -434,6 +452,7 @@ namespace VaroGO.Client
             if (dead || !IsLocal) return;
             dead = true;
             horizontalVelocity = Vector3.zero;
+            leaveVelocity = Vector3.zero; lastRide = null;
             verticalVelocity = 0f;
             knockedBack = false;
             pushVelocity = Vector3.zero;
@@ -691,7 +710,11 @@ namespace VaroGO.Client
             // Animator 트리거는 네트워크로 동기화되지 않으므로 이벤트로 재생한다 (계약명세 §5)
             // 버섯 수직 점프는 점프 모션 대신 낙하(Fall) 애니. Jumped에는 구분 정보가 없어 NetPlayer의 MushroomJumpCount 변화와 맞춰 가른다 (Gimmicks.cs)
             if (e == PlayerEvent.Jumped) OnRemoteJumped();
+            // 연출을 미룬 부활이 남은 채 또 죽으면 부활을 먼저 내보낸다 (죽음·부활이 짝을 이루게)
+            if (remoteRespawnPending && e == PlayerEvent.Died) FlushRemoteRespawn();
             ApplyRemoteGimmickEvent(e);
+            if (e == PlayerEvent.Respawned) { HoldRemoteRespawn(); return; } // 위치가 체크포인트로 옮겨진 뒤 연출 (Gimmicks.cs)
+            if (e == PlayerEvent.Landed && remoteRespawnPending) { remoteLandAfterRespawn = true; return; } // 부활 착지도 같이 미룸
             Raise(e);
         }
 

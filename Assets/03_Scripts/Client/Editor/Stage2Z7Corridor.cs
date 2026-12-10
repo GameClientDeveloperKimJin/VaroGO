@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using System.Linq;
 using UnityEngine;
 
 namespace VaroGO.Client.EditorTools
@@ -10,9 +11,11 @@ namespace VaroGO.Client.EditorTools
     // 홈 입구에는 물건만 막는 투명 벽(DebrisBlocker). 기존 홈 12개·난간 조각은 끈다(지우지 않음).
     // 예고 원판 방향 화살표와 떨어질 자리 원판도 만든다. 다시 실행하면 지우고 새로 만든다. 겉모습은 Stage2Dresser.Dress("Z7").
     // 2026-12-09: 오르막 아래 낭떠러지(BuildPit) 추가. 2026-12-10: 낭떠러지 바닥 용암, 오르막 가로 턱(BuildRidges) 추가.
+    // 2026-12-10 팀 피드백: 홈이 너무 많다 → 통로 벽·홈은 BuildRefuges(배치 A·B, 홈 3곳씩)가 만든다. 위 "홈 6개" 설명은 옛 구조.
     public static class Stage2Z7Corridor
     {
         public const float Half = 5f, RefugeDepth = 3.5f, RefugeHalfLen = 2f, WallThick = 1.2f;
+        const float PlugOverlap = 0.3f, PlugInset = 0.03f; // 막음 벽판: 이웃 벽과 겹침 / 통로 쪽으로 당김
         const float Slope = 0.2f; // 오르막 기울기 (z 1m당 높이 0.2m, y = 9 + (z-298)×0.2)
         const string HazardMat = "Assets/04_Resources/KIMJIN_ArtWork/VFX/Materials/M_VFX_HazardMarker.mat";
 
@@ -44,16 +47,6 @@ namespace VaroGO.Client.EditorTools
             var markers = new GameObject("Markers").transform; markers.SetParent(root, true);
 
             int walls = 0;
-            for (int s = 0; s < 2; s++)
-            {
-                float side = s == 0 ? -1f : 1f;
-                // 이 쪽 홈 z 구간
-                var cuts = new System.Collections.Generic.List<Vector2>();
-                for (int k = 0; k < 6; k++) if (RefugeSide(k) == side) cuts.Add(new Vector2(RefugeZ(k) - RefugeHalfLen, RefugeZ(k) + RefugeHalfLen));
-                float z = 296f + DZ;
-                foreach (var c in cuts) { walls += Run(root, wallsMat, side, z, c.x); z = c.y; }
-                walls += Run(root, wallsMat, side, z, 360f + DZ);
-            }
             // Z7 입구 연결 바닥(Z7_Link, x ±6, z 292~298) 양옆: 넉백으로 옆 낭떠러지에 떨어지지 않게 벽 (평가 1회차)
             for (int s = 0; s < 2; s++)
             {
@@ -61,31 +54,8 @@ namespace VaroGO.Client.EditorTools
                 Box(root, "Link_Wall_" + (side < 0 ? "L" : "R"), wallsMat, new Vector3(side * (6f + WallThick * 0.5f), 11f + DY, 293.5f + DZ), new Vector3(WallThick, 6f, 5.2f), false);
                 walls++;
             }
-            // 홈: 기울어진 바닥 + 양옆 벽 + 뒷벽, 입구 투명 벽, 위치 표시
-            for (int k = 0; k < 6; k++)
-            {
-                float side = RefugeSide(k), zk = RefugeZ(k), y = RampY(zk);
-                string id = (side < 0 ? "L" : "R") + k;
-                float inner = Mathf.Min(Half, TrapHalf(zk));
-                // 오르막이 홈 안쪽까지 덮지 못하는 곳(꼭대기 쪽)만 홈 바닥을 깐다 (겹치면 바닥 타일이 깜빡임). 폭 1.6m 이상(얇으면 낮은 담으로 꾸며짐)
-                float x1 = Half + RefugeDepth;
-                if (TrapHalf(zk) < x1 - 0.05f)
-                {
-                    float x0 = Mathf.Min(TrapHalf(zk), x1 - 1.6f);
-                    Box(root, "Refuge_Floor_" + id, stoneMat, new Vector3(side * (x0 + x1) * 0.5f, y - 0.6f, zk), new Vector3(x1 - x0, 1.2f, RefugeHalfLen * 2f + 0.4f), true);
-                }
-                for (int e = -1; e <= 1; e += 2)
-                {
-                    float ze = zk + e * (RefugeHalfLen + WallThick * 0.5f);
-                    Box(root, "Refuge_Side_" + id + (e < 0 ? "a" : "b"), wallsMat, new Vector3(side * (Half + RefugeDepth * 0.5f + WallThick * 0.5f), RampY(ze) + 2f, ze), new Vector3(RefugeDepth + WallThick, 6f, WallThick), false);
-                }
-                Box(root, "Refuge_Back_" + id, wallsMat, new Vector3(side * (Half + RefugeDepth + WallThick * 0.5f), y + 2f, zk), new Vector3(WallThick, 7f, RefugeHalfLen * 2f + WallThick * 2f), false);
-                var m = new GameObject("Refuge_" + id).transform; m.SetParent(markers, true); m.position = new Vector3(side * (Half + RefugeDepth * 0.5f), y, zk);
-                var b = new GameObject("DebrisBlocker_" + id); Undo.RegisterCreatedObjectUndo(b, "Z7"); b.transform.SetParent(markers, true);
-                b.transform.position = new Vector3(side * (inner + 0.15f), y + 1.5f, zk);
-                var bc = b.AddComponent<BoxCollider>(); bc.size = new Vector3(0.3f, 5f, RefugeHalfLen * 2f);
-                b.AddComponent<DebrisBlocker>(); b.layer = 2;
-            }
+            // 통로 벽·대피 홈 (배치 A·B, 겉모습 포함)
+            string refugeLog = BuildRefuges();
 
             // 예고 화살표·떨어질 자리 원판 → DebrisCourse
             var dc = Object.FindAnyObjectByType<DebrisCourse>();
@@ -117,8 +87,122 @@ namespace VaroGO.Client.EditorTools
             extra += "\n" + BuildPit();
             extra += "\n" + BuildRidges();
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-            return "통로 벽 " + walls + ", 홈 6, " + extra;
+            return "입구 벽 " + walls + ", " + refugeLog + ", " + extra;
         }
+
+        // ---- 대피 홈 배치 A·B (2026-12-10 팀 피드백: 홈이 너무 많다, 사용자 결정) ----
+        // 시작부 L0·R1은 없앤다. 배치 1(A) = L2·L4 + R4(R3·R5 가운데), 배치 2(B) = R3·R5 + L3(L2·L4 가운데). 이름 숫자 k → z = RefugeZ(k)
+        // 홈마다 Refuges/Refuge_<id>(바닥·옆벽·뒷벽·투명 벽·횃불, 겉모습은 묶음 안) + Refuges/Plug_<id>(통로 벽 구멍 막음). Z7RefugeLayout이 배치에 따라 하나만 켠다.
+        // 통로 벽은 홈 자리 6곳마다 끊고(막음 벽이 채움) 겉모습은 Stage2_Dress/Z7/Wall_Corridor_Wall_*. 다시 실행하면 지우고 새로 만든다.
+        public static readonly (string id, int k, int layout)[] Refuges =
+        {
+            ("L2", 2, 1), ("L4", 4, 1), ("R4", 4, 1),
+            ("L3", 3, 2), ("R3", 3, 2), ("R5", 5, 2),
+        };
+        const string TorchPrefab = "P_FW01_StandingTorch_Lit_01";
+
+        [MenuItem("VaroGO/Stage2/Z7 대피 홈 배치 만들기 (A·B)")]
+        static void RefugesMenu() => Debug.Log("[Stage2Z7Corridor] " + BuildRefuges());
+
+        public static string BuildRefuges()
+        {
+            var stage = GameObject.Find("Stage02_Rough_20261127")?.transform;
+            var corridor = stage?.Find("Z7_Narrowing_Roller_Ascent/Z7_Corridor");
+            var dress = stage?.Find("Stage2_Dress/Z7");
+            var wallsMat = FindMat("Walls"); var stoneMat = stage?.Find("Z3_Z5_Link/Rest_Connector")?.GetComponent<MeshRenderer>()?.sharedMaterial;
+            if (corridor == null || dress == null || wallsMat == null || stoneMat == null) return "홈: Z7_Corridor·Stage2_Dress/Z7·재질 중 없음";
+            var markers = corridor.Find("Markers");
+
+            // 1) 지난 것 지우기: 통로 벽·옛 홈(6곳)·표시·투명 벽, 그 겉모습, 옛 홈 횃불
+            int removed = 0;
+            void Kill(Transform t) { if (t) { Undo.DestroyObjectImmediate(t.gameObject); removed++; } }
+            foreach (Transform c in corridor.Cast<Transform>().Where(c => c.name.StartsWith("Corridor_Wall_") || c.name.StartsWith("Refuge_") || c.name == "Refuges").ToList()) Kill(c);
+            if (markers) foreach (Transform c in markers.Cast<Transform>().Where(c => c.name.StartsWith("Refuge_") || c.name.StartsWith("DebrisBlocker_")).ToList()) Kill(c);
+            foreach (Transform c in dress.Cast<Transform>().Where(c => c.name.StartsWith("Wall_Corridor_Wall_") || c.name.StartsWith("Wall_Refuge_") || c.name.StartsWith("Floor_Refuge_")).ToList()) Kill(c);
+            foreach (var t in stage.GetComponentsInChildren<Transform>(true).Where(t => (t.name == "Z7_Torch" || t.name == "Z7_Torch_Light") && t.parent && t.parent.name == "Lighting_Z5Z8").ToList()) Kill(t);
+
+            // 2) 통로 벽: 홈 자리 6곳에서 끊는다 (구멍은 막음 벽 또는 열린 홈)
+            int walls = 0;
+            for (int s = 0; s < 2; s++)
+            {
+                float side = s == 0 ? -1f : 1f;
+                var cuts = Refuges.Where(r => SideOf(r.id) == side).Select(r => RefugeZ(r.k)).OrderBy(z => z).ToList();
+                float z = 296f + DZ;
+                var made = new System.Collections.Generic.List<Transform>();
+                foreach (var zc in cuts) { walls += Run(corridor, wallsMat, side, z, zc - RefugeHalfLen, made); z = zc + RefugeHalfLen; }
+                walls += Run(corridor, wallsMat, side, z, 360f + DZ, made);
+                foreach (var t in made) Stage2Dresser.DressOne(dress, t, false);
+            }
+
+            // 3) 홈 묶음 + 막음 벽
+            var holder = new GameObject("Refuges").transform; Undo.RegisterCreatedObjectUndo(holder.gameObject, "Z7 refuges");
+            holder.SetParent(corridor, true);
+            var layout = holder.gameObject.AddComponent<Z7RefugeLayout>();
+            var tb = Stage2Dresser.LocalBounds(TorchPrefab);
+            var log = new System.Text.StringBuilder();
+            var so = new SerializedObject(layout);
+            var entries = so.FindProperty("entries"); entries.arraySize = Refuges.Length;
+            for (int i = 0; i < Refuges.Length; i++)
+            {
+                var (id, k, lay) = Refuges[i];
+                float side = SideOf(id), zk = RefugeZ(k), y = RampY(zk);
+                float inner = Mathf.Min(Half, TrapHalf(zk));
+                var g = new GameObject("Refuge_" + id).transform; Undo.RegisterCreatedObjectUndo(g.gameObject, "Z7 refuges");
+                g.SetParent(holder, true); g.position = new Vector3(side * (Half + RefugeDepth * 0.5f), y, zk); // 홈 가운데 바닥 (봇·횃불 기준)
+                // 오르막이 홈 안쪽까지 덮지 못하는 곳(꼭대기 쪽)만 홈 바닥을 깐다 (겹치면 바닥 타일이 깜빡임). 폭 1.6m 이상
+                float x1 = Half + RefugeDepth;
+                if (TrapHalf(zk) < x1 - 0.05f)
+                {
+                    float x0 = Mathf.Min(TrapHalf(zk), x1 - 1.6f);
+                    var f = Box(g, "Refuge_Floor_" + id, stoneMat, new Vector3(side * (x0 + x1) * 0.5f, y - 0.6f, zk), new Vector3(x1 - x0, 1.2f, RefugeHalfLen * 2f + 0.4f), true);
+                    Stage2Dresser.DressOne(g, f, true);
+                }
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    float ze = zk + e * (RefugeHalfLen + WallThick * 0.5f);
+                    // 옆벽은 통로 벽 뒤(Half + WallThick)부터: 통로 벽과 겹치면 두 벽의 꾸밈 메시가 입구 가장자리에서 섞여 보인다 (2026-12-10 온라인 검수)
+                    var w = Box(g, "Refuge_Side_" + id + (e < 0 ? "a" : "b"), wallsMat, new Vector3(side * (Half + WallThick + RefugeDepth * 0.5f), RampY(ze) + 2f, ze), new Vector3(RefugeDepth, 6f, WallThick), false);
+                    Stage2Dresser.DressOne(g, w, false);
+                }
+                var back = Box(g, "Refuge_Back_" + id, wallsMat, new Vector3(side * (Half + RefugeDepth + WallThick * 0.5f), y + 2f, zk), new Vector3(WallThick, 7f, RefugeHalfLen * 2f + WallThick * 2f), false);
+                Stage2Dresser.DressOne(g, back, false);
+                var b = new GameObject("DebrisBlocker_" + id); Undo.RegisterCreatedObjectUndo(b, "Z7 refuges"); b.transform.SetParent(g, true);
+                b.transform.position = new Vector3(side * (inner + 0.15f), y + 1.5f, zk);
+                var bc = b.AddComponent<BoxCollider>(); bc.size = new Vector3(0.3f, 5f, RefugeHalfLen * 2f);
+                b.AddComponent<DebrisBlocker>(); b.layer = 2;
+                // 횃불 + 따뜻한 빛 (Stage2LateDresser의 옛 홈 횃불과 같은 자리·값)
+                var foot = new Vector3(g.position.x + side * 0.7f, y + 0.26f, zk + 1.3f);
+                var torch = Stage2Dresser.Fit(TorchPrefab, g, foot + Vector3.up * tb.size.y * 0.5f, Quaternion.identity, tb.size);
+                torch.name = "Z7_Torch";
+                var lg = new GameObject("Z7_Torch_Light"); Undo.RegisterCreatedObjectUndo(lg, "Z7 refuges");
+                lg.transform.SetParent(g, false); lg.transform.position = foot + Vector3.up * (tb.size.y + 0.15f);
+                var light = lg.AddComponent<Light>(); light.type = LightType.Point; light.color = new Color(1f, 0.62f, 0.3f); light.intensity = 7f; light.range = 11f; light.shadows = LightShadows.None;
+
+                // 막음 벽: 통로 벽과 같은 모양으로 구멍(zk ± 2m)을 채운다
+                float za = zk - RefugeHalfLen, zb = zk + RefugeHalfLen;
+                float pin = Mathf.Min(Half, TrapHalf(zb)), yb = RampY(za) - 1.5f, yt = RampY(zb) + 5f;
+                var plug = new GameObject("Plug_" + id).transform; Undo.RegisterCreatedObjectUndo(plug.gameObject, "Z7 refuges");
+                // 이웃 통로 벽과 양쪽 PlugOverlap씩 겹치고 통로 쪽으로 PlugInset 당긴다: 따로 꾸민 두 벽이 맞닿는 곳에 꾸밈 메시 옆면·틈이 보였다 (2026-12-10 온라인 T5)
+                plug.SetParent(holder, true); plug.position = new Vector3(side * (pin - PlugInset + WallThick * 0.5f), (yb + yt) * 0.5f, zk);
+                var pw = Box(plug, "Plug_Wall_" + id, wallsMat, plug.position, new Vector3(WallThick, yt - yb, zb - za + PlugOverlap * 2f), false);
+                Stage2Dresser.DressOne(plug, pw, false);
+
+                var en = entries.GetArrayElementAtIndex(i);
+                en.FindPropertyRelative("id").stringValue = id;
+                en.FindPropertyRelative("layout").intValue = lay;
+                en.FindPropertyRelative("refuge").objectReferenceValue = g.gameObject;
+                en.FindPropertyRelative("plug").objectReferenceValue = plug.gameObject;
+                log.Append(id + "(" + (lay == 1 ? "A" : "B") + ", z " + zk + ") ");
+            }
+            so.ApplyModifiedProperties();
+            // 묶음·막음 벽은 켜고 끄므로 Static을 뺀다 (Static이면 빌드에서 합쳐져 꺼지지 않을 수 있음)
+            foreach (var t in holder.GetComponentsInChildren<Transform>(true)) GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+            layout.ApplyNow(1); // 씬 저장 상태 = 배치 A (실행 중에는 공유 값으로 바뀜)
+            EditorSceneManager.MarkSceneDirty(corridor.gameObject.scene);
+            return "통로 벽 " + walls + ", 홈 " + Refuges.Length + " (" + log + "), 지운 것 " + removed;
+        }
+
+        static float SideOf(string id) => id[0] == 'L' ? -1f : 1f;
 
         // ---- 오르막 아래 낭떠러지 (2026-12-09 빌드 테스트 피드백, 사용자 결정) ----
         // 오르막 시작(z 298) 앞 평지를 3m 잘라 통로 폭 전체 틈을 만든다. 롤러는 여기로 떨어져 사라지고, 사람은 점프로 건넌다(평지 점프 약 4.3m).
@@ -295,7 +379,7 @@ namespace VaroGO.Client.EditorTools
         }
 
         // 한쪽 통로 벽 z0~z1. 꼭대기 쪽은 오르막이 ±5m보다 좁아 그 폭을 따른다. 4m 단위로 나눠 높이를 계단처럼 맞춘다.
-        static int Run(Transform root, Material mat, float side, float z0, float z1)
+        static int Run(Transform root, Material mat, float side, float z0, float z1, System.Collections.Generic.List<Transform> made = null)
         {
             int n = 0;
             for (float a = z0; a < z1 - 0.01f; a += 4f)
@@ -303,7 +387,8 @@ namespace VaroGO.Client.EditorTools
                 float b = Mathf.Min(z1, a + 4f);
                 float inner = Mathf.Min(Half, TrapHalf(b));
                 float yb = RampY(a) - 1.5f, yt = RampY(b) + 5f;
-                Box(root, $"Corridor_Wall_{(side < 0 ? "L" : "R")}_{a:F0}", mat, new Vector3(side * (inner + WallThick * 0.5f), (yb + yt) * 0.5f, (a + b) * 0.5f), new Vector3(WallThick, yt - yb, b - a + 0.05f), false);
+                var w = Box(root, $"Corridor_Wall_{(side < 0 ? "L" : "R")}_{a:F0}", mat, new Vector3(side * (inner + WallThick * 0.5f), (yb + yt) * 0.5f, (a + b) * 0.5f), new Vector3(WallThick, yt - yb, b - a + 0.05f), false);
+                made?.Add(w);
                 n++;
             }
             return n;

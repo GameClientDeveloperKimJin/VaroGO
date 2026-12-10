@@ -13,8 +13,9 @@ namespace VaroGO.Client.EditorTools
     public static class Stage2GimmickDresser
     {
         const string MagicPlatformPath = "Assets/04_Resources/KIMJIN_ArtWork/Model/MagicPlatform/MagicPlatform_Visual.prefab";
-        const string MatRed = "Assets/04_Resources/KIMJIN_ArtWork/Material/MagicPlatform/M_MagicPlatform_Red.mat";
-        const string MatBlue = "Assets/04_Resources/KIMJIN_ArtWork/Material/MagicPlatform/M_MagicPlatform_Blue.mat";
+        // 2026-12-10: 디졸브용 복사본 (원본 KIMJIN_ArtWork/.../M_MagicPlatform_Red·Blue는 그대로, 셰이더 VAROGO/MagicCrystalDissolve)
+        const string MatRed = "Assets/04_Resources/Map/Stage2/Materials/M_Z2Platform_Red_Dissolve.mat";
+        const string MatBlue = "Assets/04_Resources/Map/Stage2/Materials/M_Z2Platform_Blue_Dissolve.mat";
         const string CratePath = "Assets/04_Resources/Map/TriForge Assets/Fantasy Worlds - Forest/Prefabs/Doodads/P_FW01_Crate_A_02.prefab";
         const string FloorPath = "Assets/04_Resources/Map/TriForge Assets/Fantasy Worlds - Forest/Prefabs/Ruins/Interior/P_FW01_Ruins_Int_Floor_4x4_01.prefab";
         const string TrimPath = "Assets/04_Resources/Map/TriForge Assets/Fantasy Worlds - Forest/Prefabs/Ruins/Interior/P_FW01_Ruins_Int_Floor_Trim_4m_01.prefab";

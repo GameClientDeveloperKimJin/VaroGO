@@ -134,6 +134,13 @@ namespace VaroGO.Client
         void OnRespawned()
         {
             hideTween?.Kill();
+            // 온라인 내 캐릭터는 부활 자리가 화면에 확정된 뒤 나타난다 (그 전 한 프레임은 죽은 자리를 보여 줌)
+            if (player != null) player.AfterRespawnSettled(PlayAppear);
+            else PlayAppear();
+        }
+
+        void PlayAppear()
+        {
             // 리스폰 지점(이미 옮겨진 위치)에서 같은 반짝이. 원격 캐릭터는 이벤트가 위치 동기화보다 먼저 올 수 있어 잠깐 뒤에 띄운다
             if (powderOnRespawn)
             {

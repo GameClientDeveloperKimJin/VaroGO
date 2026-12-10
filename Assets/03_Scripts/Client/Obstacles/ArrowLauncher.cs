@@ -35,7 +35,7 @@ namespace VaroGO.Client
 
         [Header("화살")]
         [Tooltip("날아가는 빠르기 (m/s)")]
-        [SerializeField] float speed = 15f;
+        [SerializeField] float speed = 13f; // 2026-12-10 15 → 10 (팀 피드백), 2026-12-11 10 → 13 (사용자 시험: 너무 느림)
         [Tooltip("날아가는 거리 = 맞은편 벽까지 (m)")]
         [SerializeField] float range = 50f;
         [Tooltip("캐릭터 몸(발~머리 선)에서 이 거리 안이면 맞음 (m)")]

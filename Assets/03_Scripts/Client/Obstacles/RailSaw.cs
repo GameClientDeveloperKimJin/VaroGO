@@ -10,8 +10,8 @@ namespace VaroGO.Client
     {
         [Tooltip("가운데에서 한쪽 끝까지 거리 (m)")]
         [SerializeField] float travel = 5f;
-        [Tooltip("오가는 빠르기 (라디안/초). 0.8이면 한 번 왕복에 약 7.9초")]
-        [SerializeField] float speed = 0.8f;
+        [Tooltip("오가는 빠르기 (라디안/초). 1.0이면 한 번 왕복에 약 6.3초 (0.8이면 7.9초)")]
+        [SerializeField] float speed = 1.0f; // 2026-12-11 0.8 → 1.0 (사용자: 조금 더 빠르게)
         [Tooltip("시작 어긋남 (라디안). 톱마다 다르게")]
         [SerializeField] float phase;
         [Tooltip("도는 빠르기 (도/초)")]

@@ -29,8 +29,8 @@ namespace VaroGO.Client.EditorTools
         static readonly Vector3 CrateHandOffset = new Vector3(0f, 0.02f, 0.05f); // 밑을 받쳐 들기 (CarryCrate.handOffset 설명 참고)
         // VARCO 방패(Z3_Shield, 폭:높이:두께 = 0.52:1:0.12) 비율에 맞춘 크기. 충돌(줍기)도 같은 크기. 화살 막는 판은 CarryShield.plateSize(1.4×2.0)로 따로
         // 2026-12-09: 들었을 때 키 1.8m 캐릭터를 다 가리도록 0.65×1.25 → 1.0×1.95
-        // 2026-12-09 팀 테스트: 지금의 2/3 (등에 잘 보이고 엎드릴 때 머리를 안 뚫게). 막는 판(CarryShield.plateSize)은 그대로
-        static readonly Vector3 ShieldSize = new Vector3(0.67f, 1.3f, 0.15f);
+        // 2026-12-09 팀 테스트로 2/3(0.67×1.3)로 줄였다가 2026-12-10 원래 크기로 되돌림 (팀 피드백). 엎드리면 방패를 숨겨(CarryShield) 머리 뚫림을 없앤다
+        static readonly Vector3 ShieldSize = new Vector3(1.0f, 1.95f, 0.23f);
         // VARCO 발사대(Z3_ArrowLauncher, 0.79:1:1) 높이. 뒤판은 벽 속으로 들어가고 포구가 발사 위치보다 0.1m 앞에 오게 둔다
         const float LauncherHeight = 1.1f;
 
@@ -51,8 +51,8 @@ namespace VaroGO.Client.EditorTools
         // 방패 처음 자리: Z3 입구 스폰(-36, 6.2, 98) 옆 바닥에 눕혀 둔다
         static readonly Vector3[] ShieldStarts =
         {
-            new Vector3(-39f, Floor + 0.09f, 96.0f), // 바닥에 눕힘: 두께 절반(0.075) + 여유 (2026-12-09 방패 2/3)
-            new Vector3(-39f, Floor + 0.09f, 98.9f),
+            new Vector3(-39f, Floor + 0.13f, 96.0f), // 바닥에 눕힘: 두께 절반(0.115) + 여유 (방패 1.0×1.95m, 2026-12-10 원래 크기)
+            new Vector3(-39f, Floor + 0.13f, 98.9f),
         };
         // 발사대 (22번 개편 2026-12-10: 층마다 6개, Z3ArrowDirector가 사람을 노려 쏜다). 번호 = 표 순서.
         // 위치는 벽 안쪽 면에서 0.6m 앞, 방향 = 벽 정면(조준은 여기서 좌우 ±80°·위아래 ±40°). range·phase는 지휘 없이 쓸 때(낱개 프리팹)만 쓰인다
@@ -473,7 +473,7 @@ namespace VaroGO.Client.EditorTools
                 so.FindProperty("period").floatValue = 6f;
                 so.FindProperty("phase").floatValue = phase;
                 so.FindProperty("warnSeconds").floatValue = 0.8f;
-                so.FindProperty("speed").floatValue = 15f;
+                so.FindProperty("speed").floatValue = 13f; // 2026-12-10 15 → 10 (팀 피드백: 화살 약간 늦춤), 2026-12-11 10 → 13 (사용자 시험: 너무 느림)
                 so.FindProperty("range").floatValue = range;
                 so.FindProperty("hitRadius").floatValue = 0.45f;
                 so.FindProperty("director").objectReferenceValue = director;
@@ -505,6 +505,32 @@ namespace VaroGO.Client.EditorTools
             tp.GetArrayElementAtIndex(0).floatValue = Floor; tp.GetArrayElementAtIndex(1).floatValue = UpperFloorTop;
             dso.ApplyModifiedProperties();
             log.AppendLine($"  발사대 {list.Count}개, 지휘 연결 (쉬는 틈 {ArrowRestSeconds}초)");
+        }
+
+        // 2026-12-10: 방패 크기만 다시 맞춘다 (전체 Build는 상자·발사대까지 덮어쓰므로). 방패 2개의 충돌·겉모습·바닥 자리 + 꽂는 홈
+        [MenuItem("VaroGO/Stage2/Z3 방패 크기만 다시 맞추기")]
+        public static string RefitShields()
+        {
+            var items = GameObject.Find(ItemsName);
+            var warehouse = GameObject.Find("Z3_Warehouse_Puzzle");
+            var root = GameObject.Find(LogicName);
+            if (items == null || warehouse == null || root == null) return "PlayScene_Stage2를 열고 Z3 방패·화살을 먼저 만드세요";
+            var log = new StringBuilder("Z3 방패 크기 " + ShieldSize + "\n");
+            for (int i = 0; i < ShieldStarts.Length; i++)
+            {
+                var t = items.transform.Find("Shield_" + i);
+                if (t == null) { log.AppendLine("  Shield_" + i + " 없음"); continue; }
+                Undo.RecordObject(t, "Z3 shield");
+                t.SetPositionAndRotation(ShieldStarts[i], Quaternion.LookRotation(Vector3.up, Vector3.forward));
+                var box = t.GetComponent<BoxCollider>();
+                Undo.RecordObject(box, "Z3 shield");
+                box.size = ShieldSize; box.center = Vector3.zero;
+                FitVisual(t, ShieldVisualPath, ShieldSize, Quaternion.Euler(0f, 180f, 0f));
+                log.AppendLine("  Shield_" + i + " 맞춤");
+            }
+            SocketDoorRope(root.transform, warehouse.transform, log);
+            EditorSceneManager.MarkSceneDirty(warehouse.scene);
+            return log.ToString();
         }
 
         [MenuItem("VaroGO/Stage2/Z3 밧줄 방 문·바닥 홈 다시 적용")]

@@ -12,6 +12,8 @@ namespace VaroGO.Client
         bool stunned;
         bool remoteStunned;
         GameObject stunFxInstance;
+        /// <summary>둘 다 기절해 체크포인트로 돌아가는 순간 (이 PC의 로컬 플레이어). Z7 대피 홈 배치 바꾸기에 쓴다 (2026-12-10)</summary>
+        public static event System.Action<PlayerController> BothStunnedReset;
         bool bothStunLatched;   // 둘 다 기절한 것을 한 번이라도 봄 → 파트너 상태와 상관없이 곧 체크포인트로
         float bothStunFor;
 
@@ -77,6 +79,7 @@ namespace VaroGO.Client
             bothStunFor += dt;
             if (bothStunFor < tuning.bothStunResetDelay) return true;
             Debug.Log($"[Z7] 둘 다 기절 → 둘 다 체크포인트 ({Role})");
+            BothStunnedReset?.Invoke(this);
             if (!GameServices.IsOnline && partner != null && partner.bound) partner.Free(); // 오프라인 더미는 죽지 않으므로 풀어 준다
             Die();
             return true;

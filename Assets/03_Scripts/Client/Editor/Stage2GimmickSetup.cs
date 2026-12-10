@@ -395,13 +395,15 @@ namespace VaroGO.Client.EditorTools
             (new Vector3(-11, 1.7f, 208), new Vector3(11, 1.7f, 209), 7.4f, 2.3f, 8.5f),
             (new Vector3(-11, 1.7f, 222), new Vector3(11, 1.7f, 223), 7.8f, 4.6f, 9.5f),
         };
-        // 톱날 자리: 이 번호 그네와 다음 그네 사이 (3·4번 사이, 5·6번 사이, 7·8번 사이)
-        static readonly int[] SawAfterSwing = { 3, 5, 7 };
+        // 톱날 자리: 이 번호 그네와 다음 그네 사이 (3·4번 사이, 5·6번 사이, 7·8번 사이, 8·9번 사이 — 2026-12-11 사용자 요청으로 4번 추가)
+        static readonly int[] SawAfterSwing = { 3, 5, 7, 8 };
         // 톱 시작 어긋남: 시제품은 번호 × 2. 톱 1은 3.75 (그네 3→4 점프 틈이 매번 0.6초 이상 열리게, 2026-12-02 조정값)
-        static readonly float[] SawPhase = { 3.75f, 2f, 4f };
+        static readonly float[] SawPhase = { 3.75f, 2f, 4f, 6f };
         // 톱 가운데(판정 중심) 높이 = 앞뒤 발판 윗면 평균 + 이 값 (2026-12-09 팀 테스트 "점프할 때 안 맞음": 판정이 발판 높이 근처였고
         // 보이는 톱날은 1.73m 위에 붙어 판정 중심을 축으로 원을 그리며 돌았다 → 판정을 점프 높이로 올리고 톱날은 제자리에서 돈다)
         const float SawAboveDeck = 2.0f;
+        // 톱 오가는 빠르기 (2026-12-11 사용자: 0.8 → 1.0, 왕복 7.9초 → 6.3초)
+        const float SawSpeed = 1.0f;
         static readonly Vector3 Late = new Vector3(0, 0, 64);
 
         // 그네 발판 윗면 높이 (충돌 상자 기준, 가만히 있을 때)
@@ -436,6 +438,9 @@ namespace VaroGO.Client.EditorTools
                 so.FindProperty("phase").floatValue = v.phase;
                 SetArray(so, "chains", new Object[] { Find("Z6_Playable_ChainChasm/Central_Wire_IronSwing_" + (i + 1)) });
                 so.FindProperty("carryRiders").boolValue = false; // 사용자 결정 2026-12-09: 발판이 사람을 싣고 가지 않는다
+                so.FindProperty("riderForce").enumValueIndex = (int)IronSwing.RiderForce.CarryMomentum; // 사용자 결정 2026-12-11: C
+                so.FindProperty("carryFraction").floatValue = 0.5f;
+                so.FindProperty("leaveFraction").floatValue = 1.0f;
                 var anchors = so.FindProperty("anchorOffsets"); anchors.arraySize = 1; anchors.GetArrayElementAtIndex(0).vector3Value = v.anchor + Late - t.position;
                 so.ApplyModifiedProperties();
                 swings.Add(s);
@@ -465,6 +470,7 @@ namespace VaroGO.Client.EditorTools
                 var saw = Ensure<RailSaw>(c.gameObject);
                 var so = new SerializedObject(saw);
                 so.FindProperty("phase").floatValue = sawIndex < SawPhase.Length ? SawPhase[sawIndex] : sawIndex * 2f;
+                so.FindProperty("speed").floatValue = SawSpeed;
                 so.ApplyModifiedProperties();
                 sawIndex++;
             }
@@ -775,6 +781,8 @@ namespace VaroGO.Client.EditorTools
         // 홀 벽 기둥 자리(22.5° 간격) 가운데 좌우 45°·90°·135° 여섯 곳에 선돌을 세운다. 기둥은 모두 뺀다(사용자 결정).
         // 켜지는 순서: 입구 쪽(남)에서 안쪽(북)으로, 왼쪽·오른쪽 번갈아. 클리어 전에는 SanctumStones가 꺼 둔다.
         const string StonesName = "Z8_SanctumStones";
+        const string SanctumBeamMat = "Assets/04_Resources/Map/Stage2/Materials/M_SanctumBeam.mat";   // VAROGO/Beam
+        const string SanctumFlareMat = "Assets/04_Resources/Map/Stage2/Materials/M_SanctumFlare.mat"; // VAROGO/Beam, _Radial 1
         const string PadZoneRed = "PadZone_Red", PadZoneBlue = "PadZone_Blue";
         static readonly Vector3 PadZoneSize = new Vector3(1.5f, 2f, 1.5f);
         const float PadZoneCenterRadius = 0.45f;
@@ -847,6 +855,9 @@ namespace VaroGO.Client.EditorTools
             var sso = new SerializedObject(Ensure<SanctumStones>(group.gameObject));
             SetArray(sso, "stones", list);
             Set(sso, "target", gem);
+            // 2026-12-10 빛 연출: 재질 에셋을 직렬화로 연결 (Shader.Find로 만들면 빌드에서 셰이더가 빠진다)
+            Set(sso, "beamMaterial", AssetDatabase.LoadAssetAtPath<Material>(SanctumBeamMat));
+            Set(sso, "flareMaterial", AssetDatabase.LoadAssetAtPath<Material>(SanctumFlareMat));
             sso.ApplyModifiedProperties();
             EditorSceneManager.MarkSceneDirty(z8.gameObject.scene);
             return log.ToString();
