@@ -2359,13 +2359,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 6504804700700499933}
   rollAccel: 8
@@ -2882,13 +2880,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 7362448058339033801}
   rollAccel: 8
@@ -3992,13 +3988,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 1089884432936383440}
   rollAccel: 8
@@ -4182,13 +4176,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 2326746081777452657}
   rollAccel: 8
@@ -4479,13 +4471,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 1630990631044700420}
   rollAccel: 8
@@ -4827,13 +4817,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 1115361929708417250}
   rollAccel: 8
@@ -4965,13 +4953,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 3840374819437088272}
   rollAccel: 8
@@ -5193,13 +5179,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 7798659947571607600}
   rollAccel: 8
@@ -5629,13 +5613,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 5427522552141128617}
   rollAccel: 8
@@ -7269,23 +7251,27 @@ MonoBehaviour:
   - {fileID: 8924946201078583374}
   warning: {fileID: 2907032323793509973}
   activeZ: {x: 306.4, y: 374.4}
-  spawnZ: 369.4
-  spawnBaseY: 21.75
-  warningY: 21.800001
+  spawnZ: 362
+  spawnBaseY: 20.27
+  warningY: 20.32
   despawnZ: 304.4
-  laneHalfWidth: 3.9
-  rollerLength: 7.5
-  giantSize: {x: 3.5, y: 3.5}
-  rollerMass: 1500
+  laneHalfWidth: 4.95
+  rollerLength: 7.2
+  giantSize: {x: 3.8, y: 3.8}
+  rollerMass: 1700
   giantChance: 1
   hopChance: 0
-  gapSeconds: {x: 1.6, y: 2.6}
+  gapSeconds: {x: 1, y: 1.6}
   maxPending: 3
   showWarnings: 0
   warnSeconds: 0.5
   giantWarnSeconds: 0.5
-  diagonalChance: 0.3
+  diagonalChance: 0
   diagonalSpeed: {x: 1.2, y: 2.6}
+  sideChance: 0.7
+  maxSameSide: 2
+  switchSeconds: 1.4
+  spawnClearance: 8
   landingMarker: {fileID: 8044491553451272363}
   launchSpeed: {x: 3, y: 5}
   rollSpeed: {x: 8, y: 11}
@@ -7494,13 +7480,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 694939872403153844}
   rollAccel: 8
@@ -7806,13 +7790,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 3974952970739294450}
   rollAccel: 8
@@ -9594,13 +9576,11 @@ MonoBehaviour:
   minHitSpeed: 3.5
   hitMarginBase: 0.08
   hitMarginPerSize: 0.04
+  hitInsetPerSize: 0.12
   knockScale: 1.4
   knockMin: 5
   knockMax: 16
   knockUp: 4
-  hopAheadDistance: 3
-  hopUpSpeed: 6
-  hopUpPerSize: 1.6
   shapeColliders:
   - {fileID: 7667812372060203602}
   rollAccel: 8
