@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using VaroGO.Client.UI;
 using VaroGO.Shared;
 using static VaroGO.Net.Lobby.LobbyUiUtil;
 
@@ -38,6 +39,7 @@ namespace VaroGO.Net.Lobby
         Button pasteButton, joinButton;
         GameObject errorObject;
         TMP_Text errorText;
+        JoinModeSegment joinMode; // 플레이어 / 관전 (멀티뷰·관전, 클라 UI 세션 컴포넌트)
 
         // 대기실 (p9~p11)
         GameObject roomPanel;
@@ -74,6 +76,7 @@ namespace VaroGO.Net.Lobby
             joinButton = Find<Button>(root, "JoinCodePopup/Window/Footer/JoinButton");
             errorObject = FindGo(root, "JoinCodePopup/Window/ErrorText");
             errorText = errorObject != null ? errorObject.GetComponent<TMP_Text>() : null;
+            joinMode = Find<JoinModeSegment>(root, "JoinCodePopup/Window/JoinModeSegment");
 
             roomPanel = FindGo(root, "RoomPanel");
             roomNameText = Find<TMP_Text>(root, "RoomPanel/RoomInfo/RoomNameText");
@@ -185,7 +188,15 @@ namespace VaroGO.Net.Lobby
                 shownJoinError = net.JoinError;
                 if (!string.IsNullOrEmpty(shownJoinError))
                 {
-                    if (joinPopup != null && joinPopup.activeInHierarchy)
+                    var reject = net.LastRejectReason;
+                    bool popupOpen = joinPopup != null && joinPopup.activeInHierarchy;
+                    // 플레이어 자리가 없음(대기 중 2/2 · 게임 중): 코드 팝업이면 관전으로 고정 + 안내 문구(세그먼트)가 오류 문구 대신
+                    if (popupOpen && joinMode != null && (reject == JoinRejectReason.PlayerFull || reject == JoinRejectReason.InGame))
+                    {
+                        joinMode.SetPlayerLocked(true);
+                        SetActive(errorObject, false);
+                    }
+                    else if (popupOpen)
                     {
                         SetText(errorText, shownJoinError);
                         SetActive(errorObject, true);
@@ -211,18 +222,33 @@ namespace VaroGO.Net.Lobby
                 var t = go.transform;
                 SetText(Find<TMP_Text>(t, "RoomNameText"), room.Name);
                 SetText(Find<TMP_Text>(t, "PlayerCountText"), $"{room.Players} / 2");
-                string state = room.InGame ? "게임 중" : !room.VersionMatch ? "버전 다름" : room.Players >= 2 ? "가득 참" : "대기 중";
+                // 2026-12-11 KJ 테스트: 플레이어 2/2면 "꽉 참" (관전은 관전 버튼으로 따로 보인다)
+                string state = room.InGame ? "게임 중" : !room.VersionMatch ? "버전 다름" : room.Players >= 2 ? "꽉 참" : "대기 중";
                 SetText(Find<TMP_Text>(t, "StateText"), state);
 
                 var join = Find<Button>(t, "JoinButton");
                 if (join != null)
                 {
                     join.interactable = room.Joinable;
-                    SetText(Label(join), room.Joinable ? "참가" : "불가");
+                    SetText(Label(join), "참가"); // 2026-12-11 KJ: "불가" 글자 없이 비활성만
                     string code = room.Code;
                     join.onClick.AddListener(() => NetBootstrap.Instance?.JoinPublic(code));
                 }
-                if (!room.Joinable)
+                bool canSpectate = room.SpectateJoinable;
+                var spectate = go.GetComponent<RoomRowSpectate>();
+                if (spectate != null)
+                {
+                    spectate.Set(room.Spectators, room.SpectatorMax);
+                    if (spectate.SpectateButton != null)
+                    {
+                        spectate.SpectateButton.interactable = canSpectate; // 버전 다름·관전 속성 없는 방도 막는다
+                        string code = room.Code;
+                        spectate.SpectateButton.onClick.AddListener(() => NetBootstrap.Instance?.JoinPublic(code, JoinRole.Spectator));
+                    }
+                }
+                else canSpectate = false;
+                // 참가도 관전도 안 될 때만 회색 (기존 "2/2 회색" 규칙 변경)
+                if (RoomRowSpectate.RowFull(room.Joinable, canSpectate))
                     foreach (var text in go.GetComponentsInChildren<TMP_Text>(true)) text.color = DisabledText;
                 items.Add(go);
             }
@@ -276,6 +302,26 @@ namespace VaroGO.Net.Lobby
             DrawCodeSlots();
             if (joinButton != null) joinButton.interactable = SessionCode.TryNormalize(clean, out _);
             SetActive(errorObject, false);
+            PreviewJoinMode(clean);
+        }
+
+        // 코드 6칸이 다 차면 공개방 목록에서 찾아, 플레이어 자리가 없으면(2/2·게임 중) 관전으로 고정 (와이어프레임 04 ①②).
+        // 비밀방은 목록에 없어 미리 알 수 없다 → 플레이어로 시도해 거절(PlayerFull/InGame)되면 그때 고정한다
+        void PreviewJoinMode(string code)
+        {
+            if (joinMode == null) return;
+            var net = NetBootstrap.Instance;
+            bool locked = false;
+            if (net != null && SessionCode.TryNormalize(code, out var normalized))
+            {
+                foreach (var room in net.RoomList)
+                {
+                    if (room.Code != normalized) continue;
+                    locked = room.Players >= 2 || room.InGame;
+                    break;
+                }
+            }
+            if (locked != joinMode.PlayerLocked) joinMode.SetPlayerLocked(locked);
         }
 
         // 6칸 = 입력칸 겸 출력칸. 입력이 들어갈 다음 칸에 깜빡이는 커서 (입력칸 자체 글자·커서는 숨김)
@@ -303,6 +349,7 @@ namespace VaroGO.Net.Lobby
             {
                 codeInput.ActivateInputField();
                 codeInput.caretPosition = codeInput.text.Length;
+                PreviewJoinMode(codeInput.text); // 세그먼트는 열릴 때 플레이어로 초기화된다 → 남아 있던 코드로 다시 판단
             }
             joinPopupWasOpen = open;
             if (open) DrawCodeSlots();
@@ -320,7 +367,7 @@ namespace VaroGO.Net.Lobby
             if (net == null || codeInput == null) return;
             if (!SessionCode.TryNormalize(codeInput.text, out var code)) return;
             SetActive(errorObject, false);
-            net.JoinRoom(code);
+            net.JoinRoom(code, joinMode != null && joinMode.Spectator ? JoinRole.Spectator : JoinRole.Player);
         }
 
         // ---- 대기실 ----
@@ -352,6 +399,13 @@ namespace VaroGO.Net.Lobby
             DrawTeamButton(blueButton, blueLabel, "블루", PlayerRole.B_Blue, me, partnerTeam, ready);
 
             if (readyButton != null) readyButton.interactable = net.PlayerCount >= 2 && me != PlayerRole.None;
+            // 관전자는 팀·준비 없음 (관전자 전용 패널 배치는 클라 UI 세션 작업 대기 — 지금은 버튼만 막는다)
+            if (net.IsLocalSpectator)
+            {
+                if (redButton != null) redButton.interactable = false;
+                if (blueButton != null) blueButton.interactable = false;
+                if (readyButton != null) readyButton.interactable = false;
+            }
             SetText(readyLabel, ready ? "준비 취소" : "준비");
 
             if (startButton != null)

@@ -23,18 +23,27 @@ namespace VaroGO.Client
         /// <summary>숨어 있을 때 힌트를 보는 역할 (UI·연출용)</summary>
         public PlayerRole HintRole => hintRole;
         /// <summary>이 PC 화면에서 지금 힌트가 보이는가</summary>
-        public bool HintVisibleToLocal => hintRole != PlayerRole.None && (SwitchStates.LocalRole == hintRole || MagicVisibility.DebugShowAll) && !(State != null && State.IsOn);
+        public bool HintVisibleToLocal => hintRole != PlayerRole.None && (SwitchStates.LocalRole == hintRole || MagicVisibility.DebugShowAll || (hintRenderers != null && TeamView.SpectatorView)) && !(State != null && State.IsOn);
+
+        /// <summary>힌트 그래픽이 들어갈 레이어 (힌트 복제 메시가 없으면 -1). 힌트 반짝이 이펙트도 이 레이어로</summary>
+        public int HintLayer => hintRenderers != null ? TeamView.LayerFor(hintRole) : -1;
 
         // 숨어 있을 때 이 PC에서 쓸 투명도: 힌트 역할이면 희미하게(천천히 깜빡임), 아니면 hiddenAlpha
+        // 레이어 방식(멀티뷰): 원본은 역할과 상관없이 hiddenAlpha, 힌트는 힌트 역할 레이어의 복제 메시(hintRenderers)가 따로 그린다
         float HiddenAlphaNow
         {
             get
             {
+                if (hintRenderers != null) return hiddenAlpha;
                 if (hintRole == PlayerRole.None || !(SwitchStates.LocalRole == hintRole || MagicVisibility.DebugShowAll)) return hiddenAlpha;
-                float pulse = 1f - hintPulse * (0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f + transform.position.x));
-                return Mathf.Max(hiddenAlpha, hintAlpha * pulse);
+                return Mathf.Max(hiddenAlpha, HintPulseAlpha);
             }
         }
+
+        float HintPulseAlpha => hintAlpha * (1f - hintPulse * (0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f + transform.position.x)));
+
+        Renderer[] hintRenderers; // 힌트 전용 복제 메시 (VisRed/VisBlue). null이면 예전 방식
+        float hintShown = -1f;
         [Tooltip("맞은 순간 투명도 (반투명)")]
         [SerializeField, Range(0f, 1f)] float revealAlpha = 0.35f;
         [Tooltip("반투명 → 불투명까지 걸리는 시간 (초)")]
@@ -110,6 +119,32 @@ namespace VaroGO.Client
                 var m = renderers[i] != null ? renderers[i].sharedMaterial : null;
                 baseColors[i] = m == null ? Color.white : m.HasProperty(BaseColorId) ? m.GetColor(BaseColorId) : m.HasProperty(ColorId) ? m.GetColor(ColorId) : Color.white;
             }
+            SetupHintLayer();
+        }
+
+        // 힌트(숨은 발판이 한쪽 팀에게만 희미하게 보임)를 힌트 역할 레이어의 복제 메시로 분리한다.
+        // 하나라도 복제 못 하면(MeshRenderer가 아님) 전부 예전 방식으로 둔다
+        void SetupHintLayer()
+        {
+            int layer = TeamView.LayerFor(hintRole);
+            if (layer < 0 || renderers.Length == 0) return;
+            foreach (var r in renderers) if (r != null && (!(r is MeshRenderer) || r.GetComponent<MeshFilter>() == null)) return;
+            var list = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in renderers)
+            {
+                if (r == null) { list.Add(null); continue; }
+                var copy = TeamView.MakeProxy(r, layer, "(Hint)", disableSource: false);
+                copy.enabled = false;
+                list.Add(copy);
+            }
+            hintRenderers = list.ToArray();
+        }
+
+        void SetHintAlpha(float a)
+        {
+            if (hintRenderers == null || Mathf.Abs(a - hintShown) < 0.002f) return;
+            hintShown = a;
+            ApplyAlpha(hintRenderers, a);
         }
 
         void OnEnable() => GameServices.Registered += ResetState;
@@ -164,6 +199,9 @@ namespace VaroGO.Client
                 if (alpha >= 0f && alpha <= hidden + 0.05f) target = hidden; // 힌트 깜빡임은 바로 따라감
             }
             SetAlpha(target);
+            // 힌트 복제 메시: 숨어 있고 본 발판이 거의 안 보일 때만 (드러나는 동안 겹쳐 그려지지 않게)
+            if (hintRenderers != null)
+                SetHintAlpha(s != null && s.IsOn ? 0f : Mathf.Max(0f, HintPulseAlpha - Mathf.Max(alpha, 0f)));
             SetSolid(solidWhenHidden || (s != null && s.IsOn));
             if (holdWhileStood) UpdateHold(s);
         }
@@ -221,9 +259,14 @@ namespace VaroGO.Client
         {
             if (Mathf.Abs(a - alpha) < 0.002f) return;
             alpha = a;
-            for (int i = 0; i < renderers.Length; i++)
+            ApplyAlpha(renderers, a);
+        }
+
+        void ApplyAlpha(Renderer[] list, float a)
+        {
+            for (int i = 0; i < list.Length; i++)
             {
-                var r = renderers[i];
+                var r = list[i];
                 if (r == null) continue;
                 bool show = a > 0.01f;
                 if (r.enabled != show) r.enabled = show;

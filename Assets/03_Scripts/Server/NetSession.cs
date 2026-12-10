@@ -19,8 +19,125 @@ namespace VaroGO.Net
     {
         public const float ReconnectTimeoutSeconds = 60f;
         const float RoleFallbackSeconds = 3f;
+        public const int MaxPlayers = 2;
+        public const int MaxSpectators = 2;
 
         public static NetSession Instance { get; private set; }
+
+        // ---- 입장 역할 (멀티뷰·관전, 2026-12-11) ----
+        // Shared 모드는 ConnectionToken·Disconnect(player)를 쓸 수 없다(Fusion: 서버 전용).
+        // 그래서 들어온 PC가 자기 역할을 RPC로 알리고, 상태 권한(= 마스터)이 슬롯에 넣거나 거절 이유를 그 PC에만 보낸다.
+        // 거절당한 PC는 스스로 나간다. 슬롯에 없는 사람(등록 전·거절됨)은 팀·준비·시작·일시정지 어디에도 세지 않는다.
+        [Networked, Capacity(MaxPlayers)] NetworkArray<PlayerRef> PlayerSlots => default;
+        [Networked, Capacity(MaxSpectators)] NetworkArray<PlayerRef> SpectatorSlots => default;
+
+        /// <summary>플레이어로 승인된 사람(최대 2). 관전자·등록 전 사람은 빠진다.</summary>
+        public System.Collections.Generic.List<PlayerRef> Players => Collect(PlayerSlots);
+        /// <summary>관전자로 승인된 사람(최대 2).</summary>
+        public System.Collections.Generic.List<PlayerRef> Spectators => Collect(SpectatorSlots);
+        public int PlayerSlotCount => Count(PlayerSlots);
+        public int SpectatorCount => Count(SpectatorSlots);
+        public bool IsPlayer(PlayerRef p) => Contains(PlayerSlots, p);
+        public bool IsSpectator(PlayerRef p) => Contains(SpectatorSlots, p);
+        public bool IsRegistered(PlayerRef p) => IsPlayer(p) || IsSpectator(p);
+        public bool IsLocalSpectator => spawned && IsSpectator(Runner.LocalPlayer);
+
+        System.Collections.Generic.List<PlayerRef> Collect(NetworkArray<PlayerRef> slots)
+        {
+            var list = new System.Collections.Generic.List<PlayerRef>(2);
+            if (!spawned) return list;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] != PlayerRef.None) list.Add(slots[i]);
+            return list;
+        }
+
+        int Count(NetworkArray<PlayerRef> slots)
+        {
+            if (!spawned) return 0;
+            int n = 0;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] != PlayerRef.None) n++;
+            return n;
+        }
+
+        bool Contains(NetworkArray<PlayerRef> slots, PlayerRef p)
+        {
+            if (!spawned || p == PlayerRef.None) return false;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] == p) return true;
+            return false;
+        }
+
+        static bool AddTo(NetworkArray<PlayerRef> slots, PlayerRef p)
+        {
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] == PlayerRef.None) { slots.Set(i, p); return true; }
+            return false;
+        }
+
+        // 나간 사람 슬롯 비우기
+        static bool RemoveGoneFrom(NetworkArray<PlayerRef> slots, System.Collections.Generic.List<PlayerRef> active)
+        {
+            bool changed = false;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] != PlayerRef.None && !active.Contains(slots[i]))
+                {
+                    Debug.Log($"[Net] 슬롯 비움: {slots[i]}");
+                    slots.Set(i, PlayerRef.None);
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        /// <summary>승인이 안 오면 NetBootstrap이 다시 부른다 (마스터 교대 중 RPC 유실 대비). 이미 등록됐으면 무시된다.</summary>
+        public void ResendJoinRole()
+        {
+            if (spawned && !IsRegistered(Runner.LocalPlayer)) SendJoinRole();
+        }
+
+        void SendJoinRole()
+        {
+            var role = NetBootstrap.Instance != null ? NetBootstrap.Instance.LocalJoinRole : JoinRole.Player;
+            RPC_RegisterRole((byte)role);
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        void RPC_RegisterRole(byte roleValue, RpcInfo info = default)
+        {
+            var player = SourceOf(info);
+            if (IsRegistered(player)) return;
+            var role = (JoinRole)roleValue;
+            var reason = TryRegister(player, role);
+            if (reason == JoinRejectReason.None)
+            {
+                Debug.Log($"[Net] 입장 승인: {player} → {role} (플레이어 {PlayerSlotCount}/{MaxPlayers}, 관전 {SpectatorCount}/{MaxSpectators})");
+                return;
+            }
+            Debug.Log($"[Net] 입장 거절: {player} {role} → {reason}");
+            RPC_JoinRejected(player, (byte)reason);
+        }
+
+        // 승인 규칙 (멀티뷰 개발 문서 3장, Shared 기준). 방장 자신은 Spawned에서 바로 Player로 들어간다
+        JoinRejectReason TryRegister(PlayerRef player, JoinRole role)
+        {
+            if (role == JoinRole.Spectator)
+                return AddTo(SpectatorSlots, player) ? JoinRejectReason.None : JoinRejectReason.SpectatorFull;
+
+            // 코스 중 자리가 비어 있으면 끊긴 파트너의 재접속(S2-05)으로 보고 받는다
+            if (PlayerSlotCount >= MaxPlayers)
+                return InCourse ? JoinRejectReason.InGame : JoinRejectReason.PlayerFull;
+            AddTo(PlayerSlots, player);
+            return JoinRejectReason.None;
+        }
+
+        // 모든 PC에 가지만 대상 PC만 처리한다 ([RpcTarget]은 Shared에서 상태 권한 → 특정 PC 전송)
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        void RPC_JoinRejected([RpcTarget] PlayerRef target, byte reason)
+        {
+            NetBootstrap.Instance?.HandleJoinRejected((JoinRejectReason)reason);
+        }
 
         // 게임 역할 칸 (None = 비어 있음). 대기실에서 고른 팀으로 게임 시작 때 확정한다(CommitRoles)
         [Networked] PlayerRef RedPlayer { get; set; }
@@ -56,7 +173,7 @@ namespace VaroGO.Net
             {
                 if (!spawned) return true;
                 int n = 0;
-                foreach (var p in Runner.ActivePlayers)
+                foreach (var p in Players) // 관전자는 로딩 준비를 기다리지 않는다
                 {
                     n++;
                     if (!(CourseReady.TryGet(p, out var r) && r)) return false;
@@ -98,6 +215,9 @@ namespace VaroGO.Net
         bool pendingClearRed, pendingClearBlue;
         bool timeoutRequested;
 
+        /// <summary>코스(게임) 진행 중인지. 대기실이면 false.</summary>
+        public bool IsInCourse => spawned && InCourse;
+
         /// <summary>파트너가 끊겨 시계가 멈춰 있는지.</summary>
         public bool Paused => spawned && PausedNet;
 
@@ -110,6 +230,9 @@ namespace VaroGO.Net
             Instance = this;
             // 스폰하는 사람 = 방을 만든 마스터
             if (HasStateAuthority && HostPlayerNet == PlayerRef.None) HostPlayerNet = Runner.LocalPlayer;
+            // 방장(스폰한 마스터)은 항상 플레이어. 나머지 PC는 자기 역할을 알린다 (재스폰·마스터 교대 때 중복 요청은 무시됨)
+            if (HasStateAuthority && !IsRegistered(Runner.LocalPlayer) && Count(PlayerSlots) == 0) AddTo(PlayerSlots, Runner.LocalPlayer);
+            else SendJoinRole();
             // 방에 들어온 PC(방장 포함)가 각자 자기 닉네임을 알린다. 방 안에서 바꾸면 다시 보낸다
             PlayerNickname.Changed += SendNickname;
             SendNickname(PlayerNickname.Current);
@@ -170,8 +293,8 @@ namespace VaroGO.Net
             get
             {
                 if (!spawned) return false;
-                var players = Runner.ActivePlayers.ToList();
-                return players.Count >= 2 && players.All(IsReady);
+                var players = Players; // 관전자 제외, 플레이어 2명 기준
+                return players.Count >= MaxPlayers && players.All(IsReady);
             }
         }
 
@@ -181,7 +304,7 @@ namespace VaroGO.Net
             get
             {
                 if (!spawned) return false;
-                var teams = Runner.ActivePlayers.Select(TeamOf).ToList();
+                var teams = Players.Select(TeamOf).ToList();
                 return teams.Count == 2 && teams.Contains(PlayerRole.A_Red) && teams.Contains(PlayerRole.B_Blue);
             }
         }
@@ -195,7 +318,7 @@ namespace VaroGO.Net
             if (!spawned || !HasStateAuthority || !TeamsDistinct) return false;
             RedPlayer = PlayerRef.None;
             BluePlayer = PlayerRef.None;
-            foreach (var p in Runner.ActivePlayers)
+            foreach (var p in Players)
             {
                 var team = TeamOf(p);
                 if (team == PlayerRole.A_Red) RedPlayer = p;
@@ -232,6 +355,7 @@ namespace VaroGO.Net
         void RPC_RequestTeam(int team, RpcInfo info = default)
         {
             var player = SourceOf(info);
+            if (!IsPlayer(player)) return;                        // 관전자·등록 전 요청은 무시
             var want = (PlayerRole)team;
             if (InCourse || (want != PlayerRole.A_Red && want != PlayerRole.B_Blue)) return;
             if (IsReady(player)) return;                          // 준비 중엔 팀 변경 불가 (p10 ④)
@@ -244,8 +368,9 @@ namespace VaroGO.Net
         void RPC_SetReady(NetworkBool ready, RpcInfo info = default)
         {
             var player = SourceOf(info);
+            if (!IsPlayer(player)) return;                        // 관전자·등록 전 요청은 무시
             if (InCourse) return;
-            if (ready && (TeamOf(player) == PlayerRole.None || Runner.ActivePlayers.Count() < 2)) return;
+            if (ready && (TeamOf(player) == PlayerRole.None || PlayerSlotCount < MaxPlayers)) return;
             if (ready) LobbyReady.Set(player, true);
             else LobbyReady.Remove(player);
         }
@@ -287,14 +412,18 @@ namespace VaroGO.Net
                 pendingClearBlue = true;
             }
 
+            // 나간 사람의 플레이어·관전 슬롯 비우기
+            RemoveGoneFrom(PlayerSlots, active);
+            RemoveGoneFrom(SpectatorSlots, active);
+
             // 나간 사람의 닉네임·대기실 팀·준비 지우기 (Capacity 4 안에서 재입장이 반복돼도 차지 않게)
             RemoveGone(active);
 
             // 빈 역할 자동 배정은 코스 중(S2-05 재접속)에만. 대기실에서는 각자 팀을 고른다 (로비 기획서 p10)
             if (InCourse)
             {
-                Assign(Runner.LocalPlayer);
-                foreach (var p in active.OrderBy(p => p.PlayerId))
+                // 플레이어 슬롯에 있는 사람만 (관전자에게 역할을 주지 않는다)
+                foreach (var p in Players.OrderBy(p => p.PlayerId))
                     Assign(p);
             }
 
@@ -360,7 +489,7 @@ namespace VaroGO.Net
 
         void UpdatePause()
         {
-            int players = Runner.ActivePlayers.Count();
+            int players = PlayerSlotCount; // 관전자가 남아 있어도 플레이어가 1명이면 멈춘다
             if (InCourse && !PausedNet && players < 2)
             {
                 PausedNet = true;
@@ -375,7 +504,8 @@ namespace VaroGO.Net
                 Debug.Log($"[Net] 파트너 재접속 → 재개 (멈춘 틱 합계={PausedTicks})");
             }
 
-            if (PausedNet && !timeoutRequested && LostSeconds >= ReconnectTimeoutSeconds)
+            // 마스터가 잠깐 관전자에게 넘어간 경우(방장 이탈 직후) 로비 복귀는 플레이어 마스터가 한다
+            if (PausedNet && !timeoutRequested && LostSeconds >= ReconnectTimeoutSeconds && !IsSpectator(Runner.LocalPlayer))
             {
                 timeoutRequested = true;
                 Debug.Log($"[Net] 재접속 대기 {ReconnectTimeoutSeconds}초 초과 → 로비 대기로");
@@ -416,6 +546,35 @@ namespace VaroGO.Net
             NetZoneReset.Raise(zone);
         }
 
+        // ---- 관전 보조 ----
+
+        int publishedSpectators = -1;
+        int masterHandoffTick;
+
+        // 방 리스트 "관전 n/2" (세션 속성 spec). 마스터만 바꿀 수 있다
+        void PublishSpectatorCount()
+        {
+            int n = SpectatorCount;
+            if (n == publishedSpectators) return;
+            if (NetBootstrap.Instance != null && NetBootstrap.Instance.PublishSpectatorCount(n)) publishedSpectators = n;
+        }
+
+        // 마스터(= 이 오브젝트 상태 권한·씬 권한)가 관전자에게 넘어오면 남은 플레이어에게 넘긴다.
+        // 관전자가 방 상태를 맡으면 그 관전자가 나갈 때 또 넘어가야 하고, 재접속 시간 초과 로비 복귀도 못 한다
+        void KeepMasterOnPlayer()
+        {
+            if (!IsSpectator(Runner.LocalPlayer)) return;
+            if (Runner.Tick.Raw - masterHandoffTick < Runner.TickRate) return; // 1초에 한 번만 시도
+            masterHandoffTick = Runner.Tick.Raw;
+            foreach (var p in Players)
+            {
+                if (!Runner.ActivePlayers.Contains(p)) continue;
+                Debug.Log($"[Net] 마스터가 관전자에게 넘어옴 → 플레이어 {p}에게 넘김");
+                Runner.SetMasterClient(p);
+                return;
+            }
+        }
+
         // ----
 
         public override void FixedUpdateNetwork()
@@ -423,11 +582,13 @@ namespace VaroGO.Net
             if (!HasStateAuthority) return;
 
             // 혼자 남으면 준비 해제 (p11 "P2 이탈 → 준비 해제")
-            if (LobbyReady.Count > 0 && Runner.ActivePlayers.Count() < 2)
+            if (LobbyReady.Count > 0 && PlayerSlotCount < MaxPlayers)
                 ClearReadyAll();
 
             UpdateRoles();
             UpdatePause();
+            KeepMasterOnPlayer();
+            PublishSpectatorCount();
         }
     }
 }

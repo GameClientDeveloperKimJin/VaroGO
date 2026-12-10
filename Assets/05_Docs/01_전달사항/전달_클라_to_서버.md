@@ -32,6 +32,21 @@
 
 ---
 
+## C-1211-1 · 알림: 멀티뷰·관전 입장·승인 (플레이어 2 + 관전 2, Shared 기준) (서버 파일, 개발팀장 지시)
+
+| 항목 | 내용 |
+| --- | --- |
+| 날짜 | 2026-12-11 |
+| 상태 | 미확인 |
+| 파일 | `Server/NetSession.cs`, `Server/NetBootstrap.cs`, `Server/Lobby/LobbyUI.cs`, `Shared/Contracts.cs` (수정) |
+
+- **무엇을**: ① `Contracts.cs`: `JoinRole{Player,Spectator}`, `JoinRejectReason{None,PlayerFull,InGame,SpectatorFull}` 추가. `ISessionLobby`에 `IsLocalSpectator`·`SpectatorCount`·`JoinRoom(code, role)` 추가(기본 구현 있어 `OfflineSession`은 그대로). ② `NetSession`: `[Networked]` `PlayerSlots`(2)·`SpectatorSlots`(2), `Players`/`Spectators`/`PlayerSlotCount`/`SpectatorCount`/`IsPlayer`/`IsSpectator`/`IsLocalSpectator`/`IsInCourse`. 들어온 PC가 `RPC_RegisterRole`로 역할을 알리고 상태 권한(마스터)이 승인 — 거절은 `[RpcTarget]` `RPC_JoinRejected`로 그 PC에만, 그 PC가 스스로 나감. 팀·준비 RPC는 플레이어 슬롯이 아니면 무시. 준비·시작·역할 확정·로딩 준비·일시정지는 플레이어 슬롯 기준. 마스터가 관전자에게 넘어오면 플레이어에게 `SetMasterClient`. 관전자 수가 바뀌면 세션 속성 `spec` 갱신. ③ `NetBootstrap`: Photon 정원 4(`SessionCapacity`), 생성 속성에 `spec`·`specMax` 추가, `IsOpen` 계속 true. `JoinRoom(code, role)`·`JoinPublic(name, role)`, `LocalJoinRole`(DontDestroyOnLoad로 씬 넘어 유지), `IsLocalSpectator`, `OnJoinRejected`, `LastRejectReason`. 승인 전까지 `Connecting` 유지, 게임 중 방이면 대기실 건너뜀. `PartnerConnected`·`PlayerCount`·`GetSlot`·`PartnerReady`는 플레이어 슬롯 기준. 관전자는 플레이어 스폰 안 함·마이크 기본 꺼짐·PartnerLost 화면 안 씀. 이탈: 관전자 이탈 = 무시(슬롯만 비움), 방장 이탈 = 관전자 러너 종료 후 로비("방장이 방을 나갔어요"). ④ `LobbyUI`: 방 리스트 행 `RoomRowSpectate`(관전 n/2·관전 버튼 → `JoinPublic(code, Spectator)`), 회색은 참가·관전 둘 다 안 될 때만, 플레이어 2/2 대기 방도 "대기 중". 코드 팝업 `JoinModeSegment`로 참가 방식 선택, 6칸 다 차면 공개방 목록 미리 조회해 2/2·게임 중이면 관전 고정, 거절 PlayerFull/InGame이면 관전 고정 + 안내(오류 문구 대신), SpectatorFull은 오류 문구. 관전자는 대기실 팀·준비 버튼 비활성(관전자 전용 패널은 UI 세션 작업 대기).
+- **왜**: 멀티뷰·관전 개발 문서 3~5장·12~13장(호스트 모드 기준)을 우리 GameMode.Shared에 맞춤. Shared는 `ConnectionToken`·`GetPlayerConnectionToken`·`Disconnect(player)`를 쓸 수 없다(Fusion 문서: 서버 전용).
+- **영향**: NetSession 네트워크 변수 2개 추가(프리팹 재임포트). 플레이어 승인 규칙: 플레이어 슬롯 2개 다 차면 대기 중 = PlayerFull, 게임 중 = InGame. 게임 중이라도 자리가 비어 있으면(파트너 끊김) 재접속으로 받는다(S2-05 유지). 정원 4로 늘어 Photon 목록에 2/2 방도 보인다(4/4만 안 보임).
+- **서버가 할 일**: 확인. 3인 테스트(방장·P2·관전자): 대기실 무대 2명만, 관전자 팀/준비 무시, 시작 조건 플레이어 2명, 관전 3번째 입장 시 SpectatorFull, 게임 중 플레이어 입장 InGame, 방장 이탈 시 관전자 로비 복귀, P2 끊김 시 일시정지(관전자 있어도).
+
+---
+
 ## C-1204-2 · 알림: 스테이지 로딩 화면 두 PC 동기화 — NetSession 준비 표시 (서버 파일, KJ 허락)
 
 | 항목 | 내용 |

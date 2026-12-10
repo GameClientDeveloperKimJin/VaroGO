@@ -156,6 +156,7 @@ namespace VaroGO.Client
         {
             if (ps != null) return;
             var go = new GameObject("RevealHint (fx)");
+            if (platform != null && platform.HintLayer >= 0) go.layer = platform.HintLayer; // 관전 화면: 힌트 팀 화면에만
             ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;

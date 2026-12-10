@@ -35,8 +35,18 @@ namespace VaroGO.Net
         [Networked] public NetworkBool Stunned { get; set; }
         // 버섯 수직 점프 횟수: 상대 PC가 Jumped 이벤트를 일반 점프와 구분하는 기준 (값이 바뀌면 버섯 점프)
         [Networked] public int MushroomJumpCount { get; set; }
+        // 관전 멀티뷰(2026-12-11): 로컬 궤도 카메라(CameraRig의 CinemachineOrbitalFollow) 각도. 관전자 화면이 이 값으로 같은 시점을 그린다.
+        // CamYaw = HorizontalAxis(도, -180~180), CamPitch = VerticalAxis(도, Sphere 궤도라 -10~45)
+        [Networked] public float CamYaw { get; set; }
+        [Networked] public float CamPitch { get; set; }
+
+        /// <summary>스폰될 때(로컬·원격 모두). 관전자 멀티뷰가 늦게 들어와도 붙을 수 있게 All과 같이 본다.</summary>
+        public static event System.Action<NetPlayer> PlayerSpawned;
+        /// <summary>사라질 때(이탈·씬 전환).</summary>
+        public static event System.Action<NetPlayer> PlayerDespawned;
 
         IPlayerSimulation sim;
+        Unity.Cinemachine.CinemachineOrbitalFollow localOrbit;
         VaroGO.Client.PlayerController controller;
         NetworkTransform netTransform;
         float lastPushTime = float.NegativeInfinity;
@@ -54,9 +64,12 @@ namespace VaroGO.Net
 
             // 계약 §2: OfflinePlayerDriver가 먼저 SetLocal을 불렀어도 덮어쓴다
             sim.SetLocal(HasStateAuthority);
+            PlayerSpawned?.Invoke(this);
             if (!HasStateAuthority) return;
 
             Local = this;
+            var camCtrl = GetComponentInChildren<VaroGO.Client.PlayerCameraController>(true);
+            localOrbit = camCtrl != null ? camCtrl.GetComponent<Unity.Cinemachine.CinemachineOrbitalFollow>() : null;
             sim.Teleported += OnTeleported;
             sim.EventRaised += OnLocalEvent;
 
@@ -91,6 +104,7 @@ namespace VaroGO.Net
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             All.Remove(this);
+            PlayerDespawned?.Invoke(this);
             if (sim != null)
             {
                 sim.Teleported -= OnTeleported;
@@ -124,11 +138,17 @@ namespace VaroGO.Net
                 Stunned = controller.IsStunnedLocal;
                 MushroomJumpCount = controller.MushroomJumpCount;
             }
+            if (localOrbit != null)
+            {
+                CamYaw = localOrbit.HorizontalAxis.Value;
+                CamPitch = localOrbit.VerticalAxis.Value;
+            }
         }
 
         public override void Render()
         {
             if (HasStateAuthority || controller == null) return;
+            controller.NetworkRole = Role; // 관전자 PC에서도 캐릭터 색·역할이 맞게
             controller.SetRemoteProne(Prone);
             controller.SetRemoteGimmickPose(ThrowCharging, Pushing);
             controller.SetRemoteLifeState(Bound, Hanging, Carrying, Dead);

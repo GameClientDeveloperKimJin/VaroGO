@@ -76,9 +76,20 @@ namespace VaroGO.Shared
     // 세션 진행 단계 (계약 v0.4 P11). 오프라인은 바로 InGame
     public enum SessionPhase { Offline, Idle, Connecting, WaitingPartner, Lobby, LoadingCourse, InGame, PartnerLost }
 
+    // 방 입장 방식 (멀티뷰·관전, 2026-12-11). 스팀 초대·기존 호출은 항상 Player
+    public enum JoinRole : byte { Player = 0, Spectator = 1 }
+
+    // 방 입장 거절 이유 (멀티뷰·관전). 방장(마스터)이 판정해 거절당한 PC에만 보낸다
+    public enum JoinRejectReason : byte { None = 0, PlayerFull = 1, InGame = 2, SpectatorFull = 3 }
+
     // 방 만들기·참가·준비·시작 (P11, C-1028-3 B안). 클라 UI는 이 인터페이스만 본다 (Net 직접 참조 금지)
     public interface ISessionLobby
     {
+        // ---- 관전 (2026-12-11 추가, 기본 구현이 있어 OfflineSession은 그대로) ----
+        bool IsLocalSpectator => false;    // 내가 관전자로 들어와 있는지 (씬이 바뀌어도 유지)
+        int SpectatorCount => 0;           // 지금 방의 관전자 수
+        void JoinRoom(string code, JoinRole role) => JoinRoom(code);
+
         SessionPhase Phase { get; }
         bool IsHost { get; }
         string Code { get; }
@@ -91,8 +102,8 @@ namespace VaroGO.Shared
         void CreateRoom();
         void JoinRoom(string code);
         void Leave();
-        void SetReady(bool ready);         // 게스트만
-        void StartGame();                  // 호스트만, PartnerReady일 때만 동작
+        void SetReady(bool ready);         // 게스트만 (관전자는 무시)
+        void StartGame();                  // 호스트만, PartnerReady일 때만 동작 (관전자는 무시)
     }
 
     // 구역 리셋 (P13). 상태 권한이 그 구역 스위치를 StartOn으로 되돌린다

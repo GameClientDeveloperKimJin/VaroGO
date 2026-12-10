@@ -95,16 +95,16 @@ namespace VaroGO.Client
             if (!FindGround(out RaycastHit hit)) return;
             // 이 PC에서 안 보이는 마법 발판이면 띄우지 않는다 (발판 위치가 드러나지 않게)
             var magic = hit.collider.GetComponentInParent<MagicVisibility>();
-            if (magic != null && !MagicVisibility.DebugShowAll && !magic.IsVisibleToLocal) return;
+            if (magic != null && !magic.FxVisibleHere) return;
             lastPlayed = Time.time;
 
             var surface = Prefab(Detect(hit, magic));
             if (isHeavy && heavy != null)
             {
-                Spawn(heavy, hit.point);
+                Spawn(heavy, hit.point, magic);
                 if (!heavyAlsoSurface || surface == dust) return;
             }
-            Spawn(surface, hit.point);
+            Spawn(surface, hit.point, magic);
         }
 
         bool FindGround(out RaycastHit best)
@@ -236,11 +236,12 @@ namespace VaroGO.Client
             return p != null ? p : dust;
         }
 
-        void Spawn(GameObject prefab, Vector3 point)
+        void Spawn(GameObject prefab, Vector3 point, MagicVisibility magic)
         {
             if (prefab == null) return;
             var fx = Instantiate(prefab, point, Quaternion.identity);
             fx.transform.localScale = prefab.transform.localScale * scale;
+            if (magic != null) magic.ApplyFxLayer(fx); // 관전 화면: 그 발판 팀 화면에만
         }
     }
 }

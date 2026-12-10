@@ -22,13 +22,21 @@ namespace VaroGO.Net
         public readonly int Players;
         public readonly bool InGame;
         public readonly bool VersionMatch;
+        /// <summary>지금 관전자 수 (세션 속성 spec). Players는 관전자를 뺀 플레이어 수</summary>
+        public readonly int Spectators;
+        /// <summary>관전 최대 (세션 속성 specMax, 기본 2)</summary>
+        public readonly int SpectatorMax;
 
-        public RoomEntry(string code, string name, int players, bool inGame, bool versionMatch)
+        public RoomEntry(string code, string name, int players, bool inGame, bool versionMatch, int spectators = 0, int spectatorMax = 0)
         {
             Code = code; Name = name; Players = players; InGame = inGame; VersionMatch = versionMatch;
+            Spectators = spectators; SpectatorMax = spectatorMax;
         }
 
+        /// <summary>플레이어로 참가 가능: 플레이어 2명 미만 + 대기 중 + 같은 버전</summary>
         public bool Joinable => Players < 2 && !InGame && VersionMatch;
+        /// <summary>관전으로 참가 가능: 관전석이 남음 + 같은 버전 (게임 중이어도 됨)</summary>
+        public bool SpectateJoinable => Spectators < SpectatorMax && VersionMatch;
     }
 
     /// <summary>대기실 슬롯 하나(P1 = 방장, P2 = 참가자).</summary>
@@ -59,7 +67,9 @@ namespace VaroGO.Net
         public const string TitleScenePath = "Assets/01_Scenes/TitleScene.unity";
         public const string LobbyScenePath = "Assets/01_Scenes/LobbyScene.unity";
         const string DefaultCourseScenePath = "Assets/01_Scenes/11_SpiralCourse.unity";
-        const int MaxPlayers = 2;
+        const int MaxPlayers = NetSession.MaxPlayers;
+        // Photon 세션 정원 = 플레이어 2 + 관전 2 (멀티뷰·관전). 플레이어 수 판정은 NetSession 플레이어 슬롯으로 한다
+        const int SessionCapacity = NetSession.MaxPlayers + NetSession.MaxSpectators;
         const int CodeRetryCount = 3;
         public const int RoomNameMaxLength = 16;
         public const string DefaultRoomName = "같이 깨요";
@@ -69,6 +79,8 @@ namespace VaroGO.Net
         const string PropPrivate = "pv";
         const string PropVersion = "ver";
         const string PropState = "st"; // 0 대기 / 1 게임 중
+        const string PropSpectators = "spec";      // 현재 관전자 수 (int). SessionInfo.PlayerCount − spec = 플레이어 수
+        const string PropSpectatorMax = "specMax"; // 관전 최대 (int)
 
         const float SpawnSpacing = 0.75f;
 
@@ -118,6 +130,49 @@ namespace VaroGO.Net
         public bool IsRoomHost { get; private set; }
         public string RoomName => ReadProp(PropName, DefaultRoomName);
         public bool IsPrivate => ReadPropBool(PropPrivate);
+
+        // ---- 관전 (멀티뷰·관전, 2026-12-11) ----
+
+        /// <summary>이 PC가 어떤 역할로 방에 들어갔는지(요청한 역할). 방을 나가면 Player로 돌아간다. 이 오브젝트가 DontDestroyOnLoad라 씬이 바뀌어도 유지</summary>
+        public JoinRole LocalJoinRole { get; private set; } = JoinRole.Player;
+        /// <summary>내가 관전자로 방에 있는지. 씬 로드 직후(승인 전)에도 바로 true — 멀티뷰 생성 판단용</summary>
+        public bool IsLocalSpectator => Runner != null && Runner.IsRunning && LocalJoinRole == JoinRole.Spectator;
+        /// <summary>지금 방의 관전자 목록(승인된 사람).</summary>
+        public IReadOnlyList<PlayerRef> Spectators => NetSession.Instance != null ? (IReadOnlyList<PlayerRef>)NetSession.Instance.Spectators : Array.Empty<PlayerRef>();
+        public int SpectatorCount => NetSession.Instance != null ? NetSession.Instance.SpectatorCount : 0;
+        public int SpectatorMax => NetSession.MaxSpectators;
+        /// <summary>그 접속자가 관전자인지.</summary>
+        public bool IsSpectator(PlayerRef p) => NetSession.Instance != null && NetSession.Instance.IsSpectator(p);
+        /// <summary>그 관전자의 닉네임. 없으면 빈 문자열.</summary>
+        public string NicknameOf(PlayerRef p) => p == (Runner != null ? Runner.LocalPlayer : PlayerRef.None) ? PlayerNickname.Current
+                                                : NetSession.Instance != null ? NetSession.Instance.NicknameOf(p) : string.Empty;
+        /// <summary>마지막 입장 거절 이유. 다음 입장 시도 때 None으로 지운다.</summary>
+        public JoinRejectReason LastRejectReason { get; private set; }
+        /// <summary>방장이 입장을 거절했을 때(이 PC만). 직후 러너가 닫히고 방 리스트로 돌아가며 JoinError에도 문구가 들어간다.</summary>
+        public event Action<JoinRejectReason> OnJoinRejected;
+
+        public const string SpectatorFullMessage = "관전석이 가득 찼어요";
+        public const string InGameMessage = "게임 중이라 관전으로만 들어갈 수 있어요";
+        public const string PlayerFullMessage = "플레이어 자리가 차 있어 관전으로만 들어갈 수 있어요";
+
+        public static string DescribeReject(JoinRejectReason reason)
+        {
+            switch (reason)
+            {
+                case JoinRejectReason.SpectatorFull: return SpectatorFullMessage;
+                case JoinRejectReason.InGame: return InGameMessage;
+                case JoinRejectReason.PlayerFull: return PlayerFullMessage;
+                default: return string.Empty;
+            }
+        }
+
+        // 내가 들어간 방이 승인했는지 기다리는 중 (NetSession 슬롯에 내가 들어오면 끝)
+        bool awaitingApproval;
+        float lastRoleSendTime;
+        // 나간 사람이 누구였는지 OnPlayerLeft에서 알기 위한 기억 (Networked 값은 그때 이미 지워졌을 수 있다)
+        readonly HashSet<PlayerRef> knownPlayers = new HashSet<PlayerRef>();
+        readonly HashSet<PlayerRef> knownSpectators = new HashSet<PlayerRef>();
+        PlayerRef knownHost = PlayerRef.None;
 
         NetRoleProvider role;
         NetGameClock clock;
@@ -202,7 +257,10 @@ namespace VaroGO.Net
         }
 
         /// <summary>코드로 참가. 공개방 클릭·(추후) 스팀 초대 수락도 이 함수 하나로 들어온다 (p12).</summary>
-        public void JoinRoom(string input)
+        public void JoinRoom(string input) => JoinRoom(input, JoinRole.Player);
+
+        /// <summary>코드로 참가 (플레이어 / 관전). 스팀 초대 수락은 항상 Player.</summary>
+        public void JoinRoom(string input, JoinRole role)
         {
             if (!CanStartSession) return;
             if (!VaroGO.Net.SessionCode.TryNormalize(input, out var code))
@@ -210,11 +268,11 @@ namespace VaroGO.Net
                 Fail("코드는 6자리예요 (0 O 1 I L 제외)");
                 return;
             }
-            _ = StartSessionSafe(GameMode.Shared, create: false, code, null, false);
+            _ = StartSessionSafe(GameMode.Shared, create: false, code, null, false, role);
         }
 
-        /// <summary>방 리스트에서 공개방 참가. 세션 이름 = 방 코드.</summary>
-        public void JoinPublic(string sessionName) => JoinRoom(sessionName);
+        /// <summary>방 리스트에서 공개방 참가(참가 버튼 = Player, 관전 버튼 = Spectator). 세션 이름 = 방 코드.</summary>
+        public void JoinPublic(string sessionName, JoinRole role = JoinRole.Player) => JoinRoom(sessionName, role);
 
         public void StartSolo()
         {
@@ -263,6 +321,7 @@ namespace VaroGO.Net
         public void RequestTeam(PlayerRole team)
         {
             if (State != SessionState.Lobby && State != SessionState.WaitingPartner) return;
+            if (IsLocalSpectator) return;
             NetSession.Instance?.RequestTeam(team);
         }
 
@@ -313,7 +372,8 @@ namespace VaroGO.Net
             var session = NetSession.Instance;
             if (runner == null || !runner.IsRunning) return default;
 
-            var players = runner.ActivePlayers.OrderBy(p => p.PlayerId).ToList();
+            // 플레이어 슬롯 기준 (관전자는 대기실 무대에 서지 않는다)
+            var players = (session != null ? session.Players : runner.ActivePlayers.ToList()).OrderBy(p => p.PlayerId).ToList();
             PlayerRef host = session != null ? session.HostPlayer : PlayerRef.None;
             if (host == PlayerRef.None || !players.Contains(host))
                 host = IsRoomHost ? runner.LocalPlayer : players.FirstOrDefault(p => p != runner.LocalPlayer);
@@ -330,7 +390,16 @@ namespace VaroGO.Net
 
         public PlayerRole LocalTeam => NetSession.Instance != null && Runner != null ? NetSession.Instance.TeamOf(Runner.LocalPlayer) : PlayerRole.None;
         public bool LocalReady => NetSession.Instance != null && Runner != null && NetSession.Instance.IsReady(Runner.LocalPlayer);
-        public int PlayerCount => Runner != null && Runner.IsRunning ? Runner.ActivePlayers.Count() : 0;
+        /// <summary>방의 플레이어 수(관전자 제외). NetSession이 오기 전에는 접속자 수.</summary>
+        public int PlayerCount
+        {
+            get
+            {
+                if (Runner == null || !Runner.IsRunning) return 0;
+                if (Runner.GameMode == GameMode.Single) return 1;
+                return NetSession.Instance != null ? NetSession.Instance.PlayerSlotCount : Runner.ActivePlayers.Count();
+            }
+        }
 
         // ---- ISessionLobby (S2-03, 로비 기획서로 의미 변경: 계약 v0.10 §3.7) ----
 
@@ -351,9 +420,9 @@ namespace VaroGO.Net
             }
         }
 
-        public bool IsHost => Runner != null && Runner.IsRunning && (Runner.GameMode == GameMode.Single || Runner.IsSharedModeMasterClient);
+        public bool IsHost => Runner != null && Runner.IsRunning && !IsLocalSpectator && (Runner.GameMode == GameMode.Single || Runner.IsSharedModeMasterClient);
         public string Code => SessionCode;
-        public bool PartnerConnected => Runner != null && Runner.IsRunning && Runner.ActivePlayers.Count() >= MaxPlayers;
+        public bool PartnerConnected => Runner != null && Runner.IsRunning && PlayerCount >= MaxPlayers;
         /// <summary>상대가 준비했는지.</summary>
         public bool PartnerReady
         {
@@ -361,7 +430,7 @@ namespace VaroGO.Net
             {
                 var session = NetSession.Instance;
                 if (session == null || Runner == null || !Runner.IsRunning) return false;
-                var partner = Runner.ActivePlayers.FirstOrDefault(p => p != Runner.LocalPlayer);
+                var partner = session.Players.FirstOrDefault(p => p != Runner.LocalPlayer);
                 return partner != PlayerRef.None && session.IsReady(partner);
             }
         }
@@ -372,7 +441,7 @@ namespace VaroGO.Net
         /// <summary>내 준비. 두 사람 모두 쓴다 (팀을 골라야 하고, 2명이어야 함).</summary>
         public void SetReady(bool ready)
         {
-            if (State != SessionState.Lobby) return;
+            if (State != SessionState.Lobby || IsLocalSpectator) return;
             NetSession.Instance?.RequestReady(ready);
         }
 
@@ -429,8 +498,12 @@ namespace VaroGO.Net
         {
             var session = NetSession.Instance;
 
+            UpdateMembership(session);
+
+            // 관전자는 파트너 끊김 대기 화면을 쓰지 않는다 (멀티뷰가 빈 화면에 "연결 끊김"을 띄운다)
+            if (IsLocalSpectator) { }
             // S2-04·05: 파트너가 다시 들어와 NetSession이 시계를 재개하면 게임으로 돌아간다
-            if (State == SessionState.PartnerLost && session != null && PartnerConnected && !session.Paused)
+            else if (State == SessionState.PartnerLost && session != null && PartnerConnected && !session.Paused)
             {
                 Debug.Log("[Net] 파트너 재접속 → InGame");
                 State = SessionState.InGame;
@@ -526,7 +599,10 @@ namespace VaroGO.Net
                 string name = props != null && props.TryGetValue(PropName, out var nm) && nm.IsString ? (string)nm : s.Name;
                 bool inGame = props != null && props.TryGetValue(PropState, out var st) && st.IsInt && (int)st == 1;
                 bool versionMatch = props != null && props.TryGetValue(PropVersion, out var ver) && ver.IsString && (string)ver == myVersion;
-                rooms.Add(new RoomEntry(s.Name, name, s.PlayerCount, inGame, versionMatch));
+                // 관전 속성이 없는 방(이전 버전)은 관전 불가로 본다
+                int spec = props != null && props.TryGetValue(PropSpectators, out var sp) && sp.IsInt ? (int)sp : 0;
+                int specMax = props != null && props.TryGetValue(PropSpectatorMax, out var sm) && sm.IsInt ? (int)sm : 0;
+                rooms.Add(new RoomEntry(s.Name, name, Mathf.Max(0, s.PlayerCount - spec), inGame, versionMatch, spec, specMax));
             }
             RoomListChanged?.Invoke();
         }
@@ -534,11 +610,11 @@ namespace VaroGO.Net
         // ---- 세션 시작 ----
 
         // fire-and-forget 호출이라 예외가 그대로 버려진다. 여기서 받아 로그를 남기고 Idle로 되돌린다
-        async Task StartSessionSafe(GameMode mode, bool create, string code, string roomName, bool isPrivate)
+        async Task StartSessionSafe(GameMode mode, bool create, string code, string roomName, bool isPrivate, JoinRole role = JoinRole.Player)
         {
             try
             {
-                await StartSession(mode, create, code, roomName, isPrivate);
+                await StartSession(mode, create, code, roomName, isPrivate, role);
             }
             catch (Exception e)
             {
@@ -550,9 +626,13 @@ namespace VaroGO.Net
             }
         }
 
-        async Task StartSession(GameMode mode, bool create, string code, string roomName, bool isPrivate)
+        async Task StartSession(GameMode mode, bool create, string code, string roomName, bool isPrivate, JoinRole role)
         {
             if (!CanStartSession) return;
+            // 방을 만드는 사람·Solo는 항상 플레이어
+            LocalJoinRole = create || mode == GameMode.Single ? JoinRole.Player : role;
+            LastRejectReason = JoinRejectReason.None;
+            awaitingApproval = false;
 
             if (!ServerConfigLoader.TryLoad(out var config, out var configError))
             {
@@ -590,7 +670,7 @@ namespace VaroGO.Net
                 }
 
                 State = SessionState.Connecting;
-                Status = create ? "방을 만드는 중..." : "방에 들어가는 중...";
+                Status = create ? "방을 만드는 중..." : LocalJoinRole == JoinRole.Spectator ? "관전으로 들어가는 중..." : "방에 들어가는 중...";
                 ListReady = false;
 
                 var runner = Runner;
@@ -600,7 +680,12 @@ namespace VaroGO.Net
                 // 공유 시계·서비스·보이스는 방에 들어갈 때만 (목록 러너에는 붙이지 않는다)
                 RegisterServices();
                 clock.Bind(runner);
-                if (mode != GameMode.Single) NetVoiceChat.Attach(runner, config);
+                if (mode != GameMode.Single)
+                {
+                    var voice = NetVoiceChat.Attach(runner, config);
+                    // 관전자는 마이크 기본 꺼짐 (기획서 01 관전자 규칙). 켜는 UI는 클라 몫
+                    if (voice != null && LocalJoinRole == JoinRole.Spectator) voice.SetMicEnabled(false);
+                }
 
                 Dictionary<string, SessionProperty> props = null;
                 if (generateCode)
@@ -611,6 +696,8 @@ namespace VaroGO.Net
                         [PropPrivate] = isPrivate,
                         [PropVersion] = Application.version,
                         [PropState] = 0,
+                        [PropSpectators] = 0,
+                        [PropSpectatorMax] = NetSession.MaxSpectators,
                     };
                 }
 
@@ -621,7 +708,8 @@ namespace VaroGO.Net
                 {
                     GameMode = mode,
                     SessionName = mode == GameMode.Single ? null : SessionCode,
-                    PlayerCount = MaxPlayers,
+                    PlayerCount = SessionCapacity,
+                    // IsOpen은 게임 중에도 true로 둔다 (게임 중 관전 입장). 게임 중 플레이어 입장은 NetSession 승인 규칙이 InGame으로 막는다
                     IsVisible = !isPrivate,
                     IsOpen = true,
                     EnableClientSessionCreation = create,
@@ -682,10 +770,85 @@ namespace VaroGO.Net
                 return;
             }
 
+            // 게임 중 방에 플레이어로 들어오면 코스 씬 로드가 바로 따라온다. 목록 속성으로 알 수 있으면 미리 막는다
+            // (최종 판정은 방장 NetSession. 끊긴 파트너 재접속처럼 자리가 비어 있으면 통과)
+            if (joining && LocalJoinRole == JoinRole.Player && ReadPropInt(PropState, 0) == 1)
+            {
+                int others = Runner.ActivePlayers.Count() - 1 - ReadPropInt(PropSpectators, 0);
+                if (others >= MaxPlayers)
+                {
+                    HandleJoinRejected(JoinRejectReason.InGame);
+                    return;
+                }
+            }
+
             SpawnSessionObject();
 
-            if (Runner.ActivePlayers.Count() >= MaxPlayers) EnterLobby();
-            else EnterWaitingPartner();
+            // 방장 NetSession이 내 역할을 승인할 때까지 "들어가는 중"으로 둔다 (Update → UpdateMembership)
+            awaitingApproval = true;
+            lastRoleSendTime = Time.unscaledTime; // NetSession.Spawned가 처음 보낸다. 2초 안에 승인이 없으면 다시
+        }
+
+        // 승인 대기·거절·대기실 인원·나간 사람 판별용 기억
+        void UpdateMembership(NetSession session)
+        {
+            if (Runner == null || !Runner.IsRunning || Runner.GameMode != GameMode.Shared || session == null) return;
+
+            knownPlayers.Clear();
+            foreach (var p in session.Players) knownPlayers.Add(p);
+            knownSpectators.Clear();
+            foreach (var p in session.Spectators) knownSpectators.Add(p);
+            if (session.HostPlayer != PlayerRef.None) knownHost = session.HostPlayer;
+
+            if (awaitingApproval && !session.IsRegistered(Runner.LocalPlayer) && Time.unscaledTime - lastRoleSendTime > 2f)
+            {
+                lastRoleSendTime = Time.unscaledTime;
+                session.ResendJoinRole();
+            }
+            if (awaitingApproval && session.IsRegistered(Runner.LocalPlayer))
+            {
+                awaitingApproval = false;
+                Debug.Log($"[Net] 입장 승인됨: {LocalJoinRole} (state={State})");
+                if (State == SessionState.Connecting)
+                {
+                    // 게임 중인 방(관전·재접속): 대기실을 건너뛰고 Fusion이 코스 씬을 불러 준다
+                    if (session.IsInCourse)
+                    {
+                        State = SessionState.LoadingCourse;
+                        Status = "코스 로딩 중...";
+                    }
+                    else if (PlayerCount >= MaxPlayers) EnterLobby();
+                    else EnterWaitingPartner();
+                }
+            }
+
+            // 플레이어 2명이 모이면 대기실 (관전자는 세지 않는다)
+            if (State == SessionState.WaitingPartner && PlayerCount >= MaxPlayers) EnterLobby();
+
+            // 승인이 씬 로드보다 늦게 온 경우: 코스 씬에서 플레이어 스폰
+            if (State == SessionState.InGame && localPlayer == null) SpawnLocalPlayer();
+        }
+
+        /// <summary>NetSession(방장)이 입장을 거절했다. 러너를 닫고 방 리스트로, 이유는 JoinError·OnJoinRejected로.</summary>
+        internal void HandleJoinRejected(JoinRejectReason reason)
+        {
+            if (Runner == null || reason == JoinRejectReason.None) return;
+            Debug.LogWarning($"[Net] 입장 거절됨: {reason} (요청 {LocalJoinRole})");
+            LastRejectReason = reason;
+            awaitingApproval = false;
+            failMessage = DescribeReject(reason);
+            OnJoinRejected?.Invoke(reason);
+            _ = Runner.Shutdown();
+        }
+
+        /// <summary>NetSession 상태 권한이 관전자 수가 바뀌면 부른다. 세션 속성 spec 갱신. 성공하면 true.</summary>
+        internal bool PublishSpectatorCount(int count)
+        {
+            if (Runner == null || Runner.GameMode != GameMode.Shared || !Runner.IsSharedModeMasterClient) return false;
+            var info = Runner.SessionInfo;
+            if (info == null || !info.IsValid) return false;
+            info.UpdateCustomProperties(new Dictionary<string, SessionProperty> { [PropSpectators] = count });
+            return true;
         }
 
         void EnterWaitingPartner()
@@ -756,6 +919,13 @@ namespace VaroGO.Net
             var info = Runner != null ? Runner.SessionInfo : null;
             if (info == null || !info.IsValid || info.Properties == null) return fallback;
             return info.Properties.TryGetValue(key, out var p) && p.IsString ? (string)p : fallback;
+        }
+
+        int ReadPropInt(string key, int fallback)
+        {
+            var info = Runner != null ? Runner.SessionInfo : null;
+            if (info == null || !info.IsValid || info.Properties == null) return fallback;
+            return info.Properties.TryGetValue(key, out var p) && p.IsInt ? (int)p : fallback;
         }
 
         bool ReadPropBool(string key)
@@ -832,6 +1002,11 @@ namespace VaroGO.Net
             localPlayer = null;
             SessionCode = string.Empty;
             IsRoomHost = false;
+            LocalJoinRole = JoinRole.Player;
+            awaitingApproval = false;
+            knownPlayers.Clear();
+            knownSpectators.Clear();
+            knownHost = PlayerRef.None;
             rooms.Clear();
             ResetServices();
         }
@@ -893,18 +1068,38 @@ namespace VaroGO.Net
         public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
         {
             if (runner != Runner) return;
-            if (player != runner.LocalPlayer) Debug.Log($"[Net] 플레이어 들어옴: {player} (state={State})");
-            if (State == SessionState.WaitingPartner && runner.ActivePlayers.Count() >= MaxPlayers)
-                EnterLobby();
+            if (player != runner.LocalPlayer) Debug.Log($"[Net] 접속자 들어옴: {player} (state={State})");
+            // 대기실 전환은 NetSession이 역할(플레이어/관전)을 승인한 뒤 UpdateMembership에서 한다
         }
 
         public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
         {
             if (runner != Runner) return;
-            Debug.Log($"[Net] 플레이어 나감: {player} (state={State}, roomHost={IsRoomHost})");
+            bool wasPlayer = knownPlayers.Remove(player);
+            bool wasSpectator = knownSpectators.Remove(player);
+            bool wasHost = player == knownHost;
+            Debug.Log($"[Net] 접속자 나감: {player} (state={State}, roomHost={IsRoomHost}, 플레이어={wasPlayer}, 관전={wasSpectator}, 방장={wasHost})");
+
+            // 관전자 이탈: 슬롯만 비운다(NetSession 상태 권한). 게임·대기실은 그대로
+            if (wasSpectator) return;
+            // 승인 전에 나간 사람(거절됨 등)은 무시. 단 NetSession이 없던 예전 흐름은 그대로 처리
+            if (!wasPlayer && NetSession.Instance != null && !wasHost) return;
+
+            // 내가 관전자: 방장이 나가면 관전 종료 → 로비. 다른 플레이어가 나가면 계속 본다
+            if (IsLocalSpectator)
+            {
+                if (wasHost)
+                {
+                    failMessage = "방장이 방을 나갔어요";
+                    _ = Runner.Shutdown();
+                }
+                else if (State == SessionState.Lobby) EnterWaitingPartner();
+                return;
+            }
+
             if (State == SessionState.Lobby || State == SessionState.WaitingPartner)
             {
-                // 대기실에서 방장이 나가면 방 해산 (p13). 2인 고정이라 내가 방장이 아니면 나간 사람이 방장
+                // 대기실에서 방장이 나가면 방 해산 (p13). 플레이어 2인이라 내가 방장이 아니면 나간 플레이어가 방장
                 if (!IsRoomHost)
                 {
                     failMessage = "방장이 방을 나갔어요";
@@ -959,10 +1154,18 @@ namespace VaroGO.Net
             if (IsMenuScene(SceneManager.GetActiveScene().path))
             {
                 // S2-05: 재접속 시간 초과로 돌아온 경우. 방은 그대로, 대기실부터 (플레이어 스폰 없음)
-                if (State == SessionState.LoadingCourse && !courseRequested)
+                // 관전자는 courseRequested와 상관없이 코스 상태로 남아 있을 수 있다
+                // 승인 전에 메뉴 씬을 받은 경우(재접속 시간 초과 뒤의 방에 참가): 승인되면 UpdateMembership이 대기실로 보낸다
+                if (awaitingApproval)
+                {
+                    State = SessionState.Connecting;
+                    return;
+                }
+                bool spectatorBack = IsLocalSpectator && (State == SessionState.InGame || State == SessionState.LoadingCourse || State == SessionState.PartnerLost);
+                if ((State == SessionState.LoadingCourse && !courseRequested) || spectatorBack)
                 {
                     localPlayer = null;
-                    if (Runner.ActivePlayers.Count() >= MaxPlayers) EnterLobby();
+                    if (PlayerCount >= MaxPlayers) EnterLobby();
                     else EnterWaitingPartner();
                 }
                 return;
@@ -986,6 +1189,7 @@ namespace VaroGO.Net
         void SpawnLocalPlayer()
         {
             if (localPlayer != null) return;
+            if (!CanSpawnLocalPlayer()) return;
             if (playerPrefab == null)
             {
                 Debug.LogError("[Net] playerPrefab(Player_Net)이 NetBootstrap에 연결되지 않았습니다");
@@ -1005,6 +1209,17 @@ namespace VaroGO.Net
             pos += rot * Vector3.right * (isA ? -SpawnSpacing : SpawnSpacing);
 
             localPlayer = Runner.Spawn(playerPrefab, pos, rot, Runner.LocalPlayer);
+        }
+
+        // 관전자는 스폰하지 않는다. 플레이어는 방장이 승인한 뒤에만 (NetSession이 없으면 예전처럼 바로)
+        bool CanSpawnLocalPlayer()
+        {
+            if (Runner == null || !Runner.IsRunning) return false;
+            if (Runner.GameMode == GameMode.Single) return true;
+            if (LocalJoinRole != JoinRole.Player) return false;
+            if (IsMenuScene(SceneManager.GetActiveScene().path)) return false;
+            var session = NetSession.Instance;
+            return session == null || session.IsPlayer(Runner.LocalPlayer);
         }
 
         // 오프라인용 Player는 OfflineBootstrap이 비활성화해 두었다. 클라 타입을 직접 쓰지 않고 IPlayerSimulation으로 찾는다
@@ -1032,7 +1247,8 @@ namespace VaroGO.Net
             clock?.Unbind();
 
             var prevState = State;
-            bool wasConnecting = prevState == SessionState.Connecting;
+            // 입장 거절은 어느 단계(코스 로딩 중 등)에서 와도 코드 참가 팝업 문구로 보여 준다
+            bool wasConnecting = prevState == SessionState.Connecting || LastRejectReason != JoinRejectReason.None;
             bool wasBrowsing = prevState == SessionState.Browsing;
             string message = failMessage;
             if (message == null && !userLeaving && shutdownReason != ShutdownReason.Ok)
@@ -1090,7 +1306,8 @@ namespace VaroGO.Net
             // 참가자: 방장이 시작하면 씬 로드가 따라온다.
             // S2-05: 재접속한 PC는 이미 코스 중인 방에 들어오므로 대기실/대기 상태에서 씬 로드가 시작된다.
             // (재접속 시간 초과 후 대기실 씬을 다시 받는 경우는 OnSceneLoadDone에서 메뉴 씬으로 처리)
-            if (State != SessionState.Lobby && State != SessionState.WaitingPartner) return;
+            // 게임 중인 방에 들어온 PC(관전·재접속)는 승인 대기(Connecting) 중에 씬 로드가 시작될 수 있다
+            if (State != SessionState.Lobby && State != SessionState.WaitingPartner && State != SessionState.Connecting) return;
             State = SessionState.LoadingCourse;
             Status = "코스 로딩 중...";
         }

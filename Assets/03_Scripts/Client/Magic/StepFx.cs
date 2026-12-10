@@ -77,11 +77,12 @@ namespace VaroGO.Client
         {
             if (!isActiveAndEnabled) return;
             if (Time.time - lastPlayed < cooldown) return;
-            if (visibility != null && !MagicVisibility.DebugShowAll && !visibility.IsVisibleToLocal) return;
+            if (visibility != null && !visibility.FxVisibleHere) return;
             lastPlayed = Time.time;
             if (vfxPrefab == null) return;
             var fx = Instantiate(vfxPrefab, point, Quaternion.identity);
             fx.transform.localScale = vfxPrefab.transform.localScale * (vfxScale * SizeFactor());
+            if (visibility != null) visibility.ApplyFxLayer(fx); // 관전 화면: 이 발판 팀 화면에만
         }
 
         float SizeFactor()

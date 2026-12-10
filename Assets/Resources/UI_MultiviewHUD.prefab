@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &317133129255129519
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3580848310110807544}
+  - component: {fileID: 8040879538002348770}
+  m_Layer: 0
+  m_Name: UI_MultiviewHUD
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3580848310110807544
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 317133129255129519}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8040879538002348770
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 317133129255129519}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c49de302d01ee2b45a64fe283444620f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.UI.MultiviewHUD
+  font: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  outlineMaterial: {fileID: 2100000, guid: ccabdd28e148d8b418bb10e3612d564f, type: 2}
+  tagSprite: {fileID: 21300000, guid: 2deab07de89b46e39414bf2914be2ee3, type: 3}
+  modeSprite: {fileID: 21300000, guid: 7ab69d80a3574e5592606a186b7bdea7, type: 3}
+  pillSprite: {fileID: 21300000, guid: d24dd6ab7d604c6ea78e2161dee3c79b, type: 3}
+  keySprite: {fileID: 21300000, guid: 87e3cf3f68983da418fa5bbec82d54ee, type: 3}
+  panelSprite: {fileID: 21300000, guid: 0a20473f4930482d890ea055c2f461f5, type: 3}
+  titleBarSprite: {fileID: 21300000, guid: e9eab15238084a5e89d9e376ae44a617, type: 3}
+  primaryButton: {fileID: 21300000, guid: 3160c5f28f854e0fab3311712668e270, type: 3}
+  primaryHover: {fileID: 21300000, guid: aeff2f8580034de98bd034f2308d94c1, type: 3}
+  primaryPressed: {fileID: 21300000, guid: 6e53b932f4934d89b5a1da654e70ea4d, type: 3}
+  secondaryButton: {fileID: 21300000, guid: 3987a0e6fad34cbcbe87fc18ef2e0197, type: 3}
+  secondaryHover: {fileID: 21300000, guid: 34852cd2e8094a628ba6bb541542893e, type: 3}
+  secondaryPressed: {fileID: 21300000, guid: 6b63f2565997475e8bc4aa7e8d959912, type: 3}
+  redColor: {r: 0.92, g: 0.3, b: 0.25, a: 1}
+  blueColor: {r: 0.3, g: 0.55, b: 0.95, a: 1}
+  spectateColor: {r: 0.54901963, g: 0.3529412, b: 0.84313726, a: 1}
+  pillColor: {r: 0.078431375, g: 0.05490196, b: 0.03137255, a: 0.6666667}
+  textColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}
+  keyTextColor: {r: 0.37254903, g: 0.21568628, b: 0.09803922, a: 1}
+  darkTextColor: {r: 0.36862746, g: 0.21960784, b: 0.101960786, a: 1}
+  dividerColor: {r: 0.09803922, g: 0.07058824, b: 0.047058824, a: 1}
+  sortingOrder: 60
+  borderWidth: 6
+  dividerWidth: 4
+  tagHeight: 50
+  margin: {x: 24, y: 24}
+  guideFadeDelay: 5
+  guideFadedAlpha: 0.25
+  emphasisSeconds: 1.5
+  spectatingText: "\uAD00\uC804 \uC911"
+  splitText: "\uBD84\uD560 \uD654\uBA74"
+  aText: "A \uD654\uBA74"
+  bText: "B \uD654\uBA74"
+  respawningText: "\uBD80\uD65C \uC911"
+  disconnectedText: "\uC5F0\uACB0 \uB04A\uAE40"

@@ -129,9 +129,15 @@ namespace VaroGO.Client
                 // 한 에디터 2인 테스트(DuoPlaytest): 오프라인에서 몸마다 역할을 정해 둔다. 온라인에서는 쓰지 않는다
                 if (DebugRoleOverride != PlayerRole.None && !GameServices.IsOnline) return DebugRoleOverride;
                 var local = SwitchStates.LocalRole;
-                return IsLocal ? local : Other(local);
+                if (IsLocal) return local;
+                // 온라인 원격 캐릭터: 그 플레이어가 동기화한 역할 (관전자는 내 역할이 None이라 "내 반대"로 구할 수 없다, 2026-12-11)
+                if (NetworkRole != PlayerRole.None) return NetworkRole;
+                return Other(local);
             }
         }
+
+        /// <summary>온라인 원격 캐릭터의 동기화된 역할 (NetPlayer.Render가 넣는다). 오프라인·로컬은 None</summary>
+        [System.NonSerialized] public PlayerRole NetworkRole = PlayerRole.None;
 
         // 한 에디터 2인 테스트 전용 (기본 None = 기존 규칙)
         [System.NonSerialized] public PlayerRole DebugRoleOverride = PlayerRole.None;
