@@ -22,6 +22,7 @@ namespace VaroGO.Client
 
         float lastShown = float.NegativeInfinity;
         float power;
+        GameAudio.AudioLoop chargeLoop;
 
         void Awake()
         {
@@ -31,16 +32,32 @@ namespace VaroGO.Client
 
         public void Show(float value)
         {
-            if (Time.time - lastShown > hideAfter) GameAudio.Play2D("sfx_com_throw_charge", 0.5f); // 충전 시작
             power = Mathf.Clamp01(value);
             lastShown = Time.time;
+            // 충전하는 동안 소리를 반복하고, 힘이 찰수록 음이 올라간다
+            if (chargeLoop == null || !chargeLoop.IsPlaying) chargeLoop = GameAudio.Loop("sfx_com_throw_charge", AudioKind.Sfx, 0.5f, 0.05f);
+            if (chargeLoop != null) { chargeLoop.SetVolume(0.5f); chargeLoop.SetPitch(Mathf.Lerp(0.85f, 1.35f, power)); }
         }
 
-        public void Hide() => lastShown = float.NegativeInfinity;
+        public void Hide()
+        {
+            lastShown = float.NegativeInfinity;
+            StopChargeSound();
+        }
+
+        void StopChargeSound()
+        {
+            if (chargeLoop == null) return;
+            chargeLoop.Stop(0.03f); // 던지거나 취소하면 바로 끊는다
+            chargeLoop = null;
+        }
+
+        void OnDisable() => StopChargeSound();
 
         void LateUpdate()
         {
             bool on = Time.time - lastShown <= hideAfter;
+            if (!on) StopChargeSound();
             if (root != null && root.activeSelf != on) root.SetActive(on);
             if (!on || fill == null) return;
             fill.fillAmount = power;

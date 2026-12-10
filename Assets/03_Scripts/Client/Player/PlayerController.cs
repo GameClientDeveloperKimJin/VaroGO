@@ -375,8 +375,22 @@ namespace VaroGO.Client
             Vector3 flat = horizontalVelocity;
             flat.y = 0f;
             SetAnimFloat(SpeedHash, flat.magnitude);
-            SetGroundAnim(grounded || onPlayerHead, simTime);
+            SetGroundAnim(grounded || onPlayerHead || NearGroundForAnim(), simTime);
             UpdateGimmickAnimator();
+        }
+
+        // 발판 모서리·턱을 오르내릴 때 CharacterController 땅 판정이 몇 틱 꺼져도 발밑 가까이에 바닥이 있으면 낙하(Fall) 애니를 내지 않는다.
+        // 온라인 참가자(비방장) PC에서 공용 발판(Platform_Common)을 밟을 때 Fall이 살짝 보였다 (2026-12-09 KJ 보고).
+        // 점프·넉백 중이거나 올라가는 중이면 쓰지 않는다 (그때는 원래 판정). 애니 전용, 이동·점프 판정은 그대로
+        const float NearGroundReach = 0.35f;
+
+        bool NearGroundForAnim()
+        {
+            if (grounded || jumping || knockedBack || verticalVelocity > 0f) return false;
+            Vector3 feet = transform.position + cc.center - Vector3.up * (cc.height * 0.5f - cc.radius);
+            // 캡슐 안에서 시작하므로 자기 몸(cc)은 맞지 않는다
+            return Physics.SphereCast(feet, cc.radius * 0.9f, Vector3.down, out RaycastHit _, cc.radius * 0.1f + NearGroundReach,
+                ~0, QueryTriggerInteraction.Ignore);
         }
 
         void StickToRide(ClockDrivenObstacle riding, float deltaTime)

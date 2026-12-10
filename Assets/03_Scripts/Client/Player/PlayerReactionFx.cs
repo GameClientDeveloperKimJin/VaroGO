@@ -30,13 +30,12 @@ namespace VaroGO.Client
         [SerializeField] AudioClip screamClip;
         [SerializeField] AudioClip heavyLandClip;
         [SerializeField] AudioClip lightHitClip;
-        [SerializeField] AudioClip respawnClip;
         [Range(0f, 1f)]
         [SerializeField] float volume = 0.7f;
 
         [Header("발소리·착지 (06_Sound sfx_com_footstep_* / land_*)")]
         [Tooltip("이만큼(m) 움직일 때마다 한 걸음 소리")]
-        [SerializeField] float stepDistance = 1.5f;
+        [SerializeField] float stepDistance = 2f;
         [Tooltip("이 속도(m/s)보다 느리면 발소리를 안 낸다")]
         [SerializeField] float stepMinSpeed = 1.2f;
         [Range(0f, 1f)]
@@ -61,7 +60,6 @@ namespace VaroGO.Client
             if (screamClip == null) screamClip = TempSfx.Scream;
             if (heavyLandClip == null) heavyLandClip = TempSfx.Thud;
             if (lightHitClip == null) lightHitClip = TempSfx.Oof;
-            if (respawnClip == null) respawnClip = TempSfx.Chime;
             peakY = transform.position.y;
         }
 
@@ -113,7 +111,7 @@ namespace VaroGO.Client
                     peakY = player.transform.position.y; hasLast = false;
                     if (deathFx == null || !deathFx.PlaysRespawnSparkle)
                         Emit(respawnSparkle, transform.position + Vector3.up * sparkleHeight, sparkleCount);
-                    Play("sfx_com_respawn", respawnClip);
+                    PlayNamed("sfx_com_respawn", volume); // 예전 임시 차임(TempSfx.Chime)은 쓰지 않는다
                     break;
             }
         }
@@ -134,7 +132,7 @@ namespace VaroGO.Client
             {
                 LandSurfaceType.Stone => "sfx_com_land_stone",
                 LandSurfaceType.Wood => "sfx_com_land_wood",
-                LandSurfaceType.MagicRed or LandSurfaceType.MagicBlue => "sfx_com_land_magic",
+                LandSurfaceType.MagicRed or LandSurfaceType.MagicBlue or LandSurfaceType.MagicTimed => "sfx_com_land_magic",
                 _ => "sfx_com_land_dirt",
             };
             PlayNamed(n, Mathf.Clamp(0.35f + fall * 0.12f, 0.35f, 0.8f));
@@ -167,8 +165,8 @@ namespace VaroGO.Client
             {
                 LandSurfaceType.Stone => "sfx_com_footstep_stone",
                 LandSurfaceType.Wood => "sfx_com_footstep_wood",
-                LandSurfaceType.MagicRed => "sfx_com_footstep_magic_red",
-                LandSurfaceType.MagicBlue => "sfx_com_footstep_magic_blue",
+                // 모든 마법 발판(비대칭 발판 포함)은 플레이어·색과 상관없이 같은 마법 소리 (2026-12-09 KJ)
+                LandSurfaceType.MagicRed or LandSurfaceType.MagicBlue or LandSurfaceType.MagicTimed => "sfx_com_footstep_magic_blue",
                 _ => "sfx_com_footstep_dirt",
             };
             if (GameAudio.Has(n)) GameAudio.PlayAt(n, pos, player.IsLocal ? stepVolume : stepVolume * 0.8f, 1f, null, 2.5f, 22f);
