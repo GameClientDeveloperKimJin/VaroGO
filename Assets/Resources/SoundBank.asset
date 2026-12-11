@@ -103,38 +103,19 @@ MonoBehaviour:
   - name: sfx_com_burn_loop
     clips:
     - {fileID: 8300000, guid: ca0682e87ab96f84d9b05fe27e542b8c, type: 3}
-  - name: sfx_com_death
-    clips:
-    - {fileID: 8300000, guid: 943e529586f212043b00f34964abc60a, type: 3}
   - name: sfx_com_footstep_dirt
     clips:
-    - {fileID: 8300000, guid: 96097267581d7df478ffac5a43617470, type: 3}
-    - {fileID: 8300000, guid: 65e5d9e460936f64d8ca5b4af17ae229, type: 3}
     - {fileID: 8300000, guid: 25a9780f1daf6b64ca681b5b622e0db9, type: 3}
-    - {fileID: 8300000, guid: 5fce386c13a29df4b9a0adf02e3e8efa, type: 3}
     - {fileID: 8300000, guid: e56fdb8deeb2a6c4098d63891b840495, type: 3}
   - name: sfx_com_footstep_magic_blue
     clips:
     - {fileID: 8300000, guid: 9825154803fedd744b3290f04961b31e, type: 3}
-    - {fileID: 8300000, guid: 26605e62e06fc5247aff15702a6fec8c, type: 3}
-    - {fileID: 8300000, guid: eb3a65b992c0f0b49bf3cb9add725a79, type: 3}
-  - name: sfx_com_footstep_magic_red
-    clips:
-    - {fileID: 8300000, guid: 413795d2451514942a8db79608038bc5, type: 3}
-    - {fileID: 8300000, guid: 1424e15ebb12b7a4ba85eb5826be9c51, type: 3}
-    - {fileID: 8300000, guid: 8a8baa45d6b652649abf870b1a555b8c, type: 3}
   - name: sfx_com_footstep_stone
     clips:
     - {fileID: 8300000, guid: f3f2305acfc22ab45abe30b7ee0821a9, type: 3}
-    - {fileID: 8300000, guid: 34bffe665ce068a49af3f4bf8a0fd4a7, type: 3}
-    - {fileID: 8300000, guid: 03b9c7312e97aa14d80293e4c42c949d, type: 3}
-    - {fileID: 8300000, guid: a19af8785221fb647bd2b08996abd3a9, type: 3}
     - {fileID: 8300000, guid: 3c034f18044e4b3448340f21181e5ee2, type: 3}
   - name: sfx_com_footstep_wood
     clips:
-    - {fileID: 8300000, guid: 9cc43c40fe1a8fd46b8564283e9ad34e, type: 3}
-    - {fileID: 8300000, guid: 76f60a7683272b54fb7128d33c1904cd, type: 3}
-    - {fileID: 8300000, guid: 83d048d0b7525824c97d3922c6a5c90e, type: 3}
     - {fileID: 8300000, guid: cd26c8c8071abaa478091bf3c9e0756b, type: 3}
   - name: sfx_com_freed
     clips:
@@ -288,9 +269,9 @@ MonoBehaviour:
   - name: sfx_s1_cave_bats
     clips:
     - {fileID: 8300000, guid: 4f07eab07c3b7dc4e9c7168e57cff56f, type: 3}
-  - name: sfx_s1_mushroom_bounce
+  - name: sfx_s1_mushroom_boing
     clips:
-    - {fileID: 8300000, guid: 04aff1dae4a90664c94786420a9cf775, type: 3}
+    - {fileID: 8300000, guid: 20ac8df0561833a49a5bd264f35edd8e, type: 3}
   - name: sfx_s1_mushroom_launch_wrong
     clips:
     - {fileID: 8300000, guid: 249fc065189101f4da0079d5c2744677, type: 3}

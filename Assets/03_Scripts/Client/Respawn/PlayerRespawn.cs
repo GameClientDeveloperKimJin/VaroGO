@@ -97,6 +97,8 @@ namespace VaroGO.Client
         public void Kill()
         {
             if (!player.IsLocal || player.IsDead) return;
+            // 부활 직후 잠깐은 어떤 경로로도(톱날·상어 등 기믹의 Kill 포함) 다시 죽지 않는다 → 두 번 부활 방지 (2026-12-11 #15)
+            if (Time.time < respawnGraceUntil) return;
             player.Die();
             deathTimer = 0f;
             RecordDeathCause();
@@ -117,9 +119,21 @@ namespace VaroGO.Client
         Vector3 overridePosition;
         Quaternion overrideRotation;
 
+        // 죽이지는 않고, 다음에 죽으면 한 번만 이 위치에서 부활하게 예약한다 (예: 짚라인 추락 → 물에 빠져 낙사 → 짚라인 시작점).
+        // ClearNextRespawn으로 취소
+        public void SetNextRespawnAt(Vector3 position, Quaternion rotation)
+        {
+            if (!player.IsLocal) return;
+            respawnOverride = true;
+            overridePosition = position;
+            overrideRotation = rotation;
+        }
+
+        public void ClearNextRespawn() => respawnOverride = false;
+
         public void KillAndRespawnAt(Vector3 position, Quaternion rotation)
         {
-            if (!player.IsLocal || player.IsDead) return;
+            if (!player.IsLocal || player.IsDead || Time.time < respawnGraceUntil) return;
             respawnOverride = true;
             overridePosition = position;
             overrideRotation = rotation;

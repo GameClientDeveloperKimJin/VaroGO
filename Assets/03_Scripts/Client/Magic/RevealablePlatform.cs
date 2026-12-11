@@ -57,6 +57,10 @@ namespace VaroGO.Client
         [SerializeField] bool holdWhileStood = true;
         [Tooltip("발판 윗면에서 이 높이(m)까지는 '위에 있음'으로 본다 (제자리 점프 중에도 유지)")]
         [SerializeField, Min(0.5f)] float standHeight = 3f;
+        [Tooltip("돌을 발판 위에 놓아 두면 사람이 없어도 계속 보인다 (돌을 집어 들면 꺼짐, 2026-12-11)")]
+        [SerializeField] bool stoneHolds = true;
+        [Tooltip("돌 중심이 발판 윗면에서 이 높이(m) 안이면 '놓여 있음'")]
+        [SerializeField, Min(0.2f)] float stoneHeight = 1f;
         [Tooltip("서 있는 동안 켜짐 시간을 다시 채우는 간격 (초). 보이는 시간보다 짧아야 한다")]
         [SerializeField, Min(0.1f)] float refreshInterval = 0.5f;
         [Tooltip("발판을 벗어나고 이 시간(초) 뒤에 사라진다 (가장자리에서 흔들릴 때 깜빡임 방지)")]
@@ -216,7 +220,8 @@ namespace VaroGO.Client
             foreach (var p in PlayerController.All) if (p != null && p.IsLocal) { local = p; break; }
             if (local == null) return;
 
-            if (!local.IsDead && Stands(local))
+            // 내 캐릭터가 서 있거나, 내 PC가 물리를 맡은 돌이 위에 놓여 있으면 켜짐 시간을 채운다 (2026-12-11 KJ)
+            if ((!local.IsDead && Stands(local)) || StoneRests(true))
             {
                 localWasOn = true;
                 leftAt = -1f;
@@ -235,10 +240,26 @@ namespace VaroGO.Client
             lastRefresh = float.NegativeInfinity;
             foreach (var p in PlayerController.All)
                 if (p != null && p != local && !p.IsDead && Stands(p)) return; // 파트너가 아직 위에 있다 → 유지 (파트너 PC가 계속 채운다)
+            if (StoneRests(false)) return; // 돌이 아직 놓여 있다 → 유지 (돌을 맡은 PC가 계속 채운다)
             s.RequestSet(false, SwitchStates.LocalRole);
         }
 
-        bool Stands(PlayerController p)
+        // 손에 들리지 않은 돌이 발판 윗면에 놓여 있는가. mineOnly = 내 PC가 물리를 맡은 돌만 (두 PC가 겹쳐 보고하지 않게)
+        bool StoneRests(bool mineOnly)
+        {
+            if (!stoneHolds) return false;
+            foreach (var item in CarryItem.All)
+            {
+                if (!(item is ThrowableStone) || item.Holder != PlayerRole.None) continue;
+                if (mineOnly && !item.HasAuthority) continue;
+                if (OnTop(item.transform.position, stoneHeight)) return true;
+            }
+            return false;
+        }
+
+        bool Stands(PlayerController p) => p != null && OnTop(p.transform.position, standHeight);
+
+        bool OnTop(Vector3 pos, float height)
         {
             if (colliders == null || colliders.Length == 0) return false;
             bool any = false;
@@ -249,10 +270,9 @@ namespace VaroGO.Client
                 if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds);
             }
             if (!any) return false;
-            Vector3 pos = p.transform.position;
             const float edge = 0.3f;
             return pos.x >= b.min.x - edge && pos.x <= b.max.x + edge && pos.z >= b.min.z - edge && pos.z <= b.max.z + edge
-                && pos.y >= b.max.y - 0.5f && pos.y <= b.max.y + standHeight;
+                && pos.y >= b.max.y - 0.5f && pos.y <= b.max.y + height;
         }
 
         void SetAlpha(float a)

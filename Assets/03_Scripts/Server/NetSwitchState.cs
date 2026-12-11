@@ -13,7 +13,7 @@ namespace VaroGO.Net
     /// Spawned 전에는 Networked 값을 읽지 않고 StartOn을 돌려준다.
     /// </summary>
     [RequireComponent(typeof(LocalSwitchState))]
-    public class NetSwitchState : NetworkBehaviour, ISwitchState, ISwitchDetails
+    public class NetSwitchState : NetworkBehaviour, ISwitchState, ISwitchDetails, ISwitchFastSignal
     {
         [Networked, OnChangedRender(nameof(OnIsOnChanged))] NetworkBool IsOnNet { get; set; }
         [Networked] TickTimer OffTimer { get; set; }
@@ -48,6 +48,18 @@ namespace VaroGO.Net
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) => spawned = false;
+
+        public event Action<int> FastSignal;
+
+        // 권한 PC를 거치지 않고 다른 모든 PC로 바로 (시소 발사 딜레이 제거, 2026-12-11). 상태 값은 안 바꾼다
+        public void SendFastSignal(int value)
+        {
+            if (!spawned || Object == null || !Object.IsValid) return;
+            RPC_FastSignal(value);
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.All, InvokeLocal = false)]
+        void RPC_FastSignal(int value) => FastSignal?.Invoke(value);
 
         public void RequestSet(bool on, PlayerRole requester)
         {

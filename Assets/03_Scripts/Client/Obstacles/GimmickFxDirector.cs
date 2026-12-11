@@ -540,7 +540,7 @@ namespace VaroGO.Client
 
         void OnCheckpointRespawn(Checkpoint cp, PlayerController p)
         {
-            if (cp != null) GlowStone(cp.SpawnPoint);
+            if (cp != null) GlowStone(cp);
         }
 
         System.Collections.IEnumerator RemoteCheckpointGlow(PlayerController p)
@@ -553,13 +553,28 @@ namespace VaroGO.Client
                 float d = (cp.SpawnPoint.position - p.transform.position).sqrMagnitude;
                 if (d < bestD) { bestD = d; best = cp; }
             }
-            if (best != null) GlowStone(best.SpawnPoint);
+            if (best != null) GlowStone(best);
         }
 
-        void GlowStone(Transform stone)
+        // 체크포인트 부활: 선돌 문양 반짝임 (지형 물결은 2026-12-11 KJ 요청으로 취소)
+        void GlowStone(Checkpoint cp)
         {
+            if (cp == null) return;
+            var stone = cp.SpawnPoint;
             var st = StoneOf(stone);
-            if (st == null) return;
+            if (st == null)
+            {
+                // 선돌이 없는 체크포인트(Stage2 등): 물결 + 부활 자리에 작은 빛 펄스·빛 가루
+                if (stone == null) return;
+                var plainColor = new Color(0.3f, 0.7f, 1f, 1f);
+                var plainPos = stone.position + Vector3.up * 0.9f;
+                DOVirtual.DelayedCall(GlowDelay, () =>
+                {
+                    Flash(plainPos, plainColor, 10f, 1.2f, burst: false);
+                    Trail(plainPos, Vector3.up, plainColor, 40, 1.8f, new Vector2(0.12f, 0.26f));
+                }).SetLink(stone.gameObject);
+                return;
+            }
             var list = st.parts;
 
             st.glow?.Kill();
@@ -582,7 +597,7 @@ namespace VaroGO.Client
             {
                 Flash(center, glowColor, 8f, 1.2f, burst: false); // 사방으로 튀는 조각 없이 빛만
                 Trail(center, Vector3.up, glowColor, 30, 1.6f, new Vector2(0.08f, 0.18f));
-                if (TempSfx.Chime != null) AudioSource.PlayClipAtPoint(TempSfx.Chime, center, 0.5f);
+                // 부활 소리는 PlayerReactionFx의 sfx_com_respawn 하나만 낸다 (임시 차임 제거, 2026-12-11 KJ)
             }).SetLink(stone.gameObject);
         }
 
@@ -794,7 +809,7 @@ namespace VaroGO.Client
         {
             headKick[victim] = 1f;
             starPulse = 1f;
-            Burst(head, Color.white, 3, 1.4f, new Vector2(0.04f, 0.08f));
+            // (2026-12-11 KJ: 쪼는 순간 흰 사각형 입자 제거)
             if (victim.IsLocal) { ShakeLocal(PeckImpulse); Rumble(0.12f, 0.3f, 0.05f); }
         }
 

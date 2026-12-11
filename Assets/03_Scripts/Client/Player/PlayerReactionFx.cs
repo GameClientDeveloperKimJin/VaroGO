@@ -104,14 +104,14 @@ namespace VaroGO.Client
                 case PlayerEvent.Died:
                     flying = false;
                     peakY = player.transform.position.y;
-                    if (audioSource != null) audioSource.Stop(); // 떨어지며 비명이 계속 나지 않게
-                    if (GameAudio.Has("sfx_com_death")) GameAudio.PlayAt("sfx_com_death", transform.position, volume, 1f, null, 5f, 40f);
+                    if (audioSource != null) audioSource.Stop(); // 떨어지며 비명이 계속 나지 않게 (사망 효과음은 쓰지 않는다, 2026-12-11 KJ)
                     break;
                 case PlayerEvent.Respawned:
                     peakY = player.transform.position.y; hasLast = false;
                     if (deathFx == null || !deathFx.PlaysRespawnSparkle)
                         Emit(respawnSparkle, transform.position + Vector3.up * sparkleHeight, sparkleCount);
-                    PlayNamed("sfx_com_respawn", volume); // 예전 임시 차임(TempSfx.Chime)은 쓰지 않는다
+                    // 부활 소리는 이것 하나만, 내 캐릭터가 부활할 때만 (파트너 부활 소리는 내 PC에서 안 낸다, 2026-12-11 KJ)
+                    if (player.IsLocal) PlayNamed("sfx_com_respawn", volume);
                     break;
             }
         }
@@ -148,6 +148,14 @@ namespace VaroGO.Client
             UpdateRescueSounds();
         }
 
+        // 발소리는 쓰는 번호만 지정 (2026-12-11 KJ): 흙 03·05 랜덤, 돌 01·05 랜덤, 나무 04, 마법은 blue_01 하나
+        static readonly string[] DirtSteps = { "sfx_com_footstep_dirt_03", "sfx_com_footstep_dirt_05" };
+        static readonly string[] StoneSteps = { "sfx_com_footstep_stone_01", "sfx_com_footstep_stone_05" };
+        const string WoodStep = "sfx_com_footstep_wood_04";
+        const string MagicStep = "sfx_com_footstep_magic_blue_01";
+
+        static string Pick(string[] names) => names[Random.Range(0, names.Length)];
+
         void UpdateFootsteps()
         {
             Vector3 pos = player.transform.position;
@@ -163,11 +171,11 @@ namespace VaroGO.Client
             stepAccum = 0f;
             string n = type switch
             {
-                LandSurfaceType.Stone => "sfx_com_footstep_stone",
-                LandSurfaceType.Wood => "sfx_com_footstep_wood",
+                LandSurfaceType.Stone => Pick(StoneSteps),
+                LandSurfaceType.Wood => WoodStep,
                 // 모든 마법 발판(비대칭 발판 포함)은 플레이어·색과 상관없이 같은 마법 소리 (2026-12-09 KJ)
-                LandSurfaceType.MagicRed or LandSurfaceType.MagicBlue or LandSurfaceType.MagicTimed => "sfx_com_footstep_magic_blue",
-                _ => "sfx_com_footstep_dirt",
+                LandSurfaceType.MagicRed or LandSurfaceType.MagicBlue or LandSurfaceType.MagicTimed => MagicStep,
+                _ => Pick(DirtSteps),
             };
             if (GameAudio.Has(n)) GameAudio.PlayAt(n, pos, player.IsLocal ? stepVolume : stepVolume * 0.8f, 1f, null, 2.5f, 22f);
         }

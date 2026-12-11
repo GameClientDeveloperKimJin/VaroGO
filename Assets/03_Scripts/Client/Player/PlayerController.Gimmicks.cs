@@ -241,6 +241,13 @@ namespace VaroGO.Client
                 // 든 자세(CarryHold): 두 손바닥 위에 받쳐 든다 → 두 손목 가운데 + 위·앞 (2026-12-07 손바닥 위 자세, 리그가 Generic이라 뼈 이름으로 찾음)
                 Vector3 off = Role == PlayerRole.B_Blue ? tuning.carryTwoHandOffsetBlue : tuning.carryTwoHandOffset;
                 Vector3 two = (carryHand.position + carryHandL.position) * 0.5f + transform.rotation * off;
+                // 던지기 준비(힘 게이지, E 누르는 중): 두 손이 벌어지므로 돌을 오른손(던지는 손)으로 옮긴다 (2026-12-11 KJ)
+                float charge = ChargeWeight();
+                if (charge > 0f)
+                {
+                    Vector3 chargeOff = Role == PlayerRole.B_Blue ? tuning.throwChargeHandOffsetBlue : tuning.throwChargeHandOffset;
+                    two = Vector3.Lerp(two, carryHand.position + transform.rotation * chargeOff, charge);
+                }
                 return Vector3.Lerp(one, two, TwoHandWeight());
             }
         }

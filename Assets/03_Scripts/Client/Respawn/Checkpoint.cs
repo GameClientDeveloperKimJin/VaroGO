@@ -19,6 +19,8 @@ namespace VaroGO.Client
         [SerializeField] Transform spawnPoint;
         [Tooltip("부활 위치를 Spawn Point(예: 선돌) 둘레 이 거리(m) 안의 빈자리로 비켜 잡는다. 돌 같은 충돌체에 끼지 않게. 0이면 Spawn Point 그대로")]
         [SerializeField, Min(0f)] float spawnNear = 3f;
+        [Tooltip("Spawn Point(선돌) 둘레 이 거리(m) 안에 들어와도 도착으로 친다. 판정 상자 가장자리에 놓인 돌 옆에 서도 체크포인트가 되게 (2026-12-11 KJ: 돌 옆에 둘 다 섰는데 안 켜지던 문제). 0이면 상자만")]
+        [SerializeField, Min(0f)] float stoneReachRadius = 6f;
         [Tooltip("상태 색을 바꿀 Renderer. 비어 있으면 자식에서 찾는다")]
         [SerializeField] Renderer indicator;
         [Tooltip("아무도 안 밟았을 때 색")]
@@ -157,6 +159,22 @@ namespace VaroGO.Client
         void Awake()
         {
             if (indicator == null) indicator = GetComponentInChildren<Renderer>();
+            AddStoneReach();
+        }
+
+        // 선돌 둘레 원기둥 판정을 하나 더 붙인다 (같은 오브젝트라 OnTrigger가 그대로 온다). 판정 상자와 겹쳐도 상관없음
+        void AddStoneReach()
+        {
+            var sp = SpawnPoint;
+            if (stoneReachRadius <= 0f || sp == transform) return;
+            var cap = gameObject.AddComponent<CapsuleCollider>();
+            cap.isTrigger = true;
+            cap.direction = 1; // 세로
+            var s = transform.lossyScale;
+            float sx = Mathf.Max(1e-4f, Mathf.Abs(s.x)), sy = Mathf.Max(1e-4f, Mathf.Abs(s.y)), sz = Mathf.Max(1e-4f, Mathf.Abs(s.z));
+            cap.center = transform.InverseTransformPoint(sp.position + Vector3.up * 1.5f);
+            cap.radius = stoneReachRadius / Mathf.Max(sx, sz);
+            cap.height = Mathf.Max(6f / sy, cap.radius * 2f + 0.01f); // 돌 바닥 아래 1.5m ~ 위 4.5m 정도
         }
 
         void OnEnable()
@@ -196,6 +214,19 @@ namespace VaroGO.Client
         {
             var respawn = other.GetComponent<PlayerRespawn>();
             if (respawn != null) respawn.ReachCheckpoint(this);
+        }
+
+        // 들어오는 순간만 보면 놓친다: 죽어 있던 동안 들어옴 / 온라인 상태가 아직 준비 안 됨 / 줄·좌석에서 내리며 안에서 나타남 / 부활해 안에서 시작.
+        // 안에 있는 동안 계속 알린다 (이미 기록됐으면 ReachCheckpoint가 바로 돌아가므로 가볍다)
+        readonly Dictionary<Collider, float> nextStayCheck = new Dictionary<Collider, float>();
+        void OnTriggerStay(Collider other)
+        {
+            // 온라인 기록이 돌아오기 전 RPC를 매 물리 틱 보내지 않게 사람마다 0.3초 간격
+            if (nextStayCheck.TryGetValue(other, out float t) && Time.time < t) return;
+            var respawn = other.GetComponent<PlayerRespawn>();
+            if (respawn == null) return;
+            nextStayCheck[other] = Time.time + 0.3f;
+            respawn.ReachCheckpoint(this);
         }
 
         void Refresh()

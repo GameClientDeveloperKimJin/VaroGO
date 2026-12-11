@@ -49,5 +49,12 @@ MonoBehaviour:
   perchOffset: {x: 0, y: 0.5, z: 0}
   hazardSpawnOffset: {x: 4, y: 3, z: 2}
   repelHitStop: 0.05
+  targetPlayers: 1
+  onlyTargetSeesDirection: 0
+  targetBodyDrop: 0.35
+  targetHeadHeight: 1.85
+  peckCountdown: 3
+  lockPeckedPlayerInput: 1
   hazardGap: 0.5
+  oneSidePerPlayer: 1
   maxDashTime: 1

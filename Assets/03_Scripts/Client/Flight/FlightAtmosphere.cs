@@ -85,10 +85,10 @@ namespace VaroGO.Client
         [Tooltip("출발할 때 크기 배율. 진행할수록 1, 착륙 단계에서 Vortex Landing Scale까지 커진다")]
         [SerializeField, Min(0.01f)] float vortexStartScale = 0.35f;
         [SerializeField, Min(0.01f)] float vortexLandingScale = 1.5f;
-        [Tooltip("착륙 단계 중 이 비율부터 화면이 검게 닫히기 시작 (0~1)")]
-        [SerializeField, Range(0f, 1f)] float fadeStart = 0.35f;
-        [Tooltip("다음 씬에서 화면이 밝아지는 시간 (초)")]
-        [SerializeField, Min(0.1f)] float nextSceneFadeIn = 2f;
+        [Tooltip("착륙 단계 중 이 비율부터 화면이 하얗게 닫히기 시작 (0~1). 클수록 흰 화면이 늦게·짧게. 2026-12-11 KJ: 0.35 → 0.6 (흰 화면 너무 김)")]
+        [SerializeField, Range(0f, 1f)] float fadeStart = 0.6f;
+        [Tooltip("다음 씬에서 흰 화면이 풀리는 시간 (초). 2026-12-11 KJ: 2 → 0.8")]
+        [SerializeField, Min(0.1f)] float nextSceneFadeIn = 0.8f;
 
         // 지금 어두운 정도 (0 밝음 ~ 1 폭풍 밤)와 번개가 칠 만큼 어두운지. 구름 번쩍임 등이 따른다
         public static float Darkness { get; private set; }
@@ -268,7 +268,7 @@ namespace VaroGO.Client
         System.Collections.IEnumerator FadeLater(float wait, float duration)
         {
             if (wait > 0f) yield return new WaitForSeconds(wait);
-            ScreenFade.FadeOut(duration, true, nextSceneFadeIn);
+            ScreenFade.FadeOut(duration, true, nextSceneFadeIn, Color.white); // 소용돌이 포탈 = 화이트 페이드 (2026-12-11 KJ)
         }
     }
 }

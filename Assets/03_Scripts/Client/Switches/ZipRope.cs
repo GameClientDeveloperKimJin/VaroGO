@@ -134,6 +134,11 @@ namespace VaroGO.Client
         [SerializeField] GameObject woodVfx;
         [Tooltip("갉아먹는 동안 0.3초마다 나는 작은 나무 부스러기 이펙트 (선택)")]
         [SerializeField] GameObject nibbleVfx;
+        [Tooltip("딱따구리가 플레이어 머리를 쫄 때 0.3초마다 나는 이펙트 (선택, 비우면 이펙트 없음). 4초 뒤 자동 삭제 (2026-12-11 아트 VARCO 요청)")]
+        [SerializeField] GameObject headPeckVfx;
+        [Tooltip("딱따구리가 머리를 쫄 때 빠져 떨어지는 머리카락 — 레드(C1) / 블루(C2) 캐릭터용. 쫄 때마다(0.3초) 정수리에서 2~3가닥 (2026-12-11 KJ)")]
+        [SerializeField] GameObject hairFallRed;
+        [SerializeField] GameObject hairFallBlue;
         [Tooltip("예고 나뭇잎 이펙트 (선택)")]
         [SerializeField] GameObject leafVfx;
         [Tooltip("울음소리 / 쳐내기 타격음 / 피격음 (선택, 비우면 임시음)")]
@@ -355,6 +360,8 @@ namespace VaroGO.Client
         readonly Dictionary<PlayerController, int> animState = new Dictionary<PlayerController, int>();
         readonly Dictionary<PlayerController, int> leanState = new Dictionary<PlayerController, int>();
         readonly Dictionary<PlayerController, float> failRespawnAt = new Dictionary<PlayerController, float>();
+        readonly Dictionary<PlayerController, float> failStartAt = new Dictionary<PlayerController, float>();
+        readonly Dictionary<PlayerController, float> failStartY = new Dictionary<PlayerController, float>();
         readonly float[] missingSince = { -1f, -1f };
         GUIStyle style;
 
@@ -1009,17 +1016,25 @@ namespace VaroGO.Client
                 if (p == null || !p.IsLocal) continue;
                 var role = RoleOf(p);
 
-                // 추락 뒤 시작점에서 다시
+                // 추락 뒤 (2026-12-11 KJ): 조작이 막힌 채 그대로 물로 떨어진다 → 물(낙사 구역·바닥 높이)에 닿으면 일반 낙사.
+                // 부활은 짚라인 시작점으로 예약해 둔다. 물에 안 닿고 땅에 내려앉거나 Fail Fall Timeout이 지나면 그 자리에서 낙사 처리
                 if (failRespawnAt.TryGetValue(p, out float respawnAt))
                 {
-                    if (Time.time >= respawnAt - 0.35f && Time.time < respawnAt && ScreenFade.Alpha < 0.01f) ScreenFade.FadeOut(0.3f, false);
-                    if (Time.time >= respawnAt)
+                    if (p.IsDead) { failRespawnAt.Remove(p); failStartAt.Remove(p); failStartY.Remove(p); p.InputLocked = false; continue; } // 물에 빠져 낙사 → 예약된 시작점에서 부활
+                    failStartAt.TryGetValue(p, out float fs);
+                    // IsGrounded는 조작 잠금 중엔 갱신되지 않아(좌석에 있을 때 값이 남음) 공중에서 '착지'로 잘못 봤다 → CharacterController 실제 접지로 본다
+                    var fcc = p.GetComponent<CharacterController>();
+                    bool landed = Time.time - fs > 0.6f && fcc != null && fcc.enabled && fcc.isGrounded;
+                    if (landed || Time.time >= respawnAt)
                     {
-                        failRespawnAt.Remove(p);
+                        failRespawnAt.Remove(p); failStartAt.Remove(p); failStartY.Remove(p);
+                        p.InputLocked = false;
                         var right = Vector3.Cross(Vector3.up, FlatForward);
                         var at = transform.position + right * (role == PlayerRole.B_Blue ? gripOffset : -gripOffset);
-                        p.Respawn(at, Quaternion.LookRotation(FlatForward, Vector3.up));
-                        ScreenFade.FadeIn(0.5f);
+                        var rot = Quaternion.LookRotation(FlatForward, Vector3.up);
+                        var pr = p.GetComponent<PlayerRespawn>();
+                        if (pr != null) pr.KillAndRespawnAt(at, rot);
+                        else p.Respawn(at, rot);
                     }
                     continue;
                 }
@@ -1037,9 +1052,17 @@ namespace VaroGO.Client
                         p.SetSeat(null);
                         Upright(p);
                         grabbedAt.Remove(p);
-                        FireTrigger(p, RopeFailHash);
+                        PlayFall(p);
                         failFired[p] = s.RideCount;
-                        failRespawnAt[p] = Time.time + Cfg.failRespawnDelay;
+                        failStartAt[p] = Time.time;
+                        failStartY[p] = p.transform.position.y;
+                        p.InputLocked = true; // 털어내지 못함 → 조작 불가로 그대로 물에 떨어진다
+                        {
+                            var right = Vector3.Cross(Vector3.up, FlatForward);
+                            var at = transform.position + right * (role == PlayerRole.B_Blue ? gripOffset : -gripOffset);
+                            p.GetComponent<PlayerRespawn>()?.SetNextRespawnAt(at, Quaternion.LookRotation(FlatForward, Vector3.up));
+                        }
+                        failRespawnAt[p] = Time.time + Mathf.Max(Cfg.failRespawnDelay, Cfg.failFallTimeout);
                         continue;
                     case ZipRideState.Returning:
                         Release(p, role);
@@ -1184,7 +1207,7 @@ namespace VaroGO.Client
                     if (rode && (!dismountFired.TryGetValue(p, out int df) || df != rodeCount)) { dismountFired[p] = rodeCount; FireTrigger(p, RopeDismountHash); }
                     if (rodeRemote && sinceState >= dismountTime && (!landFired.TryGetValue(p, out int lf) || lf != rodeCount)) { landFired[p] = rodeCount; FireTrigger(p, RopeLandHash); }
                 }
-                if (failed && rodeRemote && (!failFired.TryGetValue(p, out int ff) || ff != rodeCount)) { failFired[p] = rodeCount; FireTrigger(p, RopeFailHash); }
+                if (failed && rodeRemote && (!failFired.TryGetValue(p, out int ff) || ff != rodeCount)) { failFired[p] = rodeCount; PlayFall(p); }
 
                 bool hang = HangingVisual(p, s);
                 int v = !hang ? 0 : moving ? 2 : 1;
@@ -1207,6 +1230,19 @@ namespace VaroGO.Client
                 if (HasParam(anim, RopeSlideHash, AnimatorControllerParameterType.Bool)) anim.SetBool(RopeSlideHash, v == 2);
                 if (HasParam(anim, RopeLeanHash, AnimatorControllerParameterType.Int)) anim.SetInteger(RopeLeanHash, lean);
             }
+        }
+
+        // 추락: 밧줄 매달림 자세를 풀고 평소 낙하 애니(Fall → FallLoop, 땅에 닿으면 Land)로 바로 넘긴다 (2026-12-11 KJ: 짚라인 추락 = 낙하 애니)
+        static readonly int FallStateHash = Animator.StringToHash("Fall");
+        void PlayFall(PlayerController p)
+        {
+            var anim = AnimatorOf(p);
+            if (anim == null) return;
+            if (HasParam(anim, RopeHangHash, AnimatorControllerParameterType.Bool)) anim.SetBool(RopeHangHash, false);
+            if (HasParam(anim, RopeSlideHash, AnimatorControllerParameterType.Bool)) anim.SetBool(RopeSlideHash, false);
+            if (HasParam(anim, RopeFailHash, AnimatorControllerParameterType.Trigger)) anim.ResetTrigger(RopeFailHash);
+            if (anim.HasState(0, FallStateHash)) anim.CrossFadeInFixedTime(FallStateHash, 0.15f, 0);
+            else FireTrigger(p, RopeFailHash); // 낙하 상태가 없는 컨트롤러면 예전처럼
         }
 
         void FireTrigger(PlayerController p, int hash)
@@ -1259,12 +1295,12 @@ namespace VaroGO.Client
         // ---- 플레이어 노리기 (Config.targetPlayers) ----
         // 손잡이 기준 그 사람 쪽 옆 거리 (빨강 왼쪽 -, 파랑 오른쪽 +)
         Vector3 RoleSide(PlayerRole role) => Vector3.Cross(Vector3.up, FlatForward) * (role == PlayerRole.B_Blue ? gripOffset : role == PlayerRole.A_Red ? -gripOffset : 0f);
-        // 날아올 때 노리는 자리: 흔들리기 전 그 사람 가슴
+        // 날아올 때 노리는 자리: 처음부터 그 사람 머리 위(붙을 자리)로 곧장 (2026-12-11 KJ: 가슴 쪽으로 오다가 머리로 튀어 오르는 게 부자연스러움)
         Vector3 AimPoint(int i)
         {
             var role = HazardTarget(i);
             if (role == PlayerRole.None) return AimPoint();
-            return trolleyCenter + Vector3.down * (hangLength + Cfg.targetBodyDrop) + RoleSide(role);
+            return PerchPoint(i);
         }
         // 못 피했을 때 붙는 자리: 그 사람 머리 위 (내 화면의 좌석 기준)
         Vector3 PerchPoint(int i)
@@ -1272,7 +1308,16 @@ namespace VaroGO.Client
             var role = HazardTarget(i);
             var seat = role == PlayerRole.None ? null : SeatFor(role);
             if (seat == null) return PerchPoint();
-            return seat.position + Vector3.up * Cfg.targetHeadHeight;
+            // 좌석(손잡이에 매달림)이 A/D 흔들기로 기울면 몸·머리도 같이 기운다 → 좌석의 위쪽 방향으로 (2026-12-11 KJ: 흔들어도 머리 위에 붙어 있게)
+            return seat.position + seat.up * Cfg.targetHeadHeight;
+        }
+
+        // 그 사람 머리의 위쪽 방향 (기울기 포함). 없으면 월드 위
+        Vector3 PerchUp(int i)
+        {
+            var role = HazardTarget(i);
+            var seat = role == PlayerRole.None ? null : SeatFor(role);
+            return seat != null ? seat.up : Vector3.up;
         }
 
         // 나온 뒤 pt초 위치. 날아오기 = 숨은 자리 → 밧줄(도르래가 속도를 바꿔도 따라간다), 그 뒤 = 밧줄 위에 앉아 있음
@@ -1363,14 +1408,21 @@ namespace VaroGO.Client
                         var perch = PerchPoint(i);
                         bool onPlayer = HazardTarget(i) != PlayerRole.None;
                         // 플레이어: 머리 위에서 앞을 보며 정수리를 쪼아 내림
-                        var peckFace = onPlayer ? Quaternion.LookRotation(FlatForward, Vector3.up) * Quaternion.Euler(20f, 0f, 0f)
+                        var headUp = PerchUp(i);
+                        var peckFace = onPlayer ? Quaternion.LookRotation(Vector3.ProjectOnPlane(FlatForward, headUp).normalized, headUp) * Quaternion.Euler(32f, 0f, 0f)
                                                 : Quaternion.LookRotation(FlatForward * -1f, Vector3.up) * Quaternion.Euler(8f, 0f, 0f); // 도르래 위에 앉아 뒤(손잡이 끈) 쪽을 봄, 쪼기는 머리만
-                        PoseBird(b, perch + Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.03f), peckFace, 2.5f, false, 0f);
+                        PoseBird(b, perch + (onPlayer ? headUp : Vector3.up) * (Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.03f), peckFace, 2.5f, false, 0f);
                         if (b.head != null) b.head.localRotation = Quaternion.Euler(Mathf.Max(0f, Mathf.Sin(Time.time * 16f)) * 40f, 0f, 0f);
                         if (Time.time >= b.nextChipAt)
                         {
                             b.nextChipAt = Time.time + 0.3f;
-                            if (onPlayer) FlightFx.Burst(perch, new Color(1f, 0.85f, 0.4f), 0.5f, 0.25f); // 머리 쪼기: 작은 별 튐 (나무 부스러기 X)
+                            // 머리 쪼기: 아트 이펙트(Head Peck Vfx)가 연결되면 그걸 쓴다. 없으면 아무것도 안 튐 (2026-12-11 KJ: 코드 사각형 가루 제거)
+                            if (onPlayer)
+                            {
+                                if (headPeckVfx != null) Spawn(headPeckVfx, perch, Color.clear);
+                                var hair = HazardTarget(i) == PlayerRole.B_Blue ? hairFallBlue : hairFallRed;
+                                if (hair != null) Spawn(hair, perch - PerchUp(i) * 0.12f, Color.clear); // 정수리(새 발밑 살짝 아래)에서 빠짐
+                            }
                             else if (nibbleVfx != null) Spawn(nibbleVfx, perch, Color.clear); else FlightFx.Burst(perch, new Color(0.55f, 0.38f, 0.2f), 0.7f, 0.35f);
                             if (!GameAudio.Has("sfx_s1_woodpecker_gnaw")) AudioSource.PlayClipAtPoint(TempSfx.Click, perch, 0.35f + 0.4f * b.gnaw01);
                             else GameAudio.PlayAtEvery(b, 1.5f, "sfx_s1_woodpecker_gnaw", perch, 0.5f + 0.4f * b.gnaw01);
@@ -1619,7 +1671,8 @@ namespace VaroGO.Client
                     case ZipRideState.Moving:
                     case ZipRideState.Damaged: want = true; break;
                     case ZipRideState.Arrived: want = since < dismountTime + arriveHoldShot; break;
-                    case ZipRideState.Failed: want = since < Cfg.failRespawnDelay; break;
+                    // 추락: 짚라인 카메라를 바로 놓는다 → 평소 카메라가 떨어지는 플레이어를 따라가 물에 빠지는 게 보인다 (2026-12-11 KJ)
+                    case ZipRideState.Failed: want = false; break;
                 }
             }
             var rot = Quaternion.LookRotation(FlatForward, Vector3.up);

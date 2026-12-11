@@ -377,6 +377,7 @@ namespace VaroGO.Client
             SetAnimFloat(SpeedHash, flat.magnitude);
             SetGroundAnim(grounded || onPlayerHead || NearGroundForAnim(), simTime);
             UpdateGimmickAnimator();
+            FallDiagTick(); // [임시 진단] PlayerController.FallDiag.cs
         }
 
         // 발판 모서리·턱을 오르내릴 때 CharacterController 땅 판정이 몇 틱 꺼져도 발밑 가까이에 바닥이 있으면 낙하(Fall) 애니를 내지 않는다.
@@ -688,11 +689,29 @@ namespace VaroGO.Client
         {
             if (IsLocal) return;
             if (ConsumeSynthEvent(e)) return; // 동기값으로 이미 합성 재생한 이벤트
+            if (IsDuplicateRemoteLifeEvent(e)) return;
             // Animator 트리거는 네트워크로 동기화되지 않으므로 이벤트로 재생한다 (계약명세 §5)
             // 버섯 수직 점프는 점프 모션 대신 낙하(Fall) 애니. Jumped에는 구분 정보가 없어 NetPlayer의 MushroomJumpCount 변화와 맞춰 가른다 (Gimmicks.cs)
             if (e == PlayerEvent.Jumped) OnRemoteJumped();
             ApplyRemoteGimmickEvent(e);
             Raise(e);
+        }
+
+        // 원격 사망·부활은 동기값(Dead) 합성과 RPC 두 길로 온다. 합성 중복 제거 창(0.5초)보다 RPC가 늦으면 부활이 두 번 재생됐다
+        // (반짝임·모델 튀어나옴 두 번, Stage2 2026-12-11 KJ #15). 같은 사망·부활이 짧은 시간 안에 연달아 오면 뒤의 것은 버린다.
+        // 실제로는 사망 → 부활 사이에 가루 연출 대기(2초)가 있어서 진짜 연속 부활은 이 창 안에 올 수 없다
+        const float RemoteLifeDedupeWindow = 1.5f;
+        PlayerEvent lastRemoteLifeEvent = PlayerEvent.Respawned;
+        float lastRemoteLifeEventAt = float.NegativeInfinity;
+
+        bool IsDuplicateRemoteLifeEvent(PlayerEvent e)
+        {
+            if (e != PlayerEvent.Died && e != PlayerEvent.Respawned) return false;
+            bool dup = e == lastRemoteLifeEvent && Time.time - lastRemoteLifeEventAt < RemoteLifeDedupeWindow;
+            if (dup) return true;
+            lastRemoteLifeEvent = e;
+            lastRemoteLifeEventAt = Time.time;
+            return false;
         }
 
         void Raise(PlayerEvent e)

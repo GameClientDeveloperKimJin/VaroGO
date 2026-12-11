@@ -3,6 +3,14 @@ using VaroGO.Shared;
 
 namespace VaroGO.Client
 {
+    // 빠른 신호 (2026-12-11 시소 딜레이 제거): 상태 권한 PC를 거치지 않고 보낸 PC → 다른 모든 PC로 바로 가는 일회성 신호.
+    // 상태 값은 바꾸지 않는다 (값은 여전히 RequestSet → 권한 PC). 받는 쪽이 미리 연출·발사를 시작할 때만 쓴다.
+    public interface ISwitchFastSignal
+    {
+        void SendFastSignal(int value);
+        event System.Action<int> FastSignal; // 다른 PC에서만 불린다 (보낸 PC는 안 받음)
+    }
+
     // ISwitchDetails 인터페이스는 계약 v0.2에서 VaroGO.Shared(Contracts.cs)로 옮겼다. 여기는 클라 헬퍼만 남긴다.
     public static class SwitchStates
     {
