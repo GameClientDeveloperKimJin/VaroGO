@@ -78,6 +78,10 @@ namespace VaroGO.Client
             public readonly List<int> vines = new List<int>();
             public float g;       // 0 = 제자리, 1 = 다 감음
             public bool holding;
+            // 구출 진행 (2026-12-11 KJ): 파트너가 A/D를 누를 때마다 덩굴이 살짝 느슨해지며 움찔
+            public int lastCount;
+            public float loose;    // 누른 순간 1 → 빠르게 0 (움찔)
+            public float progress; // 누른 횟수 / 필요 횟수 (0~1, 점점 헐거워짐)
         }
 
         ThornHazard hazard;
@@ -302,7 +306,20 @@ namespace VaroGO.Client
                 {
                     if (g == null) { g = new Grab { pc = pc }; grabs.Add(g); AssignVines(g); }
                     g.holding = true;
+                    g.lastCount = pc.RescueProgressCount;
+                    g.loose = 0f; g.progress = 0f;
                     excite = 1f;
+                }
+                if (g != null && g.holding)
+                {
+                    int count = pc.RescueProgressCount;
+                    if (count > g.lastCount)
+                    {
+                        g.loose = 1f;
+                        excite = Mathf.Max(excite, 0.7f);
+                    }
+                    g.lastCount = count;
+                    g.progress = Mathf.Clamp01((float)count / Mathf.Max(1, pc.RescuePressesNeeded));
                 }
                 else if (!held && g != null && g.holding)
                 {
@@ -314,6 +331,7 @@ namespace VaroGO.Client
             {
                 var g = grabs[k];
                 if (g.pc == null) g.holding = false;
+                g.loose = Mathf.MoveTowards(g.loose, 0f, dt * 3.5f);
                 g.g = Mathf.MoveTowards(g.g, g.holding ? 1f : 0f, dt / (g.holding ? wrapTime : releaseTime));
                 if (!g.holding && g.g <= 0f)
                 {
@@ -369,6 +387,8 @@ namespace VaroGO.Client
 
             vineOwner.TryGetValue(v, out var grab);
             float gk = grab != null ? grab.g : 0f;
+            // 구출이 진행될수록 끝이 조금씩 풀리고, 누를 때마다 순간 더 풀렸다 다시 조인다
+            if (grab != null && grab.holding) gk = Mathf.Max(0f, gk - grab.progress * 0.16f - grab.loose * 0.14f);
             if (gk > 0f && grab.pc != null)
             {
                 int slot = grab.vines.IndexOf(v);
@@ -397,6 +417,7 @@ namespace VaroGO.Client
             float lo = wrapHeight.x + span * k * 0.45f;
             float hi = lo + span * 0.55f;
             float r = (bodyRadius + thickness * scale * 0.8f) * (1f - squeeze * (0.5f + 0.5f * Mathf.Sin(Time.time * 5f + slot)));
+            r *= 1f + grab.progress * 0.3f + grab.loose * 0.45f; // 헐거워짐 (구출 진행)
 
             Vector3 toRoot = root - feet; toRoot.y = 0f;
             float a0 = Mathf.Atan2(toRoot.z, toRoot.x);

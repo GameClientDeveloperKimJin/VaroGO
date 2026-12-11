@@ -34,7 +34,7 @@ namespace VaroGO.Client
         public void PlayBounce()
         {
             squashStart = Time.time;
-            GameAudio.PlayAt("sfx_s1_mushroom_bounce", transform.position, 0.9f, 1f, null, 5f, 35f);
+            GameAudio.PlayAt("sfx_s1_mushroom_boing", transform.position, 0.9f, 1f, null, 5f, 35f);
             Bounced?.Invoke(this);
         }
 

@@ -9,7 +9,7 @@ namespace VaroGO.Client
     /// 씬을 고치지 않도록 실행 중 모든 CaveAnimal에 자동으로 붙는다.
     ///  1) 눈: 숨 쉬듯 밝기 변화 + 자연스러운 깜빡임 (부엉이 느리고 크게 / 여우 빠르고 가늘게, 가끔 두 번 / 사슴 가끔 고개 숙임)
     ///  2) 드러남: 빛 가루 + 모델이 톡 튀며 등장 (부엉이는 날개 펼치듯 가로로 벌어졌다 접힘)
-    ///  3) 길잡이: 출발 반짝임 + 빛 꼬리(TrailRenderer), 도착해서 사라질 때 빛 가루로 흩어짐
+    ///  3) 길잡이: 출발 반짝임 + 황금색 빛 꼬리(TrailRenderer, 1.4초 잔상), 도착해서 사라질 때 빛 가루로 흩어짐
     ///  4) 오답 동물: 정답 동물이 출발하면 같은 문제의 나머지 둘이 움찔하고 눈이 어두워짐
     /// CaveAnimal이 Update에서 쓰는 눈 크기·모델 크기 위에 LateUpdate로 덧씌운다. CaveAnimal 코드는 건드리지 않는다.
     /// 모델·애니(Idle/Notice/Run/Fly)가 오면 Animator 트리거는 여기 OnRevealed/OnGuideStarted에서 연결한다.
@@ -332,17 +332,19 @@ namespace VaroGO.Client
             go.transform.SetParent(transform, false);
             go.transform.localPosition = Vector3.up * (animal.Kind == CaveAnimal.Species.Owl ? 0.6f : 0.5f);
             var tr = go.AddComponent<TrailRenderer>();
-            tr.time = 0.45f;
-            tr.minVertexDistance = 0.1f;
-            tr.widthCurve = new AnimationCurve(new Keyframe(0f, 0.35f), new Keyframe(1f, 0f));
+            // 2026-12-11 KJ: 어두운 동굴에서 지나간 길이 보이게 황금색 빛줄기(잔상)로. 길게 남고, 빛나는(HDR) 재질
+            tr.time = 1.4f;
+            tr.minVertexDistance = 0.08f;
+            tr.widthCurve = new AnimationCurve(new Keyframe(0f, 0.4f), new Keyframe(0.4f, 0.22f), new Keyframe(1f, 0f));
             var g = new Gradient();
-            var c = mood.dust;
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(c, 0.3f), new GradientColorKey(c, 1f) },
-                      new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
+            g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.97f, 0.8f), 0f), new GradientColorKey(new Color(1f, 0.8f, 0.3f), 0.25f), new GradientColorKey(new Color(1f, 0.6f, 0.12f), 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.75f, 0.35f), new GradientAlphaKey(0f, 1f) });
             tr.colorGradient = g;
+            tr.alignment = LineAlignment.View;
+            tr.numCapVertices = 4;
             tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             tr.receiveShadows = false;
-            tr.sharedMaterial = SharedMat();
+            tr.sharedMaterial = GoldTrailMat();
             tr.emitting = false;
             return tr;
         }
@@ -392,6 +394,18 @@ namespace VaroGO.Client
         }
 
         static Material sharedMat;
+        static Material goldTrailMat;
+        // 황금 잔상: 틴트를 1보다 크게(HDR) 줘서 어둠 속에서 빛나 보이게 (블룸이 있으면 번짐)
+        static Material GoldTrailMat()
+        {
+            if (goldTrailMat == null)
+            {
+                goldTrailMat = new Material(Shader.Find("Sprites/Default")) { name = "M_CaveAnimalGoldTrail (runtime)" };
+                goldTrailMat.color = new Color(2.4f, 1.8f, 0.7f, 1f);
+            }
+            return goldTrailMat;
+        }
+
         static Material SharedMat()
         {
             if (sharedMat == null) sharedMat = new Material(Shader.Find("Sprites/Default")) { name = "M_CaveAnimalFx (runtime)" };

@@ -62,6 +62,8 @@ namespace VaroGO.Client
         public float safeArriveDistance = 5f;
         [Tooltip("추락(실패) 뒤 시작점에서 다시 시작하기까지 (초)")]
         public float failRespawnDelay = 1.2f;
+        [Tooltip("추락 뒤 (조작 불가) 물에 닿으면 일반 낙사 → 짚라인 시작점에서 부활. 물에 안 닿은 채 이 시간(초)이 지나거나 땅에 내려앉으면 그 자리에서 낙사 처리 (2026-12-11 KJ)")]
+        public float failFallTimeout = 8f;
 
         [Header("화난 딱따구리")]
         [Tooltip("딱따구리가 도르래에 닿는 지점 (진행도 0~1). 개수만큼 나온다 (최대 8)")]
@@ -86,12 +88,12 @@ namespace VaroGO.Client
         public bool targetPlayers = true;
         [Tooltip("켜면 딱따구리가 날아오는 동안(붙기 전) 털어낼 방향 칸 강조가 노림당한 사람 화면에만 나온다. 붙은 뒤에는 두 사람 모두 보임. 털어내는 건 파트너 몫이라 기본 끔")]
         public bool onlyTargetSeesDirection = false;
-        [Tooltip("노리는 몸 높이: 손잡이에서 아래로 (m). 새가 이 높이(가슴)로 날아온다")]
+        [Tooltip("(이제 안 씀, 2026-12-11) 예전: 새가 날아오는 가슴 높이. 지금은 처음부터 머리 위(Target Head Height)로 날아온다")]
         public float targetBodyDrop = 0.35f;
-        [Tooltip("못 피했을 때 새가 붙는 자리: 그 사람 발밑 기준 위로 (m). 머리 위")]
-        public float targetHeadHeight = 1.05f;
-        [Tooltip("플레이어 노리기: 딱따구리는 미리 피할 수 없고 항상 노린 사람 머리에 붙는다. 붙은 뒤 이 시간(초) 안에 털어내야 함 — 화면에 5,4,3,2,1 카운트. 못 하면 추락")]
-        public float peckCountdown = 5f;
+        [Tooltip("못 피했을 때 새가 붙는 자리: 그 사람 발밑 기준 위로 (m). 정수리 위 (캐릭터 키 약 1.8m). 2026-12-11 KJ: 1.05(목 높이) → 1.85 — 머리 꼭대기를 쪼아 짚라인 카메라에 잘 보이게")]
+        public float targetHeadHeight = 1.85f;
+        [Tooltip("플레이어 노리기: 딱따구리는 미리 피할 수 없고 항상 노린 사람 머리에 붙는다. 붙은 뒤 이 시간(초) 안에 털어내야 함 — 화면에 3,2,1 카운트. 못 하면 추락")]
+        public float peckCountdown = 3f;
         [Tooltip("켜면 딱따구리가 노린 사람은 노려진 순간(예고)부터 털어낼 때까지 A/D 입력이 막힌다 (파트너가 흔들어야 함). 빨강(왼쪽)이 붙잡히면 오른쪽(D), 파랑(오른쪽)이 붙잡히면 왼쪽(A)으로 크게 흔들어야 털어냄. 오프라인 혼자면 막지 않음")]
         public bool lockPeckedPlayerInput = true;
         [Tooltip("플레이어 노리기: 딱따구리는 한 번에 한 마리만 달려든다. 앞 새가 끝난 뒤 이 시간(초)이 지나야 다음 새가 나온다 (늦어진 새는 그만큼 뒤에 나옴, 도착까지 시간이 모자라면 안 나옴)")]

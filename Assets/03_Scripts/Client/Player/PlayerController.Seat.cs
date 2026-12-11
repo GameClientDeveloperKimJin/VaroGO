@@ -24,7 +24,17 @@ namespace VaroGO.Client
             horizontalVelocity = Vector3.zero;
             pushVelocity = Vector3.zero;
             UpdateVertical(deltaTime);
-            if (cc != null && cc.enabled) cc.Move(Vector3.up * verticalVelocity * deltaTime);
+            if (cc != null && cc.enabled)
+            {
+                cc.Move(Vector3.up * verticalVelocity * deltaTime);
+                // 잠금 중에도 땅 닿음을 갱신한다 → 공중이면 낙하 애니, 땅이면 서 있기 (2026-12-11 짚라인 추락이 바로 착지 애니로 넘어가던 문제)
+                grounded = cc.isGrounded;
+                if (grounded)
+                {
+                    lastGroundedTime = simTime;
+                    if (verticalVelocity < 0f) verticalVelocity = -2f;
+                }
+            }
             UpdateAnimator();
         }
 

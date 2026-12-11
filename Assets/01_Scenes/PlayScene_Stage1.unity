@@ -20747,6 +20747,80 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4258162173628987783, guid: 8269712999bd165468102c177b0df233, type: 3}
   m_PrefabInstance: {fileID: 70247920}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &70412038
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 70412039}
+  - component: {fileID: 70412041}
+  - component: {fileID: 70412040}
+  m_Layer: 0
+  m_Name: CP_02_Z2_T1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &70412039
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 70412038}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 171.1, y: 12, z: 38.4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 224115834}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &70412040
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 70412038}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
+  order: 2
+  spawnPoint: {fileID: 773061394}
+  spawnNear: 3
+  stoneReachRadius: 6
+  indicator: {fileID: 0}
+  idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
+  halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
+  activeColor: {r: 0.3, g: 1, b: 0.4, a: 1}
+--- !u!65 &70412041
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 70412038}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 22, y: 6, z: 24}
+  m_Center: {x: 0, y: 2.5, z: 0}
 --- !u!1 &70412160
 GameObject:
   m_ObjectHideFlags: 0
@@ -20795,6 +20869,7 @@ MonoBehaviour:
   order: 0
   spawnPoint: {fileID: 625983780}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -58015,7 +58090,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3.7435498
+      value: 3.8434289
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.y
@@ -58023,7 +58098,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3.9559002
+      value: 4.128937
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalPosition.x
@@ -58035,7 +58110,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 129.4
+      value: 127.37
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalRotation.w
@@ -62399,6 +62474,7 @@ Transform:
   m_Children:
   - {fileID: 70412161}
   - {fileID: 1789907464}
+  - {fileID: 70412039}
   - {fileID: 1603600792}
   - {fileID: 2034109397}
   - {fileID: 912982810}
@@ -76083,7 +76159,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3.7435498
+      value: 5.4080443
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.y
@@ -76091,7 +76167,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3.9559002
+      value: 5.914327
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalPosition.x
@@ -76103,7 +76179,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 111.5
+      value: 110.17
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalRotation.w
@@ -140853,7 +140929,7 @@ GameObject:
   - component: {fileID: 653426616}
   - component: {fileID: 653426615}
   m_Layer: 0
-  m_Name: CP_05_Z4_RevealWest
+  m_Name: CP_06_Z4_RevealWest
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -140886,9 +140962,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 5
+  order: 6
   spawnPoint: {fileID: 1296500358}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -181576,7 +181653,7 @@ GameObject:
   - component: {fileID: 912982812}
   - component: {fileID: 912982811}
   m_Layer: 0
-  m_Name: CP_04_Z3_SignGarden
+  m_Name: CP_05_Z3_SignGarden
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -181609,9 +181686,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 4
+  order: 5
   spawnPoint: {fileID: 282130751}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -183655,7 +183733,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1180626324818603955, guid: fee3da807a604e0498221ee60f770a9f, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 135.49
+      value: 133.24
       objectReference: {fileID: 0}
     - target: {fileID: 1180626324818603955, guid: fee3da807a604e0498221ee60f770a9f, type: 3}
       propertyPath: m_LocalPosition.y
@@ -183663,7 +183741,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1180626324818603955, guid: fee3da807a604e0498221ee60f770a9f, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 136.82
+      value: 133.33
       objectReference: {fileID: 0}
     - target: {fileID: 1180626324818603955, guid: fee3da807a604e0498221ee60f770a9f, type: 3}
       propertyPath: m_LocalRotation.w
@@ -192928,7 +193006,7 @@ GameObject:
   - component: {fileID: 981375950}
   - component: {fileID: 981375949}
   m_Layer: 0
-  m_Name: CP_11_Z8_GatePlateau
+  m_Name: CP_12_Z8_GatePlateau
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -192961,9 +193039,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 11
+  order: 12
   spawnPoint: {fileID: 1362320991}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -249594,7 +249673,7 @@ GameObject:
   - component: {fileID: 1372518527}
   - component: {fileID: 1372518526}
   m_Layer: 0
-  m_Name: CP_06_Z4_SafeIsland02
+  m_Name: CP_07_Z4_SafeIsland02
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -249627,9 +249706,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 6
+  order: 7
   spawnPoint: {fileID: 1007912067}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -287669,7 +287749,7 @@ GameObject:
   - component: {fileID: 1566057019}
   - component: {fileID: 1566057018}
   m_Layer: 0
-  m_Name: CP_10_Z7_ThornExit
+  m_Name: CP_11_Z7_ThornExit
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -287702,9 +287782,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 10
+  order: 11
   spawnPoint: {fileID: 103749829}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -292057,7 +292138,7 @@ GameObject:
   - component: {fileID: 1603600794}
   - component: {fileID: 1603600793}
   m_Layer: 0
-  m_Name: CP_02_Z2_T2
+  m_Name: CP_03_Z2_T2
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -292090,9 +292171,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 2
+  order: 3
   spawnPoint: {fileID: 1318009556}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -292130,7 +292212,7 @@ GameObject:
   - component: {fileID: 1603831704}
   - component: {fileID: 1603831703}
   m_Layer: 0
-  m_Name: CP_08_Z6_BoulderCourt
+  m_Name: CP_09_Z6_BoulderCourt
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -292163,9 +292245,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 8
+  order: 9
   spawnPoint: {fileID: 1706094109}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -319002,7 +319085,7 @@ GameObject:
   - component: {fileID: 1720976556}
   - component: {fileID: 1720976555}
   m_Layer: 0
-  m_Name: CP_09_Z6_ThornApproach
+  m_Name: CP_10_Z6_ThornApproach
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -319035,9 +319118,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 9
+  order: 10
   spawnPoint: {fileID: 1595690916}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -323773,7 +323857,6 @@ Transform:
   - {fileID: 1537487626}
   - {fileID: 319829770}
   - {fileID: 1325667079}
-  - {fileID: 2140559599}
   - {fileID: 199255690}
   - {fileID: 2112107915}
   - {fileID: 412419837}
@@ -330060,6 +330143,7 @@ MonoBehaviour:
   order: 1
   spawnPoint: {fileID: 681848394}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -338202,7 +338286,7 @@ GameObject:
   - component: {fileID: 1847163010}
   - component: {fileID: 1847163009}
   m_Layer: 0
-  m_Name: CP_07_Z4_SafeIsland04
+  m_Name: CP_08_Z4_SafeIsland04
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -338235,9 +338319,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 7
+  order: 8
   spawnPoint: {fileID: 1503598782}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -345360,7 +345445,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8360319733306716573, guid: 6e758ddf10f0de24bae92096fa63416f, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -0.64
+      value: -0.78
       objectReference: {fileID: 0}
     - target: {fileID: 8360319733306716573, guid: 6e758ddf10f0de24bae92096fa63416f, type: 3}
       propertyPath: m_LocalPosition.y
@@ -345368,7 +345453,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8360319733306716573, guid: 6e758ddf10f0de24bae92096fa63416f, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 8.64
+      value: 8.13
       objectReference: {fileID: 0}
     - target: {fileID: 8360319733306716573, guid: 6e758ddf10f0de24bae92096fa63416f, type: 3}
       propertyPath: m_LocalRotation.w
@@ -363302,7 +363387,7 @@ GameObject:
   - component: {fileID: 2034109399}
   - component: {fileID: 2034109398}
   m_Layer: 0
-  m_Name: CP_03_Z2_T3
+  m_Name: CP_04_Z2_T3
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -363335,9 +363420,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 94299313c37990a42a153184f3c6038d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Checkpoint
-  order: 3
+  order: 4
   spawnPoint: {fileID: 1899573307}
   spawnNear: 3
+  stoneReachRadius: 6
   indicator: {fileID: 0}
   idleColor: {r: 0.45, g: 0.45, b: 0.45, a: 1}
   halfColor: {r: 0.9, g: 0.75, b: 0.2, a: 1}
@@ -373087,7 +373173,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.x
-      value: 3.3956993
+      value: 2.9305563
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.y
@@ -373095,7 +373181,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalScale.z
-      value: 3.3926957
+      value: 2.8754792
       objectReference: {fileID: 0}
     - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
       propertyPath: m_LocalPosition.x
@@ -377440,80 +377526,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2138831393}
   m_Mesh: {fileID: 6313309007111475950, guid: 0cfd83734c67cd7489248ba1af25f855, type: 3}
---- !u!1001 &2140559598
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 1753019346}
-    m_Modifications:
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalScale.x
-      value: 3.7435498
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalScale.y
-      value: 0.5
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalScale.z
-      value: 3.9559002
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 7.51
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 26.7
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 123.15
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2870061565079492029, guid: afc0a580703022e4b969c77901551164, type: 3}
-      propertyPath: m_Name
-      value: Platform_Common (11)
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: afc0a580703022e4b969c77901551164, type: 3}
---- !u!4 &2140559599 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 451802793083501257, guid: afc0a580703022e4b969c77901551164, type: 3}
-  m_PrefabInstance: {fileID: 2140559598}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2141147471
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -80,9 +80,10 @@ namespace VaroGO.Client
         [Tooltip("포물선 미리보기의 착지 높이 (이 오브젝트 기준, m)")]
         [SerializeField] float previewLandingHeight = 1f;
 
-        const float FireWindow = 0.5f;
+        const float FireWindow = 0.5f;      // 켜진 뒤 이 시간 안에 본 PC만 날린다 (늦게 들어온 PC는 날리지 않음)
         const float PredictWindow = 2f;     // 밟은 PC가 미리 튕긴 뒤 이 시간 안에 온 켜짐 신호는 같은 발사로 본다
-        double predictedAt = double.NegativeInfinity;      // 켜진 뒤 이 시간 안에 본 PC만 날린다 (늦게 들어온 PC는 날리지 않음)
+        double predictedAt = double.NegativeInfinity;
+        ISwitchFastSignal fastSignal;
         const float ColliderSwapDelay = 0.15f;
         const double StomperGrace = 1.0;    // 밟고 이 시간 안에 온 발사 신호에선 밟은 사람을 날리지 않는다
 
@@ -186,13 +187,18 @@ namespace VaroGO.Client
         void OnDisable()
         {
             GameServices.Registered -= ResolveState;
+            if (fastSignal != null) fastSignal.FastSignal -= OnFastSignal;
+            fastSignal = null;
             state = null;
         }
 
         // 온라인/오프라인이 바뀌면 상태 구현을 다시 고른다
         void ResolveState()
         {
+            if (fastSignal != null) fastSignal.FastSignal -= OnFastSignal;
             state = SwitchStates.Resolve(stateObject != null ? stateObject : gameObject, null, this);
+            fastSignal = state as ISwitchFastSignal;
+            if (fastSignal != null) fastSignal.FastSignal += OnFastSignal;
             // 이미 켜져 있던 것은 지나간 발사로 본다
             if (state is ISwitchDetails d && state.IsOn) handledOnTime = d.LastOnTime;
             poseState = poseStateObject != null ? SwitchStates.Resolve(poseStateObject, null, this) : null;
@@ -249,7 +255,21 @@ namespace VaroGO.Client
             localStompAt = Time.timeAsDouble;
             state.RequestSet(true, SwitchStates.LocalRole);
             // 밟은 PC는 신호 왕복을 기다리지 않고 바로 판을 튕긴다 (2026-12-09 KJ: 딜레이 제거). 날아갈 사람은 각자 PC가 신호를 받는 즉시 날아감
-            if (launchDelay <= 0f && GameServices.IsOnline) { predictedAt = Time.timeAsDouble; Fire(); }
+            if (launchDelay <= 0f && GameServices.IsOnline)
+            {
+                predictedAt = Time.timeAsDouble;
+                fastSignal?.SendFastSignal(1); // 날아갈 사람 PC로 바로 (권한 PC 왕복 생략)
+                Fire();
+            }
+        }
+
+        // 다른 PC가 밟았다는 빠른 신호: 켜짐 값이 오기 전에 바로 발사 (나중에 오는 켜짐 신호는 WatchFire가 건너뜀)
+        void OnFastSignal(int value)
+        {
+            if (value != 1 || launchDelay > 0f || state == null || state.IsOn) return;
+            if (Time.timeAsDouble - predictedAt < PredictWindow) return;
+            predictedAt = Time.timeAsDouble;
+            Fire();
         }
 
         bool AnyoneIn(Collider zone)

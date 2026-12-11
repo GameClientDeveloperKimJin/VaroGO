@@ -188,6 +188,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VaroGO.Client.Pushable
   requiredPushers: 2
   moveSpeed: 1.2
+  releaseCoastTime: 1.5
   sameDirectionAngle: 35
   holdTimeout: 0.3
   snapToAxes: 1
@@ -196,7 +197,6 @@ MonoBehaviour:
   maxFallSpeed: 20
   resetFallDistance: 30
   stateObject: {fileID: 0}
-  debugOverlay: 1
 --- !u!114 &6002896286761691162
 MonoBehaviour:
   m_ObjectHideFlags: 0

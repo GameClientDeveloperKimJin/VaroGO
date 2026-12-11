@@ -18,7 +18,8 @@ namespace VaroGO.Client
 
     public partial class PlayerController
     {
-        bool DevFlying => DevCheats.Fly && IsLocal;
+        // 조작 잠금(짚라인 추락 등 연출) 중에는 비행 치트를 끈다 → 중력으로 떨어진다 (2026-12-11)
+        bool DevFlying => DevCheats.Fly && IsLocal && !InputLocked;
 
         // 비행 중 위아래 속도. 키보드를 직접 읽는다 (치트 전용, 입력 맵에 추가하지 않음)
         float DevFlyVertical()

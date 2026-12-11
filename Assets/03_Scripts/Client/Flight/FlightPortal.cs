@@ -104,7 +104,7 @@ namespace VaroGO.Client
             if (enteredAt < 0f)
             {
                 enteredAt = Time.unscaledTime;
-                ScreenFade.FadeOut(fadeTime, true, nextSceneFadeIn);
+                ScreenFade.FadeOut(fadeTime, true, nextSceneFadeIn, Color.white); // 포탈 = 화이트 페이드 (2026-12-11 KJ)
             }
             if (Time.unscaledTime - enteredAt < fadeTime) return;
             loading = true;

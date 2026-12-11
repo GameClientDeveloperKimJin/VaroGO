@@ -31,9 +31,18 @@ namespace VaroGO.Client
         [SerializeField] float markerSize = 88f;
         [Tooltip("딱따구리 표시 크기 배율 (두 사람 모두)")]
         [SerializeField] float hazardMarkScale = 1.4f;
+        [Header("딱따구리가 머리에 붙은 뒤 남은 초 (3,2,1) — Play 중에도 바로 반영")]
+        [Tooltip("숫자 글자 크기")]
+        [SerializeField, Min(1f)] float peckCountFontSize = 20f;
+        [Tooltip("숫자를 감싸는 원(패널) 지름 (px)")]
+        [SerializeField, Min(1f)] float peckRingSize = 53f;
+        [Tooltip("원(패널) 보이기")]
+        [SerializeField] bool peckRingVisible = true;
+        [Tooltip("표시 위치: 딱따구리 자리에서 아래로 (m). 새 발밑과 머리 사이")]
+        [SerializeField] float peckCountDrop = 0.18f;
         [SerializeField] float edgeMargin = 90f;
         [Tooltip("머리에 붙은 뒤 남은 초 글자 크기 / 테두리색")]
-        [SerializeField] float countSize = 56f;
+        [SerializeField] float countSize = 34f; // 머리에 붙은 뒤 숫자는 Peck Count Font Size를 쓴다
         [SerializeField] Color countOutline = new Color32(70, 25, 15, 255);
         [Tooltip("누를 수 없는 A/D 키 색 (글자는 이 투명도)")]
         [SerializeField] Color lockedKeyColor = new Color(0.5f, 0.5f, 0.5f, 0.35f);
@@ -247,12 +256,19 @@ namespace VaroGO.Client
                 bool worldOn = false;
                 if (active || gnaw)
                 {
+                    // 머리에 붙은 뒤: 링·남은 초를 새 발밑과 머리 사이에 (새를 가리지 않게, 2026-12-11 KJ)
+                    bool onHead = gnaw && z.HazardTarget(i) != PlayerRole.None;
+                    if (onHead) pos = z.PerchPositionOf(i) + Vector3.down * peckCountDrop;
+                    // 머리 위 카운트는 크기를 따로 (Inspector에서 조절), 그 밖엔 기본 표시
+                    h.world.sizeDelta = Vector2.one * (onHead ? peckRingSize : markerSize);
+                    h.count.fontSize = onHead ? peckCountFontSize : countSize;
+                    h.ringBg.enabled = h.ringFill.enabled = !onHead || peckRingVisible;
                     var sp = cam.WorldToScreenPoint(pos);
                     if (sp.z > 0f)
                     {
                         worldOn = true;
                         var at = new Vector2(sp.x / s, sp.y / s);
-                        h.world.localScale = Vector3.one * scale;
+                        h.world.localScale = Vector3.one * (gnaw && z.HazardTarget(i) != PlayerRole.None ? 1f : scale);
                         if (active)
                         {
                             // 날아오는 중: 내려앉기까지 줄어드는 링

@@ -76,7 +76,6 @@ namespace VaroGO.Client
             {
                 struckThisAttempt = true;
                 Struck?.Invoke(transform.position);
-                FlightFx.Burst(transform.position, new Color(0.75f, 0.85f, 1f), radius * 3f, 0.5f);
                 GameAudio.Play2D("sfx_flt_lightning_strike", 1f, 1f, TempSfx.Thud);
             }
 
@@ -134,7 +133,8 @@ namespace VaroGO.Client
 
         public override void PlayHit()
         {
-            FlightFx.Burst(transform.position, new Color(1f, 1f, 0.6f), radius * 4f, 0.7f);
+            // 피격 연출 (연출 세션 LightningHitFx: 화면 플래시·뗏목 전기 스파크·카메라 흔들림·감전 소리)
+            LightningHitFx.Play(Course != null && Course.Raft != null ? Course.Raft.transform : null, transform.position);
         }
 
         public override void ResetAttempt()

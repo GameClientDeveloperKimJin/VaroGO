@@ -53,26 +53,30 @@ MonoBehaviour:
   arrowSprite: {fileID: 21300000, guid: e6666122b8694804bb507e335e6c7412, type: 3}
   pillHeight: 56
   panelBottom: 60
-  panelSplit: 300
   bigKey: 84
+  gaugeWidth: 340
+  gaugeHeight: 30
   heartSize: 52
   heartGap: 8
   heartTop: 60
   markerSize: 88
-  defenderMarkScale: 1.7
-  driverMarkScale: 0.65
-  driverWarnText: "\uB531\uB530\uAD6C\uB9AC \uCD9C\uD604! \uBC29\uC5B4\uC218\uC5D0\uAC8C
-    \uC54C\uB824\uC694"
-  driverGnawText: "\uBC27\uC904\uC774 \uAC09\uC544\uBA39\uD788\uB294 \uC911!"
+  hazardMarkScale: 1.4
+  peckCountFontSize: 45
+  peckRingSize: 60
+  peckRingVisible: 1
+  peckCountDrop: 0.18
   edgeMargin: 90
+  countSize: 34
+  countOutline: {r: 0.27450982, g: 0.09803922, b: 0.05882353, a: 1}
+  lockedKeyColor: {r: 0.5, g: 0.5, b: 0.5, a: 0.35}
   sortingOrder: 53
   pillColor: {r: 0.078431375, g: 0.05490196, b: 0.03137255, a: 0.5882353}
   keyTextColor: {r: 0.37254903, g: 0.21568628, b: 0.09803922, a: 1}
   textColor: {r: 1, g: 0.972549, b: 0.9019608, a: 1}
-  roleColor: {r: 1, g: 0.8392157, b: 0.47058824, a: 1}
   heartFull: {r: 0.92156863, g: 0.28235295, b: 0.28235295, a: 1}
   heartEmpty: {r: 0.23529412, g: 0.15686275, b: 0.15686275, a: 0.6666667}
   dangerColor: {r: 1, g: 0.43137255, b: 0.3529412, a: 1}
+  goodColor: {r: 0.5882353, g: 0.92156863, b: 0.50980395, a: 1}
 --- !u!114 &7938575330430976861
 MonoBehaviour:
   m_ObjectHideFlags: 0

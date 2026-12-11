@@ -19,6 +19,8 @@ namespace VaroGO.Client
         [SerializeField] PlayerRole allowedRole = PlayerRole.None;
         [Tooltip("밀릴 때 이동 속도 (m/s)")]
         [SerializeField] float moveSpeed = 1.6f;
+        [Tooltip("손을 놓은 뒤 멈추기까지 걸리는 시간 (초). 0 = 놓자마자 멈춤. 2026-12-11 KJ: 큰 바위(공)는 놓아도 점점 느려지며 굴러가다 멈춘다")]
+        [SerializeField, Min(0f)] float releaseCoastTime = 0f;
         [Tooltip("두 명이 밀 때 '같은 방향'으로 보는 최대 각도 차이 (도)")]
         [SerializeField] float sameDirectionAngle = 35f;
         [Tooltip("미는 신호가 이 시간(초) 동안 안 오면 손을 뗀 것으로 본다")]
@@ -36,8 +38,6 @@ namespace VaroGO.Client
         [SerializeField] float resetFallDistance = 30f;
         [Tooltip("상태 오브젝트. 비우면 자기 자신")]
         [SerializeField] GameObject stateObject;
-        [Tooltip("에디터·개발 빌드에서 이 물건을 밀 때 화면 왼쪽 아래에 진단 정보 표시 (권한·밀고 있는 사람·막힘)")]
-        [SerializeField] bool debugOverlay = true;
 
         struct PushInput { public Vector3 dir; public float time; }
         readonly Dictionary<PlayerRole, PushInput> pushes = new Dictionary<PlayerRole, PushInput>();
@@ -48,6 +48,9 @@ namespace VaroGO.Client
         IPushableState state;
         bool subscribed;
         float fallSpeed;
+        Vector3 coastDir;          // 마지막으로 밀린 방향
+        float coastStartSpeed;     // 손을 놓은 순간 속도
+        float coastElapsed = float.PositiveInfinity;
         Vector3 startPos;
         Quaternion startRot;
 
@@ -191,7 +194,17 @@ namespace VaroGO.Client
             if (dir != Vector3.zero)
             {
                 float dist = moveSpeed * dt;
-                if (Free(dir, dist + 0.02f, true)) step += dir * dist;
+                if (Free(dir, dist + 0.02f, true)) { step += dir * dist; coastDir = dir; coastStartSpeed = moveSpeed; coastElapsed = 0f; }
+                else coastElapsed = float.PositiveInfinity;
+            }
+            else if (releaseCoastTime > 0f && coastElapsed < releaseCoastTime)
+            {
+                // 손을 놓은 뒤: 속도가 부드럽게 줄며 조금 더 굴러간다 (막히면 바로 멈춤)
+                coastElapsed += dt;
+                float k = 1f - Mathf.Clamp01(coastElapsed / releaseCoastTime);
+                float dist = coastStartSpeed * k * k * dt;
+                if (dist > 0.0001f && Free(coastDir, dist + 0.02f, true)) step += coastDir * dist;
+                else coastElapsed = float.PositiveInfinity;
             }
             Moving = step != Vector3.zero;
 
@@ -208,6 +221,7 @@ namespace VaroGO.Client
             if (startPos.y - (pos + step).y > resetFallDistance)
             {
                 fallSpeed = 0f;
+                coastElapsed = float.PositiveInfinity;
                 rb.position = startPos;
                 rb.rotation = startRot;
                 transform.SetPositionAndRotation(startPos, startRot);
@@ -275,32 +289,6 @@ namespace VaroGO.Client
                 return false;
             }
             return true;
-        }
-
-        // ---------- 진단 표시 (임시 OnGUI) ----------
-
-        GUIStyle debugStyle;
-
-        void OnGUI()
-        {
-            if (!debugOverlay || !(Application.isEditor || Debug.isDebugBuild)) return;
-            PlayerController local = null;
-            foreach (var p in PlayerController.All) if (p != null && p.IsLocal) { local = p; break; }
-            if (local == null || local.PushTargetDebug != this) return;
-            var s = State;
-            bool authority = s != null && s.HasAuthority;
-            float now = Time.time;
-            string On(float t) => now - t <= holdTimeout ? "●" : "○";
-            string text = $"[밀기 진단] {name}\n" +
-                          $"온라인 {GameServices.IsOnline} · 상태 {(s == null ? "없음" : s.GetType().Name)} · 이 PC가 권한 {authority}\n" +
-                          $"내 역할 {local.Role} · 내가 미는 중 {(local.IsPushingObject ? "예" : "아니오")}\n";
-            if (authority)
-                text += $"받은 밀기  A(빨강) {On(lastReportA)}  B(파랑) {On(lastReportB)}  → {ActivePushers}/{requiredPushers}명" +
-                        (notAligned ? " · 방향 다름" : "") + (blockedBy != null ? $" · 막힘: {blockedBy}" : "") + (Moving ? " · 움직임" : "");
-            else
-                text += "권한 PC(방장) 화면에서 받은 밀기 수가 보입니다";
-            debugStyle ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 15, wordWrap = true };
-            GUI.Box(new Rect(10, Screen.height - 110, 560, 96), text, debugStyle);
         }
     }
 }

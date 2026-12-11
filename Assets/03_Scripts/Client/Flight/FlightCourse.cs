@@ -478,7 +478,6 @@ namespace VaroGO.Client
                 {
                     lastFlyDistance = Mathf.Clamp(Mathf.Max(lastFlyDistance, 0f), 0f, flightLength);
                     failStartLocal = new Vector3(displayLateral, HeightAt(lastFlyDistance), lastFlyDistance);
-                    FlightFx.Burst(RaftWorld(failStartLocal), new Color(0.5f, 0.8f, 1f), 6f, 0.8f);
                     GameAudio.Play2D("sfx_flt_crash", 1f, 1f, TempSfx.Scream);
                 }
                 if (phase == FlightPhase.Countdown)
@@ -498,7 +497,7 @@ namespace VaroGO.Client
                 hitFlashUntil = Time.time + hitProtection;
                 var p = raft != null ? raft.transform.position : transform.position;
                 if (!GameAudio.Play2D("sfx_flt_hull_hit", 1f)) { PlaySfx(TempSfx.Thud, p); PlaySfx(TempSfx.Oof, p); }
-                FlightFx.Burst(p, new Color(0.6f, 0.4f, 1f), 5f, 0.6f);
+                RaftHitFx.Play(raft != null ? raft.transform : null, p); // 판자 파편 (연출 세션)
                 Hit?.Invoke(durability);
             }
             lastDurability = durability;
