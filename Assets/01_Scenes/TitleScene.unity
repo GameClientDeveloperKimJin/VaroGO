@@ -2628,63 +2628,6 @@ MonoBehaviour:
   sparkleInterval: {x: 1.5, y: 3.5}
   mouseParallax: 0
   parallaxSmooth: 0.25
---- !u!1001 &1789104708
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 7.448658
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.000000016025751
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 10.976153
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: -8679921383154817045, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 919132149155446097, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
-      propertyPath: m_Name
-      value: JumpMushroom
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: ed3a88b464a848179bfad06ddfa96bb2, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -2700,4 +2643,3 @@ SceneRoots:
   - {fileID: 888906743}
   - {fileID: 770579193}
   - {fileID: 997441302}
-  - {fileID: 1789104708}
