@@ -88,6 +88,7 @@ namespace VaroGO.Client.UI
             if (root.activeSelf != lost)
             {
                 root.SetActive(lost);
+                SystemAudio.Once(lost ? "ui_com_partner_lost" : "ui_com_partner_back", 0.9f);
                 PlayerInputReader.Blocked = lost;
             }
             if (!lost) return;

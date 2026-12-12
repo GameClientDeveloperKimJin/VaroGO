@@ -75,6 +75,7 @@ namespace VaroGO.Client
             public bool requested; // 이번 라운드에 깨짐 요청을 보냈다
             public bool predicted; // 공유 상태가 오기 전에 내 화면에서 먼저 깼다 (이번 라운드 동안 유지)
             public bool shownBroken; // 화면에 깨진 상태로 보이는 중
+            public bool cracked;     // 흔들림 시작 소리를 냈다
         }
 
         // 떨어진 로컬 몸 하나의 추락 보기 상태
@@ -275,6 +276,7 @@ namespace VaroGO.Client
             {
                 appliedLayout = layout;
                 appliedRound = round;
+                if (appliedRound >= 0 && round != appliedRound) GameAudio.Play2D("sfx_s2_glass_reset", 0.8f);
                 RestoreCollisions(null); // 새 라운드: 떨어지던 몸의 칸 충돌을 되돌린다 (이미 칸 아래에 있다)
                 foreach (var t in tiles) if (t != null) { t.stood = t.myStood = 0f; Array.Clear(t.stoodBy, 0, MaxLocals); t.requested = false; t.predicted = false; }
             }
@@ -295,7 +297,11 @@ namespace VaroGO.Client
         {
             foreach (var c in t.colliders) if (c != null) c.enabled = !isBroken;
             foreach (var r in t.renderers) if (r != null) r.enabled = !isBroken;
-            if (isBroken && !t.shownBroken && withShards) SpawnShards(t);
+            if (isBroken && !t.shownBroken && withShards)
+            {
+                SpawnShards(t);
+                GameAudio.PlayAt("sfx_s2_glass_break", t.transform.position, 0.9f);
+            }
             t.shownBroken = isBroken;
         }
 
@@ -413,8 +419,10 @@ namespace VaroGO.Client
                 }
                 float delay = safeBreakDelay;
                 float shakeStart = Mathf.Max(0f, delay - shakeTime);
+                if (t.stood <= 0f) t.cracked = false;
                 if (t.stood > shakeStart)
                 {
+                    if (!t.cracked) { t.cracked = true; GameAudio.PlayAt("sfx_s2_glass_crack", t.transform.position, 0.8f); }
                     float k = Mathf.Clamp01((t.stood - shakeStart) / Mathf.Max(0.01f, shakeTime));
                     var jitter = new Vector3(UnityEngine.Random.Range(-1f, 1f), 0f, UnityEngine.Random.Range(-1f, 1f)) * shakeAmount * (0.4f + k);
                     t.transform.localPosition = t.basePosition + t.transform.parent.InverseTransformVector(jitter);
@@ -440,6 +448,22 @@ namespace VaroGO.Client
         // - 발 중심이 칸 사이 틈 위에 있으면(이음새에 걸쳐 섬) 발 둘레(반지름 radius)가 닿는 칸 모두.
         //   틈(0.2m)이 몸 폭(0.8m)보다 좁아 이음새에 서면 양쪽 칸이 몸을 받친다. 중심 한 점으로만 보면
         //   아무 칸도 안 밟은 것이 되어 가짜 칸을 피해 건너졌다 (2026-12-04 버그)
+        static GlassBridge[] bridges = new GlassBridge[0];
+        readonly List<int> soundTiles = new List<int>();
+
+        /// <summary>발밑이 유리 칸인가 (착지 소리를 유리용으로 바꿀 때)</summary>
+        public static bool IsOnGlass(Vector3 feet)
+        {
+            if (bridges.Length == 0 || bridges[0] == null) bridges = FindObjectsByType<GlassBridge>(FindObjectsSortMode.None);
+            foreach (var b in bridges)
+            {
+                if (b == null || b.tiles == null) continue;
+                b.TilesUnder(feet, 0.3f, true, b.soundTiles);
+                if (b.soundTiles.Count > 0) return true;
+            }
+            return false;
+        }
+
         void TilesUnder(Vector3 feet, float radius, bool checkHeight, List<int> result)
         {
             result.Clear();

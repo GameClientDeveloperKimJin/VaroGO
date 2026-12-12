@@ -18,7 +18,8 @@ namespace VaroGO.Client.UI
 
         void OnStart()
         {
-            if (PlayerNickname.HasNickname || popup.IsOpen) return;
+            if (PlayerNickname.HasNickname) { SystemAudio.Once("ui_ttl_start", 1f, 1f); return; }
+            if (popup.IsOpen) return;
             popup.Open(onConfirm: _ => startButton.onClick.Invoke());
         }
     }

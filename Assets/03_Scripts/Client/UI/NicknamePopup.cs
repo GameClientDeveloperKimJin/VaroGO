@@ -78,7 +78,9 @@ namespace VaroGO.Client.UI
 
         void Confirm()
         {
-            if (!IsOpen || !PlayerNickname.TrySave(input.text)) return;
+            if (!IsOpen) return;
+            if (!PlayerNickname.TrySave(input.text)) { SystemAudio.Once("ui_ttl_nick_error", 0.8f, 0.3f); return; }
+            SystemAudio.Once("ui_ttl_nick_ok", 0.8f);
             var callback = onConfirm;
             Close();
             callback?.Invoke(PlayerNickname.Current);

@@ -122,6 +122,7 @@ namespace VaroGO.Client
             if (!Ready) return;
             int s = Stage;
             if (s == appliedStage) return;
+            if (appliedStage >= 0 && s > appliedStage) StageSound(s);
             appliedStage = s;
             if (ropeCoil != null) ropeCoil.SetActive(s < 1);
             if (ropeLine != null) ropeLine.SetActive(s >= 2);
@@ -129,6 +130,20 @@ namespace VaroGO.Client
             if (rescueGate != null) rescueGate.SetActive(s < 2);
             if (exitGate != null) exitGate.SetActive(s < 3);
         }
+
+        void StageSound(int s)
+        {
+            var at = anchor != null ? anchor.position : transform.position;
+            if (s == 1) GameAudio.PlayAt("sfx_s2_rope_find", ropeCoil != null ? ropeCoil.transform.position : at, 0.9f);
+            else if (s == 2)
+            {
+                GameAudio.PlayAt("sfx_s2_rope_hook", at, 0.9f);
+                Invoke(nameof(LowerSound), 0.5f); // 고리 걸기 직후 이어서
+            }
+            else if (s == 3) GameAudio.Play2D("sfx_s2_rescue_done", 0.9f);
+        }
+
+        void LowerSound() => GameAudio.PlayAt("sfx_s2_rope_lower", anchor != null ? anchor.position : transform.position, 0.9f);
 
         // 로컬 몸마다 상호작용을 구독한다 (온라인은 1명, 한 에디터 2인 테스트는 2명)
         readonly Dictionary<PlayerController, Action> handlers = new Dictionary<PlayerController, Action>();
@@ -411,6 +426,7 @@ namespace VaroGO.Client
         void BeginShow(PlayerController p)
         {
             EndShow();
+            GameAudio.PlayAt("sfx_s2_rope_pull", p.transform.position, 0.9f, 1f, null, 6f, 45f);
             showPassenger = p;
             showPuller = Nearest(anchor != null ? anchor.position : transform.position, p);
             showTime = 0f;

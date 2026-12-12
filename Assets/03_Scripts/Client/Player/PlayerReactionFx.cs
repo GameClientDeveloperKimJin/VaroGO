@@ -92,7 +92,7 @@ namespace VaroGO.Client
                     flying = false;
                     peakY = player.transform.position.y;
                     break;
-                case PlayerEvent.Jumped: PlayNamed("sfx_com_jump", 0.6f); break;
+                case PlayerEvent.Jumped: PlayNamed(OnPartnerHead() ? "sfx_s2_partner_stepjump" : "sfx_com_jump", 0.6f); break;
                 case PlayerEvent.Pushed: PlayNamed("sfx_com_push_partner", 0.8f); break;
                 case PlayerEvent.LedgeGrab: PlayNamed("sfx_com_ledge_grab", 0.7f); break;
                 case PlayerEvent.LedgeClimb: PlayNamed("sfx_com_ledge_climb", 0.7f); break;
@@ -125,12 +125,22 @@ namespace VaroGO.Client
             if (GameAudio.Has(soundName)) GameAudio.PlayAt(soundName, transform.position, vol, 1f, null, 4f, 35f);
         }
 
+        // 파트너 머리 위에서 뛰는 점프인가
+        bool OnPartnerHead()
+        {
+            var other = player.Partner;
+            if (other == null) return false;
+            Vector3 d = player.transform.position - other.transform.position;
+            return d.y > 0.8f && d.y < 2.4f && d.x * d.x + d.z * d.z < 0.8f;
+        }
+
         // 착지: 날아간 뒤 → knockback_thud / 높은 곳 → land_heavy / 보통 → 바닥별 land_*
         void PlayLandSound()
         {
             float fall = peakY - player.transform.position.y;
             if (flying) { Play("sfx_com_knockback_thud", heavyLandClip); return; }
             if (fall >= heavyFallHeight && GameAudio.Has("sfx_com_land_heavy")) { PlayNamed("sfx_com_land_heavy", volume); return; }
+            if (GlassBridge.IsOnGlass(player.transform.position)) { PlayNamed("sfx_s2_glass_step", 0.8f); return; } // 돌 착지음 대신
             if (!PlayerLandFx.SurfaceUnder(player, out var type, out bool hidden, out _) || hidden) return;
             string n = type switch
             {
@@ -173,6 +183,11 @@ namespace VaroGO.Client
             stepAccum += d.magnitude;
             if (stepAccum < stepDistance) return;
             stepAccum = 0f;
+            if (player.IsProne) // 개구멍 엎드려 이동
+            {
+                GameAudio.PlayAt("sfx_s2_crawl", pos, player.IsLocal ? stepVolume : stepVolume * 0.8f, 1f, null, 2.5f, 22f);
+                return;
+            }
             string n = type switch
             {
                 LandSurfaceType.Stone => Pick(StoneSteps),

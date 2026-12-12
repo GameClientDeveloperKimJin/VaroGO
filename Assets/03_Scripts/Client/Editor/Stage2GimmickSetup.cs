@@ -199,7 +199,7 @@ namespace VaroGO.Client.EditorTools
                 if (new Vector2(best.position.x - mid.x, best.position.z - mid.z).magnitude > 1f) throw new System.Exception("문 짝 없음 " + e);
                 if (doors.Contains(best)) throw new System.Exception("문 중복 " + best.name);
                 doors.Add(best);
-                map.Append(e).Append('=').Append(best.name.Substring(5)).Append(model.Color[e] < 0 ? "(벽) " : " ");
+                map.Append(e).Append('=').Append(best.name.Substring(5)).Append(model.Color[e] < 0 ? "(통로) " : " ");
             }
             log.AppendLine("  문 번호: " + map);
 
@@ -241,10 +241,10 @@ namespace VaroGO.Client.EditorTools
                 seals.Add(t);
             }
 
-            // 열쇠 6 (받침대 위로 옮겨진다)
+            // 열쇠 8 (받침대 위로 옮겨진다)
             var keyRoot = Z5Child(maze, "Z5_Keys");
             var keys = new List<Object>();
-            for (int k = 0; k < 6; k++)
+            for (int k = 0; k < DoorMazeModel.MaxKeys; k++)
             {
                 var t = Z5Child(keyRoot, "Z5_Key_" + k);
                 if (Z5NeedsLook(t, out var look))

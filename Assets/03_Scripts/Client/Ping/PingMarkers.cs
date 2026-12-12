@@ -132,7 +132,8 @@ namespace VaroGO.Client
             Build(p);
             pings.Add(p);
 
-            audioSource.PlayOneShot(type == PingType.Danger ? dangerClip : stepClip, 0.7f);
+            bool danger = type == PingType.Danger;
+            GameAudio.Play2D(danger ? "ui_com_ping_danger" : "ui_com_ping_move", 0.8f, 1f, danger ? dangerClip : stepClip);
         }
 
         void Build(Ping p)

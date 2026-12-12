@@ -51,6 +51,7 @@ namespace VaroGO.Client
         {
             if (clearedAt >= 0f) return;
             clearedAt = Time.unscaledTime;
+            if (GameAudio.Play2D("ui_com_stage_clear", volume)) return;
             if (audioSource != null) audioSource.PlayOneShot(clearClip, volume);
             else AudioSource.PlayClipAtPoint(clearClip, Camera.main != null ? Camera.main.transform.position : transform.position, volume);
         }

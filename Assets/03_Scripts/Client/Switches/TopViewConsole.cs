@@ -164,6 +164,7 @@ namespace VaroGO.Client
             openedFrame = Time.frameCount;
             wasHeld = true; // 켤 때 누른 키를 떼기 전까지는 끄지 않는다
             riseStartedAt = Time.time;
+            GameAudio.Play2D("sfx_s2_topview_on", 0.8f);
             PlaceCamera(); // 켜기 전에 시작 높이에 놓는다 → 컷으로 바뀐 첫 화면이 시작 자리
             if (topCamera != null)
             {
@@ -194,6 +195,7 @@ namespace VaroGO.Client
         void Close()
         {
             if (viewer == null) return;
+            GameAudio.Play2D("sfx_s2_topview_off", 0.8f);
             viewer.InputLocked = false;
             // 컷으로 돌아온 플레이어 카메라가 예전 자리에서 미끄러져 오지 않게 (GlassBridge.ReleaseCamera와 같은 방식)
             var playerCam = viewer.GetComponentInChildren<CinemachineCamera>(true);

@@ -110,6 +110,7 @@ namespace VaroGO.Client
             {
                 lastOn = on;
                 Debug.Log($"[Z3] 방패 꽂힘 → 불화살 멈춤·문 열림");
+                if (on) GameAudio.PlayAt("sfx_s2_shield_insert", socket != null ? socket.position : transform.position, 0.9f);
                 Changed?.Invoke(on);
             }
             // 칸·꽂는 곳에 들어간 물건은 고정(물리 멈춤)으로 바뀐다

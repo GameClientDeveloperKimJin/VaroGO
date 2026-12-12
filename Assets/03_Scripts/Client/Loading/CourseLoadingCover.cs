@@ -11,6 +11,7 @@ namespace VaroGO.Client.Loading
     /// 스테이지(PlayScene_Stage*) 씬이 열리면 화면 전체를 덮고, 두 PC가 모두 준비되면 같이 걷는다 (2026-12-04).
     /// 준비 = ① Addressable 배경 로더 완료 ② 내 플레이어 생성 ③ 프레임 시간이 안정 (연속 N프레임이 기준 이하).
     /// 내 준비가 끝나면 NetSession.RequestCourseReady를 보내고, 모두 준비(AllCourseReady)면 페이드로 걷는다.
+    /// 로비에서 Stage1을 새로 시작할 때는 로딩이 끝난 뒤 인트로 영상(CutsceneVideo)을 틀고, 다 보거나 건너뛴 다음에 준비를 보낸다 (2026-12-12).
     /// 이 동안 PlayerInputReader.Blocked로 입력을 막는다. 상한(maxWait)이 지나면 무조건 걷는다 (화면이 영원히 가려지지 않게).
     /// 씬 파일은 건드리지 않는다: 씬이 로드되면 코드가 스스로 만든다.
     /// 모양: Assets/Resources/CourseLoadingCover.prefab 이 있으면 그걸 쓴다 (루트에 Canvas + CanvasGroup). 없으면 검은 화면 + "로딩 중..." 기본 모양.
@@ -20,6 +21,13 @@ namespace VaroGO.Client.Loading
     {
         const string ScenePrefix = "PlayScene_Stage";
         const string PrefabName = "CourseLoadingCover";
+        const string IntroScene = "PlayScene_Stage1";
+        const string LobbySceneName = "LobbyScene";
+        const float IntroPartnerWait = 60f; // 상대가 영상을 끝까지 보는 동안 기다리는 상한(초)
+        static bool fromLobby;
+        bool playIntro;
+        CutsceneVideo intro;
+        float timeoutFrom;
 
         [Header("준비 조건")]
         [Tooltip("프레임 시간이 이 값(초) 이하인 프레임이 연속으로 쌓여야 안정으로 본다 (0.04 = 25fps)")]
@@ -65,19 +73,25 @@ namespace VaroGO.Client.Loading
 
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            if (scene.name == LobbySceneName) fromLobby = true;
             if (!scene.name.StartsWith(ScenePrefix)) return;
             if (FindFirstObjectByType<CourseLoadingCover>() != null) return;
-            Create();
+            var cover = Create();
+            // 인트로는 로비에서 들어온 Stage1 첫 진입에만 (관전자는 제외)
+            var net = NetBootstrap.Instance;
+            cover.playIntro = fromLobby && scene.name == IntroScene && (net == null || !net.IsLocalSpectator);
+            fromLobby = false;
         }
 
-        static void Create()
+        static CourseLoadingCover Create()
         {
             GameObject go;
             var prefab = Resources.Load<GameObject>(PrefabName);
             if (prefab != null) go = Instantiate(prefab);
             else go = BuildDefault();
             go.name = "CourseLoadingCover";
-            if (go.GetComponent<CourseLoadingCover>() == null) go.AddComponent<CourseLoadingCover>();
+            var cover = go.GetComponent<CourseLoadingCover>();
+            return cover != null ? cover : go.AddComponent<CourseLoadingCover>();
         }
 
         static GameObject BuildDefault()
@@ -129,7 +143,7 @@ namespace VaroGO.Client.Loading
             if (mainLabel != null) { mainLabel.text = loadingText; mainLabel.outlineColor = outlineColor; mainLabel.outlineWidth = mainOutline; }
             if (subLabel != null) { subLabel.text = string.Empty; subLabel.outlineColor = outlineColor; subLabel.outlineWidth = subOutline; }
             if (percentLabel != null) { percentLabel.outlineColor = outlineColor; percentLabel.outlineWidth = mainOutline; DrawPercent(); }
-            startAt = Time.unscaledTime;
+            startAt = timeoutFrom = Time.unscaledTime;
             SetBlocked(true);
         }
 
@@ -195,7 +209,16 @@ namespace VaroGO.Client.Loading
                 bool loaded = LoadersDone(out float loadProgress);
                 bool player = LocalPlayerReady();
                 bool mine = elapsed >= minShow && loaded && player && stableCount >= stableFrames;
-                bool timeout = elapsed > maxWait;
+                bool timeout = now - timeoutFrom > (playIntro && sentReady ? IntroPartnerWait : maxWait);
+
+                // 로딩이 끝나면 인트로 → 다 보거나 건너뛴 뒤에 준비를 보낸다 (상대도 영상이 끝날 때까지 같이 기다린다)
+                if (playIntro && !sentReady && (mine || timeout || !ReferenceEquals(intro, null)))
+                {
+                    if (ReferenceEquals(intro, null)) intro = CutsceneVideo.Play(CutsceneVideo.Opening, mainLabel != null ? mainLabel.font : null);
+                    if (!intro.Done) return;
+                    mine = true;
+                    timeoutFrom = now;
+                }
                 var session = NetSession.Instance;
 
                 if ((mine || timeout) && !sentReady)

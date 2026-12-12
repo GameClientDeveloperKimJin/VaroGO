@@ -1,18 +1,15 @@
-using System.Text;
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace VaroGO.Client
 {
     /// <summary>
     /// Stage2 Z5 거꾸로 문 미로 안내 (기획 v1.0). 내 캐릭터가 앞마당이나 미로 안에 있을 때만 보인다.
-    /// - 위: 팀 열쇠 수 + 지금 열린 문 색 (+ 막힘이면 새 배치까지 남은 초)
-    /// - 아래: E로 할 수 있는 일 ("[E] 문 열기 · 열쇠 1개" / 열쇠 없음 / 문 사이에서 물러나기 …). 구출 안내와 같은 알약 판.
-    /// - 가운데: 단서판·시작 방 지도(4×4 칸에 이 지도의 위치만)·일기/해독 벽화 읽기 창
-    /// - F9: 팀이 읽은 단서 기록 (기획서 F9, 사용자 결정 2026-12-06)
-    /// - 가운데 위: 알림 (함정, 열쇠, 문 전환, 막힘, 새 배치, 봉인) 잠깐
+    /// - 위: 팀 열쇠 수. 열린 문 색은 앞의 동그라미 색으로만 보여준다
+    /// - 아래: E로 할 수 있는 일 ("[E] 문 열기" / "조사하기" / 문 사이에서 물러나기 …). 못 여는 문(상대 색·열쇠 없음)은 안 뜨고 E를 눌렀을 때 알림만 뜬다. 구출 안내와 같은 알약 판.
+    /// - 가운데: 읽기 창. 읽는 물건마다 패널 그림이 다르다 (일기·벽화 = 4×4 지도 + 글, 부엉이 비문, 태양·달 단서판). 치수는 05_Docs/02_아트/Z5_미로_UI패널_규격.md
+    /// - 가운데 위: 알림 (함정, 열쇠, 문 전환, 막힘, 새 배치, 봉인) 잠깐. 막힘이면 알림 밑에 "N초 뒤 새 미로"가 함께 떠 있다
     /// 그림·폰트는 구출 UI 것을 재사용한다 (UI_RescuePrompt / UI_RescueBar).
     /// </summary>
     public class DoorMazeHud : MonoBehaviour
@@ -33,26 +30,42 @@ namespace VaroGO.Client
         [Tooltip("화면 위에서 알림 가운데까지 (px)")]
         [SerializeField] float noticeTop = 200f;
         [SerializeField] float noticeSeconds = 3f;
-        [SerializeField] Vector2 readSize = new Vector2(760f, 360f);
+        [SerializeField] float readFontSize = 30f;
+        [Tooltip("읽기 창 가운데가 화면 가운데에서 위로 올라간 높이 (px)")]
+        [SerializeField] float readRaise = 40f;
         [SerializeField] int sortingOrder = 54;
+
+        [Header("패널 그림 (KIMJIN_ArtWork/UI/Maze, 화면 크기의 2배 파일)")]
+        [SerializeField] Sprite diaryPanel;
+        [SerializeField] Sprite diaryMap;
+        [SerializeField] Sprite diaryMark;
+        [SerializeField] Sprite muralPanel;
+        [SerializeField] Sprite muralMap;
+        [SerializeField] Sprite muralMark;
+        [SerializeField] Sprite owlPanel;
+        [SerializeField] Sprite clueSunPanel;
+        [Tooltip("검은 달 단서판: 0 = 흠집 하나, 1 = 흠집 둘")]
+        [SerializeField] Sprite[] clueMoonPanels = new Sprite[2];
 
         [Header("색")]
         [SerializeField] Color pillColor = new Color32(20, 14, 8, 150);
-        [SerializeField] Color panelColor = new Color32(24, 18, 12, 225);
         [SerializeField] Color keyTextColor = new Color32(95, 55, 25, 255);
         [SerializeField] Color textColor = new Color32(255, 248, 230, 255);
-        [SerializeField] Color titleColor = new Color32(255, 214, 120, 255);
-        [SerializeField] Color dimColor = new Color32(170, 160, 150, 255);
-        [SerializeField] Color cellColor = new Color32(90, 78, 60, 255);
-        [SerializeField] Color cellMarkColor = new Color32(255, 196, 70, 255);
 
-        RectTransform prompt, status, notice, reading, notebook;
-        RectTransform promptKey, mapGrid;
-        TMP_Text promptText, statusText, noticeText, readTitle, readBody, noteBody;
+        // 패널별 글자색 (아트_UI 추천값)
+        static readonly Color InkColor = new Color32(62, 36, 18, 255);
+        static readonly Color MuralColor = new Color32(232, 240, 250, 255);
+        static readonly Color OwlColor = new Color32(245, 235, 212, 255);
+        static readonly Color SunColor = new Color32(255, 226, 156, 255);
+        static readonly Color MoonColor = new Color32(214, 228, 252, 255);
+
+        RectTransform prompt, status, notice, countdown, reading;
+        RectTransform promptKey;
+        TMP_Text promptText, statusText, noticeText, countdownText, readBody;
         Image statusDot;
-        readonly Image[] cells = new Image[16];
+        Image readImage, mapImage, markImage;
+        Material outlined; // 어두운 패널용 검은 외곽선 글자
         float noticeUntil;
-        bool notebookOn;
 
         void Awake()
         {
@@ -61,11 +74,12 @@ namespace VaroGO.Client
             status.gameObject.SetActive(false);
             notice.gameObject.SetActive(false);
             reading.gameObject.SetActive(false);
-            notebook.gameObject.SetActive(false);
+            countdown.gameObject.SetActive(false);
         }
 
         void OnEnable() { if (maze != null) maze.Notice += ShowNotice; }
         void OnDisable() { if (maze != null) maze.Notice -= ShowNotice; }
+        void OnDestroy() { if (outlined != null) Destroy(outlined); }
 
         void ShowNotice(string msg)
         {
@@ -75,22 +89,22 @@ namespace VaroGO.Client
 
         void LateUpdate()
         {
-            bool noticeOn = Time.time < noticeUntil;
-            if (notice.gameObject.activeSelf != noticeOn) notice.gameObject.SetActive(noticeOn);
-
             var st = maze != null ? maze.State : null;
             bool inZone = st != null && st.Ready && maze.ViewerInZone && maze.View != null;
             var s = inZone ? st.Snap : null;
+
+            // 알림. 막힌 동안에는 "미로 실패!"를 계속 띄우고 바로 밑에 남은 초를 보여준다
+            bool stuck = inZone && s.Stuck;
+            Show(notice, Time.time < noticeUntil || (stuck && noticeText.text.Length > 0));
+            Show(countdown, stuck);
+            if (stuck) SetText(countdownText, Mathf.CeilToInt(st.StuckRemaining) + "초 뒤 새 미로");
 
             // 위: 열쇠·열린 색
             bool showStatus = inZone && (maze.ViewerInMaze || s.Entered != 0);
             Show(status, showStatus);
             if (showStatus)
             {
-                string line = "팀 열쇠 " + s.Inventory + " · " + (s.Open == 0 ? "빨강 문 열림" : "파랑 문 열림");
-                float left = st.StuckRemaining;
-                if (s.Stuck) line += " · 막힘! " + Mathf.CeilToInt(left) + "초 뒤 새 미로";
-                SetText(statusText, line);
+                SetText(statusText, "팀 열쇠 " + s.Inventory);
                 statusDot.sprite = s.Open == 0 ? redDot : blueDot;
             }
 
@@ -109,13 +123,6 @@ namespace VaroGO.Client
             bool read = inZone && maze.ReadingKind != DoorMaze.Target.None;
             Show(reading, read);
             if (read) FillReading();
-
-            // F9 단서 기록
-            var kb = Keyboard.current;
-            if (inZone && kb != null && kb.f9Key.wasPressedThisFrame && !kb.shiftKey.isPressed) notebookOn = !notebookOn;
-            bool note = inZone && notebookOn && !read;
-            Show(notebook, note);
-            if (note) FillNotebook(s);
         }
 
         void Label(DoorMaze.Target kind, int index, DoorMaze.Block block, out string label, out bool key)
@@ -124,23 +131,25 @@ namespace VaroGO.Client
             switch (kind)
             {
                 case DoorMaze.Target.EntryPortal:
-                    if (block == DoorMaze.Block.OtherPortal) { label = (index == 0 ? "레드" : "블루") + " 포털이에요 · 자기 색 포털로"; key = false; }
+                    if (block == DoorMaze.Block.OtherPortal) { label = "캐릭터와 맞는 포탈로 이동하세요"; key = false; }
                     else if (block == DoorMaze.Block.Cooldown) { label = "미로가 바뀌는 중이에요"; key = false; }
                     else label = "미로로 들어가기";
                     break;
-                case DoorMaze.Target.Key: label = "열쇠 줍기 (팀 공용)"; break;
-                case DoorMaze.Target.Clue: label = maze.ReadingKind == kind && maze.ReadingIndex == index ? "단서 닫기" : "단서 읽기"; break;
+                case DoorMaze.Target.Key: label = "열쇠 줍기"; break;
+                case DoorMaze.Target.Clue: label = maze.ReadingKind == kind && maze.ReadingIndex == index ? "닫기" : "조사하기"; break;
                 case DoorMaze.Target.Remains: label = maze.ReadingKind == kind && maze.ReadingIndex == index ? "닫기" : (index == 0 ? "낡은 지도와 일기 보기" : "낡은 지도와 벽화 보기"); break;
+                case DoorMaze.Target.Owl: label = maze.ReadingKind == kind && maze.ReadingIndex == index ? "닫기" : "조사하기"; break;
                 case DoorMaze.Target.Seal:
-                    label = block == DoorMaze.Block.None ? "봉인 풀기" : "봉인 조사하기";
+                    label = block == DoorMaze.Block.None ? "봉인 풀기" : "조사하기";
                     break;
                 case DoorMaze.Target.Door:
                     switch (block)
                     {
-                        case DoorMaze.Block.NoKeys: label = "열쇠가 없어요 · 방을 탐색하세요"; key = false; break;
+                        case DoorMaze.Block.OtherDoor:
+                        case DoorMaze.Block.NoKeys: break; // 안내 없음. E를 누르면 알림만 (사용자 결정 2026-12-12)
                         case DoorMaze.Block.Pinch: label = "문 사이에서 한 걸음 물러나 주세요"; key = false; break;
                         case DoorMaze.Block.Cooldown: label = "잠시 뒤에 다시"; key = false; break;
-                        default: label = "문 열기 · 열쇠 1개 (모든 문이 바뀌어요)"; break;
+                        default: label = "문 열기"; break;
                     }
                     break;
             }
@@ -149,35 +158,50 @@ namespace VaroGO.Client
         void FillReading()
         {
             int i = maze.ReadingIndex;
-            bool clue = maze.ReadingKind == DoorMaze.Target.Clue;
-            mapGrid.gameObject.SetActive(!clue);
-            if (clue)
+            bool map = maze.ReadingKind == DoorMaze.Target.Remains;
+            Show(mapImage.rectTransform, map);
+            if (map)
             {
-                SetText(readTitle, maze.ClueTitle(i));
-                SetText(readBody, maze.ClueText(i));
+                bool diary = i == 0;
+                Page(diary ? diaryPanel : muralPanel, new Vector2(900f, 400f), new Rect(365f, 90f, 495f, 220f), diary ? InkColor : MuralColor, !diary, TextAlignmentOptions.Left);
+                SetText(readBody, diary ? DoorMaze.DiaryText : DoorMaze.MuralText);
+                SetSprite(mapImage, diary ? diaryMap : muralMap);
+                SetSprite(markImage, diary ? diaryMark : muralMark);
+                // 지도: 바깥 여백 14, 칸 52, 간격 8. 첫 줄 = 북쪽, 첫 칸 = 서쪽
+                int room = maze.RemainsRoom(i);
+                Show(markImage.rectTransform, room >= 0);
+                if (room >= 0) markImage.rectTransform.anchoredPosition = new Vector2(14f + 60f * (room % 4), -(14f + 60f * (room / 4)));
+            }
+            else if (maze.ReadingKind == DoorMaze.Target.Owl)
+            {
+                Page(owlPanel, new Vector2(900f, 300f), new Rect(270f, 70f, 580f, 160f), OwlColor, true, TextAlignmentOptions.Center);
+                SetText(readBody, DoorMazeNorthLandmarks.Hint.Replace(". ", ".\n")); // 문장마다 한 줄
             }
             else
             {
-                SetText(readTitle, i == 0 ? "낡은 지도 · 일기" : "낡은 지도 · 해독 벽화");
-                SetText(readBody, "북 ↑ · 서 ←   ◆ = 이 지도가 놓인 방\n\n" + (i == 0 ? "일기: “" + DoorMaze.DiaryText + "”" : "벽화: " + DoorMaze.MuralText)
-                    + (string.IsNullOrEmpty(maze.orientationHint) ? "" : "\n\n" + maze.orientationHint));
-                int room = maze.RemainsRoom(i);
-                for (int c = 0; c < 16; c++) cells[c].color = c == room ? cellMarkColor : cellColor;
+                bool sun = maze.View.ClueIsSun(i);
+                int moon = Mathf.Clamp(maze.View.ClueScratches(i) - 1, 0, 1);
+                Page(sun ? clueSunPanel : moon < clueMoonPanels.Length ? clueMoonPanels[moon] : null, new Vector2(820f, 220f), new Rect(215f, 40f, 570f, 140f), sun ? SunColor : MoonColor, true, TextAlignmentOptions.Center);
+                SetText(readBody, maze.ClueText(i).Replace(", ", "\n").Replace(" — ", "\n")); // 두 줄로 나눈다
             }
         }
 
-        void FillNotebook(DoorMazeSnap s)
+        // 읽기 창의 그림·크기·글 자리 (area = 패널 왼쪽 위에서 잰 자리)
+        void Page(Sprite sprite, Vector2 size, Rect area, Color color, bool outline, TextAlignmentOptions align)
         {
-            var sb = new StringBuilder();
-            int count = maze.View.ClueRooms.Length;
-            for (int n = 0; n < count; n++)
-                if ((s.Clues & (1 << n)) != 0) sb.Append("<color=#FFD678>").Append(maze.ClueTitle(n)).Append("</color>  ").Append(maze.ClueText(n)).Append('\n');
-            if (sb.Length == 0) sb.Append("<color=#AAA096>아직 읽은 단서가 없어요. 벽의 태양·달 판에서 E를 누르세요.</color>");
-            sb.Append("\n<size=80%><color=#AAA096>F9 닫기</color></size>");
-            SetText(noteBody, sb.ToString());
+            SetSprite(readImage, sprite);
+            reading.sizeDelta = size;
+            var rt = readBody.rectTransform;
+            rt.anchoredPosition = new Vector2(area.x, -area.y);
+            rt.sizeDelta = area.size;
+            readBody.color = color;
+            readBody.alignment = align;
+            var mat = outline ? outlined : readBody.font.material;
+            if (readBody.fontSharedMaterial != mat) readBody.fontSharedMaterial = mat;
         }
 
         static void Show(RectTransform rt, bool on) { if (rt.gameObject.activeSelf != on) rt.gameObject.SetActive(on); }
+        static void SetSprite(Image img, Sprite s) { if (img.sprite != s) img.sprite = s; }
         static void SetText(TMP_Text t, string s) { if (t.text != s) t.text = s; }
 
         void Build()
@@ -206,52 +230,54 @@ namespace VaroGO.Client
             // 가운데 위: 알림
             notice = Pill("Notice", new Vector2(0.5f, 1f), new Vector2(0f, -noticeTop));
             noticeText = Label(notice, "");
+            countdown = Pill("StuckCountdown", new Vector2(0.5f, 1f), new Vector2(0f, -noticeTop - height - 8f));
+            countdownText = Label(countdown, "");
 
-            // 가운데: 읽기 창 (단서·지도)
-            reading = Panel("ReadPanel", readSize);
-            readTitle = Para(reading, "Title", new Vector2(0f, -28f), new Vector2(readSize.x - 60f, 50f), 34f, titleColor, TextAlignmentOptions.Center);
-            readBody = Para(reading, "Body", new Vector2(110f, -90f), new Vector2(readSize.x - 300f, readSize.y - 120f), 26f, textColor, TextAlignmentOptions.TopLeft);
-            mapGrid = NewRect("MapGrid", reading);
-            mapGrid.anchorMin = mapGrid.anchorMax = new Vector2(0f, 1f);
-            mapGrid.pivot = new Vector2(0f, 1f);
-            mapGrid.anchoredPosition = new Vector2(36f, -96f);
-            mapGrid.sizeDelta = new Vector2(176f, 176f);
-            var grid = mapGrid.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(40f, 40f);
-            grid.spacing = new Vector2(5f, 5f);
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 4;
-            for (int c = 0; c < 16; c++)
-            {
-                var cell = NewRect("Cell_" + c, mapGrid);
-                cells[c] = cell.gameObject.AddComponent<Image>();
-                cells[c].raycastTarget = false;
-            }
+            outlined = new Material(font.material) { name = font.material.name + " (Maze Outline)" };
+            outlined.SetColor(ShaderUtilities.ID_OutlineColor, Color.black);
+            outlined.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.2f);
+            outlined.SetFloat(ShaderUtilities.ID_FaceDilate, 0.2f); // 외곽선이 글자 안쪽을 먹지 않게
 
-            // F9 단서 기록
-            notebook = Panel("CluesNotebook", new Vector2(900f, 420f));
-            Para(notebook, "Title", new Vector2(0f, -26f), new Vector2(840f, 50f), 32f, titleColor, TextAlignmentOptions.Center).text = "수집한 단서 (팀 공용)";
-            noteBody = Para(notebook, "Body", new Vector2(0f, -86f), new Vector2(840f, 320f), 25f, textColor, TextAlignmentOptions.TopLeft);
+            // 가운데: 읽기 창 (일기·벽화·부엉이·단서판). 그림과 글 자리는 Page가 정한다
+            reading = Panel("ReadPanel", new Vector2(900f, 400f), readRaise, out readImage);
+            readBody = Para(reading, "Body", Vector2.zero, new Vector2(495f, 220f), readFontSize, InkColor, TextAlignmentOptions.Left);
+            readBody.lineSpacing = 45f;
+            mapImage = Picture("Map", reading, new Vector2(50f, -70f), 260f);
+            markImage = Picture("RoomMark", mapImage.rectTransform, Vector2.zero, 52f);
+
+            notice.SetAsLastSibling(); // 알림은 창 위에
+            countdown.SetAsLastSibling();
         }
 
-        RectTransform Panel(string n, Vector2 size)
+        RectTransform Panel(string n, Vector2 size, float raise, out Image img)
         {
             var rt = NewRect(n, (RectTransform)transform);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(0f, 40f);
+            rt.anchoredPosition = new Vector2(0f, raise);
             rt.sizeDelta = size;
-            var img = rt.gameObject.AddComponent<Image>();
-            img.color = panelColor;
+            img = rt.gameObject.AddComponent<Image>();
             img.raycastTarget = false;
             return rt;
         }
 
+        // 왼쪽 위를 기준으로 놓는 정사각 그림
+        Image Picture(string n, RectTransform parent, Vector2 pos, float size)
+        {
+            var rt = NewRect(n, parent);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(size, size);
+            var img = rt.gameObject.AddComponent<Image>();
+            img.raycastTarget = false;
+            return img;
+        }
+
+        // 왼쪽 위를 기준으로 놓는 글
         TMP_Text Para(RectTransform parent, string n, Vector2 pos, Vector2 size, float fontSize, Color c, TextAlignmentOptions align)
         {
             var rt = NewRect(n, parent);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
             rt.anchoredPosition = pos;
             rt.sizeDelta = size;
             var t = Text(rt, "", fontSize, c);

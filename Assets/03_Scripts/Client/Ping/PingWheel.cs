@@ -63,6 +63,10 @@ namespace VaroGO.Client
                     wheelCursor = Vector2.ClampMagnitude(wheelCursor + look, WheelRadius);
                 else if (look.sqrMagnitude > StickDeadzone * StickDeadzone)
                     wheelCursor = Vector2.ClampMagnitude(look, 1f) * WheelRadius; // 스틱은 기울인 방향 그대로 (놓으면 마지막 선택 유지)
+
+                int pick = TryGetSelection(out var picked) ? (picked == PingType.Step ? 1 : 2) : 0;
+                if (pick != 0 && pick != lastPick) SystemAudio.Once("ui_com_ping_wheel_select", 0.6f, 0.05f);
+                lastPick = pick;
             }
 
             if (!held && wasHeld)
@@ -77,8 +81,12 @@ namespace VaroGO.Client
 
         void OnDisable() => SetWheelOpen(false);
 
+        int lastPick; // 0 = 없음, 1 = 이동, 2 = 위험
+
         void SetWheelOpen(bool open)
         {
+            if (open && !wheelOpen) SystemAudio.Once("ui_com_ping_wheel_open", 0.7f);
+            lastPick = 0;
             wheelOpen = open;
             PlayerInputReader.PingWheelOpen = open;
         }

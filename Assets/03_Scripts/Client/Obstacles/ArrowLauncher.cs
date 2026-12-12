@@ -58,6 +58,8 @@ namespace VaroGO.Client
         double blockedCycle = double.MinValue;
         double hitCycle = double.MinValue;
         bool wasFlying;
+        double warnedCycle = double.MinValue;
+        GameAudio.AudioLoop flySound;
         float blockFxUntil, impactFxUntil;
         Light warnLight; float warnLightBase;
         Light arrowLight;
@@ -169,8 +171,12 @@ namespace VaroGO.Client
             else HideArrow();
         }
 
+        void Sound(string name, Vector3 at, float volume = 0.8f) => GameAudio.PlayAt(name, at, volume, 1f, null, 3f, 30f);
+
         void HideArrow()
         {
+            flySound?.Stop(0.05f);
+            flySound = null;
             if (arrowRenderers != null) foreach (var r in arrowRenderers) if (r != null) r.enabled = false;
             if (arrowLight != null) arrowLight.enabled = false;
             if (trail != null) trail.emitting = false;
@@ -216,13 +222,17 @@ namespace VaroGO.Client
             bool flying = local >= warnSeconds && local < warnSeconds + flight
                 && cycle != blockedCycle && cycle != hitCycle;
             if (warnObject != null && warnObject.activeSelf != warn) warnObject.SetActive(warn);
+            if (warn && cycle != warnedCycle) { warnedCycle = cycle; if (local < 0.3f) Sound("sfx_s2_arrow_warn", Origin); }
             if (warn && warnLight != null) warnLight.intensity = warnLightBase * Mathf.Clamp01(local / Mathf.Max(0.05f, warnSeconds)); // 예고 빛이 차오른다
 
             if (!flying)
             {
                 // 끝까지 날아가 사라질 때 그 자리에서 작게 터진다 (막히거나 맞은 화살은 이미 처리됨)
                 if (wasFlying && cycle == lastCycle && local >= warnSeconds + flight)
+                {
                     PlayFx(impactFx, Origin + dir * shotRange, ref impactFxUntil, 0.8f);
+                    Sound("sfx_s2_arrow_impact", Origin + dir * shotRange);
+                }
                 if (wasFlying) SetFlying(false);
                 wasFlying = false;
                 lastCycle = cycle;
@@ -233,7 +243,13 @@ namespace VaroGO.Client
             bool started = !wasFlying || cycle != lastCycle;
             if (started) previous = Origin;
             if (arrow != null) arrow.SetPositionAndRotation(p, Quaternion.LookRotation(dir));
-            if (started) SetFlying(true);
+            if (started)
+            {
+                SetFlying(true);
+                if (local - warnSeconds < 0.3f) Sound("sfx_s2_arrow_fire", Origin);
+                flySound?.Stop(0.05f);
+                flySound = GameAudio.Loop("sfx_s2_arrow_fly", AudioKind.Sfx, 0.6f, 0.05f, true, () => arrow != null ? arrow.position : Origin, 2f, 25f);
+            }
             wasFlying = true;
             lastCycle = cycle;
 
@@ -243,6 +259,7 @@ namespace VaroGO.Client
             {
                 if (byShield) Debug.Log($"[Z3] 불화살 {name} 방패에 막힘 (방패={blocker.Holder}) 위치=({blockedAt.x:F1}, {blockedAt.z:F1})");
                 blockedCycle = cycle;
+                Sound(byShield ? "sfx_s2_arrow_block" : "sfx_s2_arrow_impact", blockedAt);
                 SetFlying(false);
                 wasFlying = false;
                 if (byShield) PlayFx(blockFx, blockedAt, ref blockFxUntil, 0.9f);

@@ -130,6 +130,7 @@ namespace VaroGO.Client.UI
             s.maxValue = max;
             s.wholeNumbers = true;
             s.onValueChanged.AddListener(onChange);
+            s.onValueChanged.AddListener(_ => SystemAudio.Once("ui_ttl_slider_tick", 0.6f, 0.12f)); // 드래그 중에는 드문드문
         }
 
         void BuildKeyRows()

@@ -1,51 +1,45 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using VaroGO.Client.Loading;
+using VaroGO.Net;
 using VaroGO.Shared;
 
 namespace VaroGO.Client
 {
-    // Stage2 Z8 마법의 돌 (사용자 결정 2026-12-02: 둘 다 도착 → 마법의 돌 연출 → 기존 임시 CLEAR 화면. 엔딩 씬은 나중에 연결).
-    // 골 상태(GoalZone + LocalGoalState/NetGoalState)의 ChapterCleared를 받으면 모든 PC에서
-    //   두 사람 조작 잠금 → (선돌이 있으면) 선돌이 차례로 켜지며 돌로 빛줄기 → 돌이 떠오르며 돌고 빛남 → 끝나면 ClearUI를 켠다
-    //   (ClearUI는 켜질 때 이미 클리어면 바로 표시). 사용자 결정 2026-12-09: CLEAR 뒤에도 조작 잠금을 풀지 않는다.
-    // 엔딩 씬이 정해지면 nextScenePath에 넣고 StageExit을 연결한다 (지금은 비워 둔다).
+    // Stage2 Z8 마법의 돌. 2026-12-12 KJ: 두 사람이 발판을 밟으면 → 어두워지며 엔딩 영상 → 타이틀 씬. CLEAR 화면은 없앴다.
+    // (선돌·돌 상승 연출은 엔딩 영상과 같은 장면이라 게임 안에서는 재생하지 않는다)
+    // 영상은 각자 건너뛸 수 있고, 온라인은 둘 다 끝날 때까지 검은 화면에서 기다렸다가 같이 나간다
+    // (NetSession의 코스 준비 표시를 다시 쓴다: 방장이 비우고, 영상이 끝난 PC가 준비를 보낸다).
     public class MagicStoneFinale : MonoBehaviour
     {
+        const float DelaySeconds = 0.6f, FadeSeconds = 1f;
+        const float PartnerWaitSeconds = 60f;
+        const string TitleScene = "TitleScene";
+
         [Tooltip("골 상태 오브젝트 (Goal_Net)")]
         [SerializeField] GameObject goalObject;
         [Tooltip("마법의 돌")]
         [SerializeField] Transform stone;
-        [Tooltip("돌 빛 (없으면 생략)")]
-        [SerializeField] Light stoneLight;
-        [Tooltip("연출이 끝나면 켤 CLEAR 화면 (처음엔 꺼 둔다)")]
+        [Tooltip("예전 CLEAR 화면. 더는 켜지 않는다")]
         [SerializeField] ClearUI clearUI;
-        [Tooltip("둘레 선돌 (있으면 돌이 떠오르기 전에 차례로 켜진다. 없으면 생략)")]
-        [SerializeField] SanctumStones stones;
-        [Tooltip("떠오르는 높이 (m)")]
-        [SerializeField] float riseHeight = 2f;
-        [Tooltip("떠오르는 시간 (초)")]
-        [SerializeField] float riseSeconds = 2.5f;
-        [Tooltip("다 떠오른 뒤 CLEAR까지 (초)")]
-        [SerializeField] float holdSeconds = 1f;
-        [Tooltip("빛 세기 배수 (끝)")]
-        [SerializeField] float lightBoost = 3f;
         [Tooltip("평소 천천히 도는 빠르기 (도/초)")]
         [SerializeField] float idleSpin = 20f;
-        [Tooltip("연출 중 도는 빠르기 (도/초)")]
-        [SerializeField] float finaleSpin = 240f;
-        [Tooltip("엔딩 씬 (정해지면 넣는다)")]
-        [SerializeField] string nextScenePath = "";
+
+        // 게임 안 상승 연출용 값. 지금은 안 쓰지만 씬 값과 에디터 설치 메뉴(Stage2GimmickSetup)가 참조해 남겨 둔다
+#pragma warning disable 0414
+        [SerializeField, HideInInspector] Light stoneLight;
+        [SerializeField, HideInInspector] SanctumStones stones;
+        [SerializeField, HideInInspector] float riseHeight = 2f, riseSeconds = 2.5f, holdSeconds = 1f, lightBoost = 3f, finaleSpin = 240f;
+        [SerializeField, HideInInspector] string nextScenePath = "";
+#pragma warning restore 0414
 
         IGoalState goal;
         Vector3 home;
-        Vector3 riseFrom;
-        bool rising;
-        Vector3 baseScale;
-        float baseLight;
-        float startedAt = -1f;
-        bool clearShown;
+        float startedAt = -1f, videoDoneAt = -1f;
+        CutsceneVideo ending;
+        bool videoStarted, left;
 
-        public string NextScenePath => nextScenePath;
-        /// <summary>두 사람 도착 → 연출이 시작됨 (마지막 곡용)</summary>
+        /// <summary>두 사람 도착 → 엔딩이 시작됨</summary>
         public bool Started => startedAt >= 0f;
         public GameObject GoalObjectForDebug => goalObject;
 
@@ -56,9 +50,7 @@ namespace VaroGO.Client
             {
                 stone.gameObject.SetActive(true);
                 home = stone.position;
-                baseScale = stone.localScale;
             }
-            if (stoneLight != null) baseLight = stoneLight.intensity;
             if (clearUI != null) clearUI.enabled = false;
         }
 
@@ -77,51 +69,50 @@ namespace VaroGO.Client
         void OnCleared()
         {
             if (startedAt >= 0f) return;
-            startedAt = Time.time;
+            startedAt = Time.unscaledTime;
+            if (GameServices.IsOnline && NetSession.Instance != null) NetSession.Instance.ResetCourseReady(); // 방장만 실제로 비운다
             GameAudio.Play2D("sfx_s2_finale_activate", 0.9f);
-            GameAudio.Play2D("sfx_s2_finale_gem_charge", 0.8f);
-            Debug.Log("[Z8] 두 사람 발판 도착 → 선돌·마법의 돌 연출");
+            GameAudio.Play2D("ui_com_stage_clear", 0.7f);
+            Debug.Log("[Z8] 두 사람 발판 도착 → 엔딩 영상");
         }
 
         void Update()
         {
-            if (stone == null) return;
-            if (startedAt < 0f)
+            if (stone != null)
             {
                 stone.position = home + Vector3.up * (Mathf.Sin(Time.time * 1.2f) * 0.15f);
                 stone.Rotate(0f, idleSpin * Time.deltaTime, 0f, Space.World);
-                return;
             }
+            if (startedAt < 0f || left) return;
+
             // 클리어 순간부터 계속 잠근다 (잠그는 쪽이 매 프레임 정한다 — PlayerController.InputLocked 규칙)
             foreach (var p in PlayerController.All) if (p != null && p.IsLocal) p.InputLocked = true;
 
-            float all = Time.time - startedAt;
-            float t = all;
-            if (stones != null)
+            if (!videoStarted)
             {
-                stones.Evaluate(all);
-                t = all - stones.Duration; // 선돌이 다 켜진 뒤부터 돌 연출
+                if (Time.unscaledTime - startedAt < DelaySeconds) return;
+                videoStarted = true;
+                ending = CutsceneVideo.Play(CutsceneVideo.Ending, PingHud.Skin != null ? PingHud.Skin.font : null, true, FadeSeconds);
             }
-            if (t < 0f)
+            if (ending != null && !ending.Done) return;
+
+            var session = NetSession.Instance;
+            bool online = GameServices.IsOnline && session != null;
+            if (videoDoneAt < 0f)
             {
-                stone.position = home + Vector3.up * (Mathf.Sin(Time.time * 1.2f) * 0.15f);
-                stone.Rotate(0f, idleSpin * Time.deltaTime, 0f, Space.World);
+                videoDoneAt = Time.unscaledTime;
+                if (online) session.RequestCourseReady();
+            }
+            if (online && !session.AllCourseReady && Time.unscaledTime - videoDoneAt < PartnerWaitSeconds)
+            {
+                if (ending != null) ending.ShowWaiting("파트너를 기다리는 중...");
                 return;
             }
-            if (!rising) { rising = true; riseFrom = stone.position; }
-            float k = Mathf.Clamp01(t / riseSeconds);
-            float ease = k * k * (3f - 2f * k);
-            stone.position = Vector3.Lerp(riseFrom, home + Vector3.up * riseHeight, ease);
-            stone.Rotate(0f, Mathf.Lerp(idleSpin, finaleSpin, ease) * Time.deltaTime, 0f, Space.World);
-            stone.localScale = baseScale * (1f + 0.15f * ease + 0.05f * Mathf.Sin(t * 12f) * ease);
-            if (stoneLight != null) stoneLight.intensity = baseLight * Mathf.Lerp(1f, lightBoost, ease);
 
-            if (!clearShown && t >= riseSeconds + holdSeconds)
-            {
-                clearShown = true;
-                if (clearUI != null) clearUI.enabled = true;
-                Debug.Log("[Z8] CLEAR");
-            }
+            left = true;
+            var net = NetBootstrap.Instance;
+            if (net != null) net.ExitToTitle();
+            else SceneManager.LoadScene(TitleScene);
         }
     }
 }
