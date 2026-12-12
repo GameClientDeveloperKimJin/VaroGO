@@ -4,7 +4,8 @@ using UnityEngine.InputSystem;
 namespace VaroGO.Client
 {
     /// <summary>
-    /// 개발 치트 패널 (OnGUI). 씬에 빈 오브젝트로 두고 이 컴포넌트를 붙인다. 에디터·개발 빌드에서만 동작한다.
+    /// 개발 치트 패널 (OnGUI). 게임 시작 때 스스로 하나 만들어진다 (씬에 놓을 필요 없음). 에디터·개발 빌드에서만 동작한다.
+    /// F12 키: 치트 켜기/끄기. 처음엔 꺼져 있다. 끄면 패널·단축키가 모두 멈추고 혼자 올라가기·비행도 해제된다.
     /// 버튼 1 / [ 키: 혼자 올라가기 (매달렸을 때 점프 또는 벽 쪽 이동으로 스스로 올라감)
     /// 버튼 2 / ] 키: 무중력 비행 (Space 위, Left Ctrl / Q 아래)
     /// 버튼 3 / \ 키: 마지막 구간으로 이동 (비행 포탈 앞, 포탈이 없으면 마지막 체크포인트. 내 캐릭터만. 테스트용)
@@ -26,6 +27,8 @@ namespace VaroGO.Client
         [Tooltip("화면 오른쪽 위 모서리에서 떨어진 거리 (픽셀). 바로 위는 NetDebugOverlay 네트워크 정보 창(높이 약 120)이 쓴다")]
         [SerializeField] Vector2 rightTopMargin = new(10f, 130f);
 
+        static DevCheatGUI instance; // 씬에 놓인 것이 또 있어도 하나만 동작한다
+        static bool unlocked;        // F12. 씬이 바뀌어도 유지
         bool visible;
         GUIStyle box, button, label, small;
 
@@ -34,6 +37,8 @@ namespace VaroGO.Client
         void Awake()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (instance != null && instance != this) { enabled = false; return; }
+            instance = this;
             visible = showOnStart;
 #else
             // 정식 빌드에는 치트를 남기지 않는다
@@ -42,6 +47,18 @@ namespace VaroGO.Client
             enabled = false;
 #endif
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Boot()
+        {
+            instance = null;
+            unlocked = false;
+            var go = new GameObject("DevCheats (F12)");
+            DontDestroyOnLoad(go);
+            go.AddComponent<DevCheatGUI>();
+        }
+#endif
 
         // 체크포인트의 부활 자리(돌 둘레 3m 안 빈자리, 리스폰과 같은 규칙)로 이동. 온라인은 NetPlayer가 다음 틱에 다시 적용
         static VaroGO.Shared.PlayerRole LocalRole =>
@@ -68,6 +85,14 @@ namespace VaroGO.Client
         {
             var kb = Keyboard.current;
             if (kb == null) return;
+            if (kb.f12Key.wasPressedThisFrame)
+            {
+                unlocked = !unlocked;
+                visible = unlocked && showOnStart;
+                if (!unlocked) { DevCheats.SelfClimb = false; DevCheats.Fly = false; }
+                Debug.Log($"[DevCheat] {(unlocked ? "켜짐" : "꺼짐")} (F12)");
+            }
+            if (!unlocked) return;
             if (kb.f3Key.wasPressedThisFrame) visible = !visible;
             if (kb.leftBracketKey.wasPressedThisFrame) DevCheats.SelfClimb = !DevCheats.SelfClimb;
             if (kb.rightBracketKey.wasPressedThisFrame) DevCheats.Fly = !DevCheats.Fly;
@@ -182,7 +207,7 @@ namespace VaroGO.Client
         void LateUpdate()
         {
             var mouse = Mouse.current;
-            if (!visible || mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            if (!unlocked || !visible || mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
             Vector2 p = mouse.position.ReadValue();
             p.y = Screen.height - p.y; // IMGUI 좌표 (위가 0)
             if (PanelRect.Contains(p))
@@ -194,7 +219,7 @@ namespace VaroGO.Client
 
         void OnGUI()
         {
-            if (!visible) return;
+            if (!unlocked || !visible) return;
             if (box == null)
             {
                 box = new GUIStyle(GUI.skin.box) { fontSize = 14, alignment = TextAnchor.UpperLeft, padding = new RectOffset(10, 10, 8, 8) };
@@ -204,7 +229,7 @@ namespace VaroGO.Client
             }
 
             GUILayout.BeginArea(PanelRect, box);
-            GUILayout.Label("개발 치트   F3 숨기기 · Esc 커서", label);
+            GUILayout.Label("개발 치트   F12 끄기 · F3 숨기기 · Esc 커서", label);
 
             if (GUILayout.Button($"[  혼자 올라가기 : {(DevCheats.SelfClimb ? "ON" : "OFF")}", button))
                 DevCheats.SelfClimb = !DevCheats.SelfClimb;

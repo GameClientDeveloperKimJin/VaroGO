@@ -233,20 +233,38 @@ namespace VaroGO.Client
             }
         }
 
-        // F6: 마지막으로 F6 이동한 곳(없으면 활성 체크포인트) 다음 순서로 이동하고 내 역할 도착을 알린다.
-        // 마지막이면 처음으로 돌아간다. 저장은 공용 규칙을 따른다 (온라인이면 파트너도 밟아야 저장)
+        // F6: 다음 리스폰 지점으로 이동하고 내 역할 도착을 알린다. 마지막이면 처음으로 돌아간다.
+        // Stage2는 Z구역 단위: 한 구역에 체크포인트가 여러 개면(Z3) 첫 번째만 친다.
+        // 기준은 마지막 F6 이동한 곳과 활성 체크포인트 중 더 앞선 곳 (둘 다 없으면 시작 구역).
+        // 저장은 공용 규칙을 따른다 (온라인이면 파트너도 밟아야 저장)
+        const string ZoneJumpScene = "PlayScene_Stage2";
         Checkpoint devTarget;
 
         void JumpToNextCheckpoint()
         {
-            var list = Checkpoint.All;
+            var list = Checkpoint.All; // Order 순
             if (list.Count == 0) return;
-            var from = devTarget != null ? devTarget : Current;
-            int index = from == null ? -1 : IndexOf(from);
-            devTarget = list[(index + 1) % list.Count];
+            var from = Current;
+            if (devTarget != null && (from == null || devTarget.Order > from.Order)) from = devTarget;
+            int index = from == null ? 0 : Mathf.Max(0, IndexOf(from));
+
+            bool byZone = gameObject.scene.name == ZoneJumpScene || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == ZoneJumpScene;
+            int next = index + 1;
+            if (byZone)
+                while (next < list.Count && ZoneOf(list[next]) == ZoneOf(list[index])) next++;
+
+            devTarget = list[next % list.Count];
             var p = devTarget.GetSpawnPose(LocalRole);
             player.Teleport(p.position, p.rotation);
             ReachCheckpoint(devTarget);
+            Debug.Log($"[DevCheat] F6 → {devTarget.name}");
+        }
+
+        // 체크포인트 이름의 "Z3" 같은 구역 번호. 없으면 이름 전체 (= 혼자 한 구역)
+        static string ZoneOf(Checkpoint cp)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(cp.name, @"Z\d+");
+            return m.Success ? m.Value : cp.name;
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
