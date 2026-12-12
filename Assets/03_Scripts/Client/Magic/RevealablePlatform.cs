@@ -70,6 +70,8 @@ namespace VaroGO.Client
         [Tooltip("밟는 콜라이더. 비우면 자식 전체 (트리거 제외)")]
         [SerializeField] Collider[] colliders;
 
+        const float SolidAlpha = 0.3f; // 꺼진 뒤 사라지는 중에도 이 투명도보다 진하면 밟힌다
+
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int ColorId = Shader.PropertyToID("_Color");
 
@@ -188,6 +190,7 @@ namespace VaroGO.Client
             {
                 float elapsed = details != null ? (float)(SwitchStates.Now - details.LastOnTime) : fadeInTime;
                 target = Mathf.Lerp(revealAlpha, 1f, fadeInTime > 0f ? Mathf.Clamp01(elapsed / fadeInTime) : 1f);
+                target = Mathf.Max(target, Mathf.Min(1f, alpha + (fadeInTime > 0f ? Time.deltaTime * (1f - revealAlpha) / fadeInTime : 1f))); // 켜짐 시간을 다시 채워도(밟고 있는 동안) 나타나는 연출이 처음부터 되풀이되며 깜빡이지 않게
                 float duration = details != null ? details.AutoOffSeconds : 0f;
                 if (duration > 0f && fadeOutTime > 0f)
                 {
@@ -206,7 +209,9 @@ namespace VaroGO.Client
             // 힌트 복제 메시: 숨어 있고 본 발판이 거의 안 보일 때만 (드러나는 동안 겹쳐 그려지지 않게)
             if (hintRenderers != null)
                 SetHintAlpha(s != null && s.IsOn ? 0f : Mathf.Max(0f, HintPulseAlpha - Mathf.Max(alpha, 0f)));
-            SetSolid(solidWhenHidden || (s != null && s.IsOn));
+            // 눈에 보이는 동안은 밟힌다: 꺼진 뒤 흐려지는 동안에도 또렷이 보이면 통과시키지 않는다 (2026-12-13 KJ)
+            bool stillVisible = alpha > Mathf.Max(SolidAlpha, hidden + 0.05f);
+            SetSolid(solidWhenHidden || (s != null && s.IsOn) || stillVisible);
             if (holdWhileStood) UpdateHold(s);
         }
 

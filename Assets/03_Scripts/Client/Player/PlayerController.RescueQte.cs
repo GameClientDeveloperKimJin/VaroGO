@@ -295,6 +295,12 @@ namespace VaroGO.Client
 
         /// <summary>관전자 PC에서 이 플레이어 시점의 화면을 그리는 중. 구출 화면은 내 캐릭터가 아니어도 값을 읽는다</summary>
         public bool SpectatorViewed { get; private set; }
+        /// <summary>관전자 PC: 이 플레이어 시점을 그리는 카메라. 관전 중이 아니면 null</summary>
+        public Camera SpectatorCamera { get; private set; }
+
+        // 내 화면에만 보이던 연출 상태 (NetPlayer가 관전 화면용으로 보낸다)
+        public bool TopViewing { get; set; }  // 수정구 탑뷰 보는 중 (TopViewConsole)
+        public int MazeReading { get; set; }  // 미로에서 읽는 창 (DoorMaze). 0 = 없음
         readonly System.Collections.Generic.List<GameObject> spectatorUis = new System.Collections.Generic.List<GameObject>();
 
         /// <summary>관전자 PC: 이 플레이어 시점의 구출 화면(QTE 4종·가시 묶임)을 그 카메라 영역에 띄운다. null이면 지운다</summary>
@@ -303,6 +309,7 @@ namespace VaroGO.Client
             foreach (var go in spectatorUis) if (go != null) Destroy(go);
             spectatorUis.Clear();
             SpectatorViewed = cam != null;
+            SpectatorCamera = cam;
             if (cam == null || tuning == null) return;
             if (tuning.rescueQteUis != null)
                 for (int i = 0; i < tuning.rescueQteUis.Length; i++)

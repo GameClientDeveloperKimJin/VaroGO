@@ -14,7 +14,7 @@ namespace VaroGO.Client
     public sealed class DoorMazeModel
     {
         public const int Rooms = 16, Edges = 24;
-        public const int DefaultKeys = 8, DefaultTraps = 2; // 열쇠 4 → 8 (사용자 결정 2026-12-12)
+        public const int DefaultKeys = 8, DefaultTraps = 1; // 열쇠 4 → 8 (사용자 결정 2026-12-12), 함정 2 → 1 (사용자 결정 2026-12-13)
         public const int MaxKeys = 8;
         const int SpentBits = 4, MaxSpent = (1 << SpentBits) - 1; // 탐색 상태에 쓴 열쇠 수를 담는 칸
 

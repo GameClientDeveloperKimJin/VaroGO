@@ -78,6 +78,7 @@ namespace VaroGO.Client
             public readonly List<int> vines = new List<int>();
             public float g;       // 0 = 제자리, 1 = 다 감음
             public bool holding;
+            public Vector3 feet;  // 감은 자리 (발 위치). 놓은 뒤에는 마지막 자리에서 풀린다 → 떠나는 사람을 따라 늘어나지 않게
             // 구출 진행 (2026-12-11 KJ): 파트너가 A/D를 누를 때마다 덩굴이 살짝 느슨해지며 움찔
             public int lastCount;
             public float loose;    // 누른 순간 1 → 빠르게 0 (움찔)
@@ -310,8 +311,10 @@ namespace VaroGO.Client
                     g.loose = 0f; g.progress = 0f;
                     excite = 1f;
                 }
-                if (g != null && g.holding)
+                // held가 아니면 아래에서 놓아야 한다 (held를 안 보면 구출 뒤에도 덩굴이 계속 따라가며 늘어난다, 2026-12-13)
+                if (held && g != null && g.holding)
                 {
+                    g.feet = pc.transform.position;
                     int count = pc.RescueProgressCount;
                     if (count > g.lastCount)
                     {
@@ -321,7 +324,7 @@ namespace VaroGO.Client
                     g.lastCount = count;
                     g.progress = Mathf.Clamp01((float)count / Mathf.Max(1, pc.RescuePressesNeeded));
                 }
-                else if (!held && g != null && g.holding)
+                else if (g != null && g.holding)
                 {
                     g.holding = false;
                     excite = Mathf.Max(excite, 0.6f);
@@ -409,7 +412,7 @@ namespace VaroGO.Client
         // 감을 때 길: 뿌리 → (휘며) 몸 옆 → 몸통을 나선으로 감아 올라간다
         Vector3 WrapPoint(Grab grab, int slot, Vine vine, Vector3 root, Vector3 dir0, float s)
         {
-            Vector3 feet = grab.pc.transform.position;
+            Vector3 feet = grab.feet;
             int count = Mathf.Max(1, grab.vines.Count);
             float k = count > 1 ? (float)slot / (count - 1) : 0.5f;
             // 가닥마다 감는 높이를 나눠 맡는다 (아래·가운데·위)

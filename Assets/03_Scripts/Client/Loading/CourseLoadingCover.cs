@@ -26,6 +26,7 @@ namespace VaroGO.Client.Loading
         const float IntroPartnerWait = 60f; // 상대가 영상을 끝까지 보는 동안 기다리는 상한(초)
         static bool fromLobby;
         bool playIntro;
+        bool spectator, joinChecked; // 관전자: 내 캐릭터가 없고, 준비를 보내지 않는다
         CutsceneVideo intro;
         float timeoutFrom;
 
@@ -77,9 +78,10 @@ namespace VaroGO.Client.Loading
             if (!scene.name.StartsWith(ScenePrefix)) return;
             if (FindFirstObjectByType<CourseLoadingCover>() != null) return;
             var cover = Create();
-            // 인트로는 로비에서 들어온 Stage1 첫 진입에만 (관전자는 제외)
+            // 인트로는 로비에서 들어온 Stage1 첫 진입에만 (관전자도 같이 본다)
             var net = NetBootstrap.Instance;
-            cover.playIntro = fromLobby && scene.name == IntroScene && (net == null || !net.IsLocalSpectator);
+            cover.spectator = net != null && net.IsLocalSpectator;
+            cover.playIntro = fromLobby && scene.name == IntroScene;
             fromLobby = false;
         }
 
@@ -207,7 +209,14 @@ namespace VaroGO.Client.Loading
                 if (Time.unscaledDeltaTime <= stableFrameTime) stableCount++; else stableCount = 0;
 
                 bool loaded = LoadersDone(out float loadProgress);
-                bool player = LocalPlayerReady();
+                bool player = spectator || LocalPlayerReady();
+
+                // 게임 중에 들어온 관전자(두 플레이어가 이미 시작함)는 인트로를 건너뛴다
+                if (spectator && !joinChecked && NetSession.Instance != null)
+                {
+                    joinChecked = true;
+                    if (NetSession.Instance.AllCourseReady) playIntro = false;
+                }
                 bool mine = elapsed >= minShow && loaded && player && stableCount >= stableFrames;
                 bool timeout = now - timeoutFrom > (playIntro && sentReady ? IntroPartnerWait : maxWait);
 
@@ -224,7 +233,7 @@ namespace VaroGO.Client.Loading
                 if ((mine || timeout) && !sentReady)
                 {
                     sentReady = true;
-                    session?.RequestCourseReady();
+                    if (!spectator) session?.RequestCourseReady();
                 }
                 if (sentReady)
                 {
