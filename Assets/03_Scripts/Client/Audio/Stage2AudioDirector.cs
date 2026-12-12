@@ -10,7 +10,8 @@ namespace VaroGO.Client
     /// <summary>
     /// PlayScene_Stage2의 배경음·환경음 담당 (씬 로드 때 자동 생성, 씬과 함께 사라짐). 각 PC 로컬 재생 — 동기화 없음.
     ///  - 배경음: 내 캐릭터가 있는 구역에 따라 한 번에 한 곡. Z5 미로 / Z6 용암 / Z7 오르막 / Z8 피날레(마법의 돌 연출 시작 때, 한 번 재생).
-    ///    Z0~Z3는 곡이 아직 없어 조용하다 (bgm_s2_explore 등이 06_Sound에 들어오면 DesiredTrack에 추가).
+    ///    Z0~Z3 탐험곡 + Z1~Z3에서는 퍼즐 층을 겹친다.
+    ///  - 깔리는 환경음: 던전 전체, Z1·Z2 낭떠러지 바람, Z6·Z7 용암. 3D: 횃불(가까운 2개)·중앙 수정.
     ///  - 3D 환경음: 레일 톱날, 철 그네 사슬, 체인 협곡, 박쥐 접근. 가까울 때만 재생하고 멀면 끈다.
     ///  - 용암 사망음: Z6에서 톱날 아닌 이유로 죽으면.
     /// 구역 판정: 씬의 "Z숫자" 뿌리 오브젝트들의 범위를 계산해 가장 가까운 구역을 쓴다. 바뀔 때 로그 [Audio] 구역.
@@ -90,7 +91,7 @@ namespace VaroGO.Client
 
         // ---------- 배경음: 한 번에 한 곡. 곡이 바뀌면 이전 곡이 먼저 사라진 뒤 새 곡이 들어온다 ----------
 
-        Loop maze, lava, ascent, finale;
+        Loop maze, lava, ascent, finale, explore, puzzle, room, abyss, bubble;
         MagicStoneFinale finaleStone;
         string playing, rawWant, wantStable;
         float rawSince;
@@ -104,11 +105,12 @@ namespace VaroGO.Client
                 case 6: return "lava";
                 case 7: return "ascent";
                 case 8: return "finale";
+                case 0: case 1: case 2: case 3: return "explore";
                 default: return null; // 곡 없는 구역은 조용
             }
         }
 
-        Loop TrackLoop(string t) => t switch { "maze" => maze, "lava" => lava, "ascent" => ascent, "finale" => finale, _ => null };
+        Loop TrackLoop(string t) => t switch { "maze" => maze, "lava" => lava, "ascent" => ascent, "finale" => finale, "explore" => explore, _ => null };
 
         void Start()
         {
@@ -116,11 +118,16 @@ namespace VaroGO.Client
             maze = GameAudio.Loop("bgm_s2_maze", AudioKind.Bgm, 0f, BgmIn);
             lava = GameAudio.Loop("bgm_s2_lava", AudioKind.Bgm, 0f, BgmIn);
             ascent = GameAudio.Loop("bgm_s2_ascent", AudioKind.Bgm, 0f, BgmIn);
+            explore = GameAudio.Loop("bgm_s2_explore", AudioKind.Bgm, 0f, BgmIn);
+            puzzle = GameAudio.Loop("bgm_s2_puzzle_layer", AudioKind.Bgm, 0f, BgmIn);
+            room = GameAudio.Loop("amb_s2_dungeon_room", AudioKind.Bgm, 0.25f, 2f);
+            abyss = GameAudio.Loop("amb_s2_abyss_wind", AudioKind.Bgm, 0f, 1.5f);
+            bubble = GameAudio.Loop("amb_s2_lava_bubble", AudioKind.Bgm, 0f, 1.5f);
         }
 
         void OnDestroy()
         {
-            foreach (var l in new[] { maze, lava, ascent, finale }) l?.Stop(1f);
+            foreach (var l in new[] { maze, lava, ascent, finale, explore, puzzle, room, abyss, bubble }) l?.Stop(1f);
             foreach (var m in emitters) m.loop?.Stop(0.5f);
         }
 
@@ -146,11 +153,15 @@ namespace VaroGO.Client
 
             // 피날레는 한 번만 재생하는 곡: 들어올 때 새로 시작한다
             if (playing == "finale" && finale == null) finale = GameAudio.Loop("bgm_s2_finale", AudioKind.Bgm, 0f, 0.5f, false);
-            foreach (var t in new[] { "maze", "lava", "ascent", "finale" })
+            foreach (var t in new[] { "maze", "lava", "ascent", "finale", "explore" })
             {
                 if (t == playing && want == playing) TrackLoop(t)?.SetVolume(BgmBase, BgmIn);
                 else if (t != playing) TrackLoop(t)?.SetVolume(0f, BgmOut);
             }
+
+            puzzle?.SetVolume(playing == "explore" && want == playing && zone >= 1 ? BgmBase * 0.7f : 0f, BgmIn);
+            abyss?.SetVolume(zone == 1 || zone == 2 ? 0.35f : 0f, 2f);
+            bubble?.SetVolume(zone == 6 ? 0.4f : zone == 7 ? 0.15f : 0f, 2f);
         }
 
         // ---------- 오브젝트 고유의 3D 소리 (가까울 때만 재생, 멀면 끈다) ----------
@@ -161,6 +172,8 @@ namespace VaroGO.Client
         }
         readonly List<Emitter> emitters = new();
         readonly HashSet<Object> registered = new();
+        readonly HashSet<Transform> torches = new();
+        readonly List<Transform> nearTorches = new(), sorted = new();
 
         void Add(Component c, string sound, float vol, float min, float max, System.Func<bool> active = null)
         {
@@ -184,12 +197,26 @@ namespace VaroGO.Client
                 Add(b, "sfx_s2_bat_approach", 0.8f, 3f, 35f, () => bb != null && bb.IsFlying);
             }
             finaleStone = finaleStone != null ? finaleStone : FindFirstObjectByType<MagicStoneFinale>();
+            Add(finaleStone, "amb_s2_stone_hum", 0.6f, 4f, 22f);
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            {
+                if (t.name != "Torch_Bracket" && t.name != "Z7_Torch_Light" && t.name != "BridgeTorch_Light") continue;
+                var tr = t;
+                torches.Add(tr);
+                Add(tr, "amb_s2_torch", 0.5f, 1.5f, 10f, () => nearTorches.Contains(tr));
+            }
         }
 
         void UpdateEmitters(Vector3 listener)
         {
             if (Time.unscaledTime < nextEmitter) return;
             nextEmitter = Time.unscaledTime + 0.3f;
+            // 횃불은 가까운 2개만
+            sorted.Clear();
+            foreach (var t in torches) if (t != null) sorted.Add(t);
+            sorted.Sort((a, b) => (a.position - listener).sqrMagnitude.CompareTo((b.position - listener).sqrMagnitude));
+            nearTorches.Clear();
+            for (int i = 0; i < sorted.Count && i < 2; i++) nearTorches.Add(sorted[i]);
             foreach (var m in emitters)
             {
                 bool want = m.t != null && m.t.gameObject.activeInHierarchy

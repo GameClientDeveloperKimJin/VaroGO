@@ -46,7 +46,12 @@ namespace VaroGO.Client
             if (state != null) state.Changed -= OnChanged;
         }
 
-        void OnChanged(bool on) => targetOpen = on != invert;
+        void OnChanged(bool on)
+        {
+            bool open = on != invert;
+            if (open != targetOpen) GameAudio.PlayAt(open ? "sfx_com_door_open" : "sfx_com_door_close", transform.position, 0.8f);
+            targetOpen = open;
+        }
 
         void Update()
         {

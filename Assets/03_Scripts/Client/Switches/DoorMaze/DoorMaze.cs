@@ -8,16 +8,14 @@ namespace VaroGO.Client
 {
     // Stage2 Z5 거꾸로 문 미로 (기획 v1.0, 2026-12-04 — 기획자 시제품 Assets/Z5Standalone/Z5Session.cs를 실제 플레이어·온라인용으로 다시 만든 것).
     // - 앞마당 레드·블루 입구 포털에서 E → 무작위 시작 방으로 순간이동.
-    // - 닫힌 문 가까이에서 E: 팀 공용 열쇠 1개로 문 전체 전환 (빨강 열림 ↔ 파랑 열림). 색 제한 없음. 문 통로에 누가 있으면 거절.
+    // - 닫힌 문 가까이에서 E: 팀 공용 열쇠 1개로 문 전체 전환 (빨강 열림 ↔ 파랑 열림). 자기 색 문만 열 수 있다 (레드 = 빨강, 블루 = 파랑 — 사용자 결정 2026-12-12). 지나가는 것은 색 제한 없음. 문 통로에 누가 있으면 거절.
     // - 열쇠(받침대 위)·단서판(북쪽 벽)·시작 방 유골(지도·일기/벽화)·방 가운데 봉인에 E.
-    // - 함정 방에 들어가면 들어간 사람만 직전 방으로. 출구 방에 둘이 모여 봉인 E → 출구 포털 → 둘 다 들어가면 Z6 입구로.
+    // - 함정 방에 누가 들어가면 미로 전체 천장이 무너지고 미로 안의 모두가 죽어 자기 시작 방에서 부활 (사용자 결정 2026-12-12). 출구 방에 둘이 모여 봉인 E → 출구 포털 → 둘 다 들어가면 Z6 입구로.
     // - 남은 열쇠로 둘이 출구에 모일 수 없으면(막힘) 잠시 뒤 새 배치로 입구부터 다시 (사용자 결정 2026-12-06, 기획서 F8 대신).
     // 각 PC는 자기 캐릭터 위치를 보고 요청만 보낸다. 판정은 공유 상태(IDoorMazeState)의 주인이 한다.
     // 방 번호는 기획서 기준 (0번 줄 = 북쪽). 게임 씬 Room_NN_* 이름의 예전 번호 = (3 - 줄) × 4 + 칸.
     public class DoorMaze : MonoBehaviour
     {
-        [Header("환경 방향 안내 (설치한 씬에서만 표시)")]
-        [TextArea(2, 4)] public string orientationHint = "";
         [Header("배치 (미로 루트 기준)")]
         [Tooltip("남서쪽 방 바깥 모서리 바닥 (미로 루트 기준)")]
         [SerializeField] Vector3 originLocal = new Vector3(60f, 6f, 136f);
@@ -30,7 +28,7 @@ namespace VaroGO.Client
         [Tooltip("켜면 매 게임 배치를 무작위로 정한다 (기획 randomSeedOnPlay)")]
         [SerializeField] bool randomFirstSeed = true;
         [Tooltip("팀 공용 열쇠 수")]
-        [SerializeField, Range(1, 6)] int keyCount = DoorMazeModel.DefaultKeys;
+        [SerializeField, Range(1, DoorMazeModel.MaxKeys)] int keyCount = DoorMazeModel.DefaultKeys;
         [Tooltip("함정 방 수 (단서 수 = 2 × (함정 + 1))")]
         [SerializeField, Range(0, 4)] int trapCount = DoorMazeModel.DefaultTraps;
         [Tooltip("처음에 빨강 문이 열려 있다")]
@@ -49,8 +47,8 @@ namespace VaroGO.Client
         [SerializeField] GameObject[] startSeals = new GameObject[2];
         [Tooltip("방마다 같은 봉인 (방 번호 순서)")]
         [SerializeField] Transform[] seals = new Transform[DoorMazeModel.Rooms];
-        [Tooltip("열쇠 (최대 6)")]
-        [SerializeField] Transform[] keys = new Transform[6];
+        [Tooltip("열쇠 (최대 8)")]
+        [SerializeField] Transform[] keys = new Transform[DoorMazeModel.MaxKeys];
         [Tooltip("단서판 (최대 10)")]
         [SerializeField] Transform[] clues = new Transform[10];
         [Tooltip("시작 방 유골·지도 (0 = 레드 일기, 1 = 블루 해독 벽화)")]
@@ -108,6 +106,16 @@ namespace VaroGO.Client
         [Tooltip("빛 문이 닫히는 데 걸리는 시간 (초). 충돌은 판정 즉시 바뀌고 이건 겉모습만")]
         [SerializeField] float doorCloseTime = 0.45f;
 
+        [Header("함정 붕괴")]
+        [Tooltip("천장이 떨어지기 전에 흔들리는 시간 (초)")]
+        [SerializeField] float collapseRumble = 0.8f;
+        [Tooltip("천장이 떨어지는 빠르기 (m/s²). 클수록 빨리 떨어진다")]
+        [SerializeField] float collapseGravity = 9f;
+        [Tooltip("천장이 떨어지는 거리 (m)")]
+        [SerializeField] float collapseDrop = 4.2f;
+        [Tooltip("천장 조각이 기우는 최대 각도 (도)")]
+        [SerializeField] float collapseTilt = 14f;
+
         public int KeyCount => keyCount;
         public int TrapCount => trapCount;
         public bool RedOpenFirst => redOpenFirst;
@@ -155,17 +163,23 @@ namespace VaroGO.Client
         public DoorMazeModel View => view;
 
         // ---- 화면 안내 (DoorMazeHud가 읽는다) ----
-        public enum Target { None, EntryPortal, Key, Clue, Remains, Seal, Door }
-        public enum Block { None, NoKeys, Pinch, Cooldown, WrongSeal, NeedPartner, OtherPortal }
+        public enum Target { None, EntryPortal, Key, Clue, Remains, Seal, Door, Owl }
+        public enum Block { None, NoKeys, Pinch, Cooldown, WrongSeal, NeedPartner, OtherPortal, OtherDoor }
         public Target FocusKind { get; private set; }
         public int FocusIndex { get; private set; } = -1;
         public Block FocusBlock { get; private set; }
         public bool ViewerInZone { get; private set; }   // 앞마당 또는 미로 안 (안내 화면 켜기)
         public bool ViewerInMaze { get; private set; }
         public int ViewerActor { get; private set; } = -1;
-        public Target ReadingKind { get; private set; }  // 읽는 중인 단서판·유골 (Clue / Remains)
+        public Target ReadingKind { get; private set; }  // 읽는 중인 단서판·유골·부엉이 석상 (Clue / Remains / Owl)
         public int ReadingIndex { get; private set; } = -1;
         public event Action<string> Notice;
+
+        // 연출용: 흔들리기 시작 / 천장이 사람을 덮치는 순간 (각 PC에서 한 번씩)
+        public event Action CollapseStarted;
+        public event Action CollapseImpact;
+        bool collapsing;
+        public bool Collapsing => collapsing;
 
         bool clearing, clearHandled;
         int appliedSeed = int.MinValue, appliedOpen = -1;
@@ -268,11 +282,11 @@ namespace VaroGO.Client
                 var d = doors[e];
                 if (d == null) continue;
                 int color = view.Color[e];
-                bool shut = color < 0 || color != s.Open;
+                bool shut = !view.Passable(e, s.Open); // 색 -1 = 문 없는 통로 (늘 열림)
                 var mat = color == 0 ? redDoor : blueDoor;
                 var look = gates != null && e < gates.Length && gates[e] != null ? gates[e].parent : null;
                 var r = d.GetComponent<Renderer>();
-                if (r != null) { if (color >= 0 && mat != null) r.sharedMaterial = mat; r.enabled = shut && color >= 0 && look == null; }
+                if (r != null) { if (color >= 0 && mat != null) r.sharedMaterial = mat; r.enabled = shut && look == null; }
                 if (look != null)
                 {
                     look.gameObject.SetActive(color >= 0);
@@ -293,7 +307,7 @@ namespace VaroGO.Client
                 }
                 var c = d.GetComponent<Collider>();
                 if (c != null) c.enabled = shut;
-                // 문 위 색 룬은 열려 있어도 보인다 (고정 벽은 끔)
+                // 문 위 색 룬은 열려 있어도 보인다 (문 없는 통로는 끔)
                 for (int i = 0; i < d.childCount; i++)
                 {
                     var child = d.GetChild(i);
@@ -347,21 +361,19 @@ namespace VaroGO.Client
         {
             var s = st.Snap;
             if (!seenInit) { seen.CopyFrom(s); seenRound = st.Round; return; }
-            if (st.Round != seenRound) { Notice?.Invoke("미로가 새로 배열됐어요 · 입구 포털에서 다시 시작하세요"); GameAudio.Play2D("sfx_s2_maze_rearrange", 0.8f); }
+            if (st.Round != seenRound) { Notice?.Invoke("새로운 미로를 만들었습니다."); GameAudio.Play2D("sfx_s2_maze_rearrange", 0.8f); }
             else
             {
-                for (int a = 0; a < 2; a++)
-                    if (seen.HasEntered(a) && s.Warp(a) != seen.Warp(a) && s.Room(a) == seen.Room(a))
-                    { Notice?.Invoke((a == 0 ? "레드" : "블루") + "가 검은 달의 함정에 빠져 직전 방으로 돌아갔어요"); GameAudio.Play2D("sfx_s2_maze_collapse", 0.9f); }
-                if (DoorMazeModel.Count(s.Keys) > DoorMazeModel.Count(seen.Keys)) { Notice?.Invoke("팀 공용 열쇠를 얻었어요 · 남은 열쇠 " + s.Inventory); GameAudio.Play2D("ui_s2_maze_action_restored", 0.7f); }
+                if (s.Collapse != seen.Collapse) { Notice?.Invoke("검은 달의 함정에 걸렸습니다!"); GameAudio.Play2D("sfx_s2_maze_collapse", 0.9f); }
+                if (DoorMazeModel.Count(s.Keys) > DoorMazeModel.Count(seen.Keys)) { Notice?.Invoke("열쇠를 얻었습니다."); GameAudio.Play2D("ui_s2_maze_action_restored", 0.7f); }
                 if (s.Spent > seen.Spent)
                 {
-                    Notice?.Invoke("열쇠 1개 사용 · " + (s.Open == 0 ? "빨강" : "파랑") + " 문이 모두 열리고 반대 색은 닫혔어요");
+                    Notice?.Invoke(s.Open == 0 ? "빨강 문이 모두 열렸지만, 파랑 문이 모두 닫혔습니다." : "파랑 문이 모두 열렸지만, 빨강 문이 모두 닫혔습니다.");
                     GameAudio.Play2D("ui_s2_maze_action_spent", 0.7f);
                     PlayDoorSounds(s.Open);
                 }
-                if (s.Stuck && !seen.Stuck) Notice?.Invoke("남은 열쇠로는 출구에 모일 수 없어요 · 잠시 뒤 미로가 새로 바뀝니다");
-                if (s.Unlocked && !seen.Unlocked) Notice?.Invoke("봉인이 풀렸어요! 출구 포털에 둘 다 들어가세요");
+                if (s.Stuck && !seen.Stuck) Notice?.Invoke("미로 실패! 남은 열쇠로 미로를 탈출할 수 없습니다.");
+                if (s.Unlocked && !seen.Unlocked) Notice?.Invoke("봉인이 풀렸습니다!");
             }
         }
 
@@ -394,6 +406,7 @@ namespace VaroGO.Client
                 return;
             }
             bool newRound = st.Round != seenRound;
+            if (!newRound && s.Collapse != seen.Collapse && !collapsing) StartCoroutine(Collapse());
             foreach (var p in PlayerController.All)
             {
                 if (p == null || !p.IsLocal || p.IsDead) continue;
@@ -412,6 +425,92 @@ namespace VaroGO.Client
         }
 
         static Quaternion FaceNorth => Quaternion.identity;
+
+        // ---- 함정 붕괴 ----
+        // 천장 조각(6×6m)마다 조금씩 다르게 떨어진다. 겉모습만 움직이고 충돌은 그대로.
+        // 조각은 정적 묶음(Static Batching)에서 빠져 있어야 움직인다 → Editor/DoorMazeCeilingUnbatch가 Play·빌드 때 처리.
+        Transform[] pieces; Vector3[] pieceHome; Quaternion[] pieceHomeRot;
+
+        void InitPieces()
+        {
+            if (pieces != null) return;
+            var list = new List<Transform>();
+            foreach (var c in ceilings)
+            {
+                var dress = c ? c.Find("_Dress") : null;
+                if (dress != null) foreach (Transform t in dress) list.Add(t);
+                else if (c) list.Add(c);
+            }
+            pieces = list.ToArray();
+            pieceHome = new Vector3[pieces.Length]; pieceHomeRot = new Quaternion[pieces.Length];
+            for (int i = 0; i < pieces.Length; i++) { pieceHome[i] = pieces[i].position; pieceHomeRot[i] = pieces[i].rotation; }
+        }
+
+        void RestorePieces()
+        {
+            for (int i = 0; i < pieces.Length; i++) if (pieces[i]) pieces[i].SetPositionAndRotation(pieceHome[i], pieceHomeRot[i]);
+        }
+
+        IEnumerator Collapse()
+        {
+            collapsing = true;
+            ReadingKind = Target.None; ReadingIndex = -1;
+            InitPieces();
+            CollapseStarted?.Invoke();
+            Debug.Log("[Z5] 함정 → 천장 붕괴");
+            const float maxDelay = 0.35f;
+            float gravity = Mathf.Max(1f, collapseGravity);
+            float crushAt = collapseRumble + Mathf.Sqrt(2f * 2.4f / gravity) + maxDelay * 0.5f; // 조각 아랫면이 머리 높이쯤 온 때
+            float end = collapseRumble + maxDelay + Mathf.Sqrt(2f * collapseDrop / gravity);
+            bool crushed = false;
+            for (float t = 0f; t < end || !crushed; t += Time.deltaTime)
+            {
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    if (pieces[i] == null) continue;
+                    float r = Mathf.Repeat(i * 0.618f, 1f), q = Mathf.Repeat(i * 0.377f + 0.2f, 1f);
+                    float fall = Mathf.Max(0f, t - collapseRumble - r * maxDelay);
+                    float drop = Mathf.Min(collapseDrop, 0.5f * gravity * fall * fall), k = drop / Mathf.Max(0.01f, collapseDrop);
+                    var shake = drop < collapseDrop ? new Vector3(Mathf.Sin(t * 42f + i), Mathf.Sin(t * 37f + i * 2f) * 0.5f, Mathf.Sin(t * 47f + i * 3f)) * (0.06f * Mathf.Clamp01(t / 0.3f)) : Vector3.zero;
+                    pieces[i].SetPositionAndRotation(pieceHome[i] + Vector3.down * drop + shake,
+                        Quaternion.Euler((r - 0.5f) * 2f * collapseTilt * k, 0f, (q - 0.5f) * 2f * collapseTilt * k) * pieceHomeRot[i]);
+                }
+                if (!crushed && t >= crushAt) { crushed = true; CollapseImpact?.Invoke(); CrushLocals(); }
+                yield return null;
+            }
+            // 부활(화면이 어두운 때)하면 천장을 되돌린다. 구경하던 PC도 비슷한 때에 되돌린다
+            for (float t = 0f; t < 6f; t += Time.deltaTime)
+            {
+                bool dead = false;
+                foreach (var p in PlayerController.All) if (p != null && p.IsLocal && p.IsDead) dead = true;
+                if (!dead && (crushedAny || t > 1.2f)) break;
+                yield return null;
+            }
+            RestorePieces();
+            foreach (var t in tracks.Values) t.room = -1;
+            collapsing = false;
+        }
+
+        bool crushedAny;
+
+        // 각 PC는 자기 캐릭터만: 미로 안에 있으면 죽고 판정 방(자기 시작 방)에서 부활. 가루 연출·페이드는 PlayerRespawn이 한다
+        void CrushLocals()
+        {
+            crushedAny = false;
+            var st = State;
+            if (st == null || !st.Ready) return;
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null || !p.IsLocal || p.IsDead || !InMaze(p.transform.position, out _, out _)) continue;
+                int actor = Actor(p.Role);
+                if (actor < 0 || !st.Snap.HasEntered(actor)) continue;
+                var at = SafePoint(st.Snap.Room(actor), actor);
+                var respawn = p.GetComponent<PlayerRespawn>();
+                if (respawn != null) respawn.KillAndRespawnAt(at, FaceNorth);
+                if (p.IsDead) crushedAny = true;
+                else p.Teleport(at, FaceNorth); // 부활 직후 무적 등으로 죽지 않았으면 자리만 옮긴다
+            }
+        }
 
         // 방금 닫힌 문에 서 있는 내 캐릭터는 자기 방으로 (원격 위치가 늦게 와 끼임 판정이 놓친 경우)
         void PushOutOfClosedDoors(int openColor)
@@ -501,13 +600,7 @@ namespace VaroGO.Client
             return t;
         }
 
-        // ---- 글 (HUD·단서 기록이 쓴다. 기획서 문장 그대로) ----
-        public string ClueTitle(int n)
-        {
-            if (view == null || n < 0 || n >= view.ClueRooms.Length) return "";
-            return view.ClueIsSun(n) ? "황금 태양" : (view.ClueScratches(n) == 1 ? "흠집 하나의 검은 달" : "흠집 둘의 검은 달");
-        }
-
+        // ---- 글 (HUD가 쓴다. 기획서 문장 그대로) ----
         public string ClueText(int n)
         {
             if (view == null || n < 0 || n >= view.ClueRooms.Length) return "";
@@ -518,7 +611,7 @@ namespace VaroGO.Client
                 : $"벽화 속 인물 {amount}명 — {what}.";
         }
 
-        public const string DiaryText = "서쪽에서 창조된 문명이 비로소 빛을 발하리. 첫 번째 태양은 북쪽의 끝에서 떠올랐고, 그 빛은 동쪽으로 퍼져나갔다.";
+        public const string DiaryText = "서쪽에서 창조된 문명이\n비로소 빛을 발하리.\n첫 번째 태양은 북쪽의 끝에서 떠올랐고,\n그 빛은 동쪽으로 퍼져나갔다.";
         public const string MuralText = "태양의 순서 = 줄 (북 → 남)\n인물의 수 = 칸 (서 → 동)";
 
         // 시작 방 유골 a의 지도가 가리키는 방 (그 시작 방)
@@ -576,7 +669,7 @@ namespace VaroGO.Client
 
             var s = st.Snap;
             if (s.Cleared && !clearHandled && !clearing) StartCoroutine(ClearMove());
-            else if (!clearing)
+            else if (!clearing && !collapsing)
                 foreach (var p in PlayerController.All)
                     if (p != null && p.IsLocal && !p.IsDead) TrackPlayer(p, st);
             UpdateViewer(st);
@@ -604,7 +697,7 @@ namespace VaroGO.Client
             int stateRoom = s.Room(actor);
             if (room == stateRoom) { t.room = -1; TryPortal(p, actor, st); return; }
             int e = view != null ? view.Edge(stateRoom, room) : -1;
-            bool legal = e >= 0 && view.Color[e] >= 0 && view.Color[e] == s.Open;
+            bool legal = e >= 0 && view.Passable(e, s.Open);
             if (!legal) { p.Teleport(SafePoint(stateRoom, actor), p.transform.rotation); t.room = -1; return; }
             if (t.room != room || t.round != st.Round)
             {
@@ -650,7 +743,7 @@ namespace VaroGO.Client
             ViewerInMaze = v != null && !clearing && !s.Cleared && InMaze(v.transform.position, out _, out _);
             ViewerInZone = v != null && !clearing && !s.Cleared && (ViewerInMaze || InForecourt(v.transform.position));
             FocusKind = Target.None; FocusIndex = -1; FocusBlock = Block.None;
-            if (ViewerInZone && ViewerActor >= 0 && !v.IsDead)
+            if (ViewerInZone && ViewerActor >= 0 && !v.IsDead && !collapsing)
             {
                 FindTarget(v, ViewerActor, st, out var kind, out int index, out var block);
                 FocusKind = kind; FocusIndex = index; FocusBlock = block;
@@ -658,10 +751,17 @@ namespace VaroGO.Client
             // 읽는 중인 판에서 멀어지면 닫는다
             if (ReadingKind != Target.None)
             {
-                var at = ReadingKind == Target.Clue ? clues[ReadingIndex] : startRemains[ReadingIndex];
+                var at = ReadingKind == Target.Clue ? clues[ReadingIndex] : ReadingKind == Target.Owl ? Owls.statues[ReadingIndex] : startRemains[ReadingIndex];
                 if (v == null || at == null || !at.gameObject.activeInHierarchy || Flat(v.transform.position, at.position) > interactRange + 1.5f)
                 { ReadingKind = Target.None; ReadingIndex = -1; }
             }
+        }
+
+        // 부엉이 석상 (씬에만 있을 수 있다 — 없으면 null)
+        DoorMazeNorthLandmarks owls; bool owlsLooked;
+        DoorMazeNorthLandmarks Owls
+        {
+            get { if (!owlsLooked) { owlsLooked = true; owls = GetComponent<DoorMazeNorthLandmarks>(); } return owls; }
         }
 
         static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
@@ -695,6 +795,17 @@ namespace VaroGO.Client
             for (int a = 0; a < 2; a++)
                 if (startRemains[a] != null && view.Starts[a] == room && Flat(pos, startRemains[a].position) < interactRange)
                 { kind = Target.Remains; index = a; return; }
+            // 북쪽을 보는 부엉이 석상 (봉인과 겹치는 자리에서는 가까운 쪽)
+            if (Owls != null)
+            {
+                float sealD = room < seals.Length && seals[room] != null ? Flat(pos, seals[room].position) : float.MaxValue;
+                for (int o = 0; o < Owls.statues.Length && o < Owls.placedRooms.Length; o++)
+                {
+                    if (Owls.statues[o] == null || Owls.placedRooms[o] != room) continue;
+                    float d = Flat(pos, Owls.statues[o].position);
+                    if (d < interactRange && d < sealD) { kind = Target.Owl; index = o; return; }
+                }
+            }
             if (room < seals.Length && seals[room] != null && Flat(pos, seals[room].position) < interactRange)
             {
                 kind = Target.Seal; index = room;
@@ -713,6 +824,7 @@ namespace VaroGO.Client
             if (best < 0) return;
             kind = Target.Door; index = best;
             if (s.Unlocked) { kind = Target.None; index = -1; }
+            else if (!view.CanUnlock(best, actor)) block = Block.OtherDoor;
             else if (s.Inventory <= 0) block = Block.NoKeys;
             else if (s.Stuck || Time.time < nextSwitchLocal) block = Block.Cooldown;
             else if (BodyInOpenDoorway(s.Open)) block = Block.Pinch;
@@ -721,7 +833,7 @@ namespace VaroGO.Client
         void OnInteract(PlayerController p)
         {
             var st = State;
-            if (st == null || !st.Ready || clearing || p == null || p.IsDead) return;
+            if (st == null || !st.Ready || clearing || collapsing || p == null || p.IsDead) return;
             var s = st.Snap;
             if (s.Cleared) return;
             int actor = Actor(p.Role);
@@ -730,7 +842,7 @@ namespace VaroGO.Client
             switch (kind)
             {
                 case Target.EntryPortal:
-                    if (block == Block.OtherPortal) { Notice?.Invoke("자기 색 포털에서 E를 눌러 주세요"); return; }
+                    if (block == Block.OtherPortal) return; // 화면 아래 안내가 이미 떠 있다
                     if (block != Block.None) return;
                     st.Request(DoorMazeCommand.Enter, actor, 0, st.Round);
                     break;
@@ -744,13 +856,17 @@ namespace VaroGO.Client
                 case Target.Remains:
                     ToggleReading(Target.Remains, index);
                     break;
+                case Target.Owl:
+                    ToggleReading(Target.Owl, index);
+                    break;
                 case Target.Seal:
-                    if (block == Block.WrongSeal) { Notice?.Invoke("봉인이 응답하지 않아요 · 단서를 해독해 정답 방을 찾으세요"); return; }
-                    if (block == Block.NeedPartner) { Notice?.Invoke("봉인이 응답하지 않아요 · 두 사람이 함께 모여야 해요"); return; }
+                    if (block == Block.WrongSeal) { Notice?.Invoke("단서를 해독하세요."); return; }
+                    if (block == Block.NeedPartner) { Notice?.Invoke("두 플레이어가 함께 모여야 합니다."); return; }
                     st.Request(DoorMazeCommand.Seal, actor, index, st.Round);
                     break;
                 case Target.Door:
-                    if (block == Block.NoKeys) { Notice?.Invoke("열쇠가 없어요 · 방을 탐색해 열쇠를 찾으세요"); return; }
+                    if (block == Block.OtherDoor) { Notice?.Invoke(view.Color[index] == 0 ? "빨강 문은 레드만 열 수 있어요" : "파랑 문은 블루만 열 수 있어요"); return; }
+                    if (block == Block.NoKeys) { Notice?.Invoke("열쇠가 부족합니다."); return; }
                     if (block == Block.Pinch) { Notice?.Invoke("문 사이에서 한 걸음 물러난 뒤 다시 열어 주세요"); return; }
                     if (block != Block.None) return;
                     nextSwitchLocal = Time.time + switchCooldown;

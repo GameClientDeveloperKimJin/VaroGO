@@ -9,13 +9,16 @@ namespace VaroGO.Client
     //   막힘 감지용으로 "지금 상태에서 시작하는 탐색"을 더했다.
     // 방 번호 (기획서 기준): 방 = 줄 × 4 + 칸. 0번 줄 = 북쪽, 0번 칸 = 서쪽. 기획서 R01 = 방 0 (북서쪽), R16 = 방 15.
     //   게임 씬 오브젝트 이름 Room_NN_* 은 예전 번호(남쪽이 0번 줄)라 다르다: 예전 번호 = (3 - 줄) × 4 + 칸.
-    // 문 24개: 0~11 = 가로로 이웃한 방 사이(줄마다 3개), 12~23 = 세로로 이웃한 방 사이. 색 0 = 빨강, 1 = 파랑, -1 = 고정 벽.
+    // 문 24개: 0~11 = 가로로 이웃한 방 사이(줄마다 3개), 12~23 = 세로로 이웃한 방 사이. 색 0 = 빨강, 1 = 파랑, -1 = 문 없는 통로(늘 열림).
+    //   -1은 기획 v1.0에서 고정 벽이었으나 늘 지나갈 수 있는 통로로 바꿨다 (사용자 결정 2026-12-12).
     public sealed class DoorMazeModel
     {
         public const int Rooms = 16, Edges = 24;
-        public const int DefaultKeys = 4, DefaultTraps = 2;
+        public const int DefaultKeys = 8, DefaultTraps = 2; // 열쇠 4 → 8 (사용자 결정 2026-12-12)
+        public const int MaxKeys = 8;
+        const int SpentBits = 4, MaxSpent = (1 << SpentBits) - 1; // 탐색 상태에 쓴 열쇠 수를 담는 칸
 
-        // 기획 v1.0 고정 문 색 (Z5Config.horizontal / vertical). 고정 벽: R06↔R07, R09↔R10, R11↔R12, R10↔R14
+        // 기획 v1.0 고정 문 색 (Z5Config.horizontal / vertical). 문 없는 통로: R06↔R07, R09↔R10, R11↔R12, R10↔R14
         static readonly int[] Horizontal = { 1, 1, 0, 1, -1, 0, -1, 1, -1, 1, 0, 1 };
         static readonly int[] Vertical = { 0, 0, 0, 1, 1, 0, 1, 1, 0, -1, 0, 0 };
 
@@ -31,7 +34,7 @@ namespace VaroGO.Client
 
         public DoorMazeModel(int seed, int keys = DefaultKeys, int traps = DefaultTraps, bool redOpenFirst = true)
         {
-            if (keys < 1 || keys > 6 || traps < 0 || traps > 4) throw new ArgumentException("열쇠 1~6, 함정 0~4만 지원");
+            if (keys < 1 || keys > MaxKeys || traps < 0 || traps > 4) throw new ArgumentException("열쇠 1~8, 함정 0~4만 지원");
             Seed = seed;
             int e = 0;
             for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++, e++) { From[e] = r * 4 + c; To[e] = From[e] + 1; Color[e] = Horizontal[e]; }
@@ -41,7 +44,7 @@ namespace VaroGO.Client
             for (int attempt = 0; attempt < 500; attempt++)
             {
                 Starts = Enumerable.Range(0, Rooms).OrderBy(_ => rng.Next()).Take(2).ToArray();
-                // 시작 방과 문으로 이어진 이웃 방에는 출구·함정을 두지 않는다 (고정 벽으로 막힌 이웃은 된다)
+                // 시작 방과 문으로 이어진 이웃 방에는 출구·함정을 두지 않는다 (문 없는 통로로 이어진 이웃도 포함)
                 var candidates = Enumerable.Range(0, Rooms).Where(n => !Starts.Contains(n) && !Starts.Any(s => DoorNeighbours(s).Contains(n))).OrderBy(_ => rng.Next()).ToArray();
                 if (candidates.Length < traps + 1) continue;
                 Exit = candidates[0];
@@ -69,8 +72,14 @@ namespace VaroGO.Client
         public IEnumerable<int> DoorNeighbours(int r)
         {
             for (int e = 0; e < Edges; e++)
-                if (Color[e] >= 0) { if (From[e] == r) yield return To[e]; else if (To[e] == r) yield return From[e]; }
+                if (From[e] == r) yield return To[e]; else if (To[e] == r) yield return From[e];
         }
+
+        // 이 역할(0 = 레드, 1 = 블루)이 열쇠로 열 수 있는 문인가: 자기 색 문만 (사용자 결정 2026-12-12)
+        public bool CanUnlock(int e, int actor) => Color[e] == actor;
+
+        // 지금 열린 색에서 지나갈 수 있는가 (문 없는 통로는 늘 열림)
+        public bool Passable(int e, int openColor) => Color[e] < 0 || Color[e] == openColor;
 
         public int Edge(int a, int b)
         {
@@ -104,8 +113,8 @@ namespace VaroGO.Client
         public List<int> Solve(int roomA, int roomB, int color, int keyMask, int spent, bool allKeys)
         {
             int bits = Keys.Length, all = (1 << bits) - 1;
-            int limit = 1 << (9 + bits + 3);
-            if (spent > 7) return null;
+            int limit = 1 << (9 + bits + SpentBits);
+            if (spent > MaxSpent) return null;
             if (prevBuf == null || prevBuf.Length != limit) { prevBuf = new int[limit]; actionBuf = new int[limit]; }
             var prev = prevBuf; var action = actionBuf;
             for (int n = 0; n < limit; n++) prev[n] = -1;
@@ -127,9 +136,9 @@ namespace VaroGO.Client
                     for (int e = 0; e < Edges; e++)
                     {
                         int room = actor == 0 ? a : b, dest = From[e] == room ? To[e] : To[e] == room ? From[e] : -1;
-                        if (dest < 0 || Color[e] < 0) continue;
+                        if (dest < 0) continue;
                         int next, cmd;
-                        if (Color[e] == c)
+                        if (Passable(e, c))
                         {
                             if (Trap[dest]) continue;
                             int na = actor == 0 ? dest : a, nb = actor == 1 ? dest : b;
@@ -137,7 +146,7 @@ namespace VaroGO.Client
                         }
                         else
                         {
-                            if (u >= Count(m) || u >= 7) continue;
+                            if (!CanUnlock(e, actor) || u >= Count(m) || u >= MaxSpent) continue;
                             next = Pack(a, b, 1 - c, m, u + 1); cmd = 200 + actor * 24 + e;
                         }
                         if (prev[next] >= 0) continue;
@@ -191,6 +200,7 @@ namespace VaroGO.Client
                     else
                     {
                         int actor = (cmd - 200) / 24, edge = (cmd - 200) % 24, before = a.Snap.Inventory;
+                        if (a.Execute(DoorMazeCommand.Switch, 1 - actor, edge, a.Round, now)) throw new Exception("남의 색 문 열림 seed=" + seed);
                         if (!a.Execute(DoorMazeCommand.Switch, actor, edge, a.Round, now)) throw new Exception("문 전환 실패 seed=" + seed);
                         if (a.Snap.Inventory != before - 1) throw new Exception("열쇠 소비 이상 seed=" + seed);
                         if (a.Execute(DoorMazeCommand.Switch, actor, edge, a.Round, now)) throw new Exception("열린 문 재요청 허용 seed=" + seed);
@@ -204,7 +214,7 @@ namespace VaroGO.Client
                 if (!a.Execute(DoorMazeCommand.Portal, 0, 0, a.Round, now) || a.Snap.Cleared) throw new Exception("포털 한 명 판정 seed=" + seed);
                 if (!a.Execute(DoorMazeCommand.Portal, 1, 0, a.Round, now) || !a.Snap.Cleared) throw new Exception("공동 통과 실패 seed=" + seed);
 
-                // 함정: 들어간 사람만 돌아오고 방·열쇠는 그대로
+                // 함정: 천장 붕괴 1회, 둘 다 자기 시작 방으로, 열쇠·열린 색은 그대로
                 var t = new DoorMazeAuthority(seed);
                 t.Execute(DoorMazeCommand.Enter, 0, 0, t.Round, 0f); t.Execute(DoorMazeCommand.Enter, 1, 0, t.Round, 0f);
                 int trap = l.Traps[0], edgeToTrap = -1;
@@ -213,9 +223,11 @@ namespace VaroGO.Client
                 {
                     int beside = l.From[edgeToTrap] == trap ? l.To[edgeToTrap] : l.From[edgeToTrap];
                     t.Snap.RoomA = beside; t.Snap.Open = l.Color[edgeToTrap];
-                    int warpA = t.Snap.WarpA, warpB = t.Snap.WarpB, roomB = t.Snap.RoomB;
+                    int open = t.Snap.Open, keysBefore = t.Snap.Keys, collapse = t.Snap.Collapse;
                     if (!t.Execute(DoorMazeCommand.Move, 0, trap, t.Round, 0f)) throw new Exception("함정 이동 거절 seed=" + seed);
-                    if (t.Snap.RoomA != beside || t.Snap.WarpA != warpA + 1 || t.Snap.WarpB != warpB || t.Snap.RoomB != roomB) throw new Exception("함정 복귀 이상 seed=" + seed);
+                    if (t.Snap.RoomA != l.Starts[0] || t.Snap.RoomB != l.Starts[1] || t.Snap.Collapse != collapse + 1 || t.Snap.Open != open || t.Snap.Keys != keysBefore) throw new Exception("함정 복귀 이상 seed=" + seed);
+                    var packed = new DoorMazeSnap(); packed.CopyFrom(t.Snap);
+                    if (packed.Collapse != t.Snap.Collapse || packed.Open != open || packed.Stuck != t.Snap.Stuck) throw new Exception("붕괴 값 전송 이상 seed=" + seed);
                 }
                 // 잘못된 방 봉인은 반응 없음
                 var w = new DoorMazeAuthority(seed);

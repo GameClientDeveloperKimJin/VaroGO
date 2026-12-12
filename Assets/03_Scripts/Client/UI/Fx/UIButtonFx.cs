@@ -125,6 +125,7 @@ namespace VaroGO.Client.UI
         {
             if (e is PointerEventData) return;
             padSelected = true;
+            HoverSound();
             if (Active) ScaleTo(hoverScale, hoverTime, Ease.OutQuad);
             SetArrow(true);
         }
@@ -137,6 +138,24 @@ namespace VaroGO.Client.UI
 
         public void OnSubmit(BaseEventData e) => Punch();
 
+        // 버튼 소리. 전용 소리가 따로 있는 버튼은 클릭음을 겹쳐 내지 않는다
+        void ClickSound()
+        {
+            switch (name)
+            {
+                case "RefreshButton": case "CopyCodeButton": case "PasteButton":
+                case "RedTeamButton": case "BlueTeamButton": case "ReadyButton": return;
+            }
+            if (GetComponent("TitleStartLink") != null) return;
+            bool cancel = name.Contains("Back") || name.Contains("Close") || name.Contains("Cancel") || name.Contains("Leave") || name.Contains("Continue");
+            SystemAudio.Once(cancel ? "ui_com_cancel" : "ui_com_click", 0.8f, 0.05f);
+        }
+
+        void HoverSound()
+        {
+            if (Active) SystemAudio.Once("ui_com_hover", 0.5f, 0.05f);
+        }
+
         bool Active => selectable == null || selectable.IsInteractable();
 
         void ScaleTo(float factor, float time, Ease ease)
@@ -148,6 +167,7 @@ namespace VaroGO.Client.UI
         public void OnPointerEnter(PointerEventData e)
         {
             hover = true;
+            HoverSound();
             if (Active) ScaleTo(hoverScale, hoverTime, Ease.OutQuad);
             SetArrow(true);
         }
@@ -175,6 +195,7 @@ namespace VaroGO.Client.UI
         void Punch()
         {
             if (!Active) return;
+            ClickSound();
             scaleTween?.Kill();
             transform.localScale = baseScale * (Lit ? hoverScale : 1f);
             scaleTween = transform.DOPunchScale(Vector3.one * punch, punchTime, 6, 0.6f).SetUpdate(true).SetLink(gameObject)

@@ -569,17 +569,12 @@ namespace VaroGO.Client.EditorTools
             var lintels = maze.Cast<Transform>().Where(t => t.name == "SquareRoom_ReinforcedWall").ToList();
             var b = LocalBounds(MazeDoorway);
             int n = 0;
-            // 기획 v1.0 고정 벽(문 색 -1) 4곳과 예전 시작 방 입구 2곳(Start_Seal, 늘 닫힘)은 문틀 안을 벽으로 메운다 (사용자 결정 2026-12-06)
+            // 예전 시작 방 입구 2곳(Start_Seal, 늘 닫힘)은 문틀 안을 벽으로 메운다 (2026-12-06). 문 색 -1인 4곳은 늘 지나가는 통로라 메우지 않는다 (사용자 결정 2026-12-12)
             var dm = maze.GetComponent<DoorMaze>();
-            var fixedWalls = new HashSet<Transform>();
             var startSeals = new List<Transform>();
             if (dm != null)
             {
                 var so = new SerializedObject(dm);
-                var model = new DoorMazeModel(1);
-                var arr = so.FindProperty("doors");
-                for (int e = 0; e < arr.arraySize && e < DoorMazeModel.Edges; e++)
-                    if (model.Color[e] < 0 && arr.GetArrayElementAtIndex(e).objectReferenceValue is GameObject g) fixedWalls.Add(g.transform);
                 var seals = so.FindProperty("startSeals");
                 for (int i = 0; i < seals.arraySize; i++)
                     if (seals.GetArrayElementAtIndex(i).objectReferenceValue is GameObject g) startSeals.Add(g.transform);
@@ -609,8 +604,6 @@ namespace VaroGO.Client.EditorTools
                 var parent = lintel != null ? MoverHolder(lintel) : null;
                 if (parent == null) { log.AppendLine("상인방 없음(문틀을 고정 위치에 둠): " + d.name); parent = root.Find(DressName + "/Z5"); }
                 Fit(MazeDoorway, parent, center, rot, size).name = "Doorway_" + d.name;
-                if (fixedWalls.Contains(d))
-                    Fit(WallPlain, parent, new Vector3(d.position.x, bottom + 1.6f, d.position.z), rot, new Vector3(2.1f, 3.25f, 0.6f)).name = "WallFill_" + d.name;
                 n++;
             }
             return n;

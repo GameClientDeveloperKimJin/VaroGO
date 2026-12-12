@@ -189,6 +189,7 @@ namespace VaroGO.Client
             yield return OpenPortal(portalScaleSeconds * 0.8f, 1.8f);
 
             // 1) 모으기: 소용돌이 가속·확대, 입자가 가운데로 빨려 듦
+            SystemAudio.Once("sfx_lob_portal_open", 0.8f, 0.5f);
             if (fxSuck != null) fxSuck.Play(true);
             for (float t = 0; t < enterChargeSeconds; t += Time.deltaTime)
             {
@@ -202,6 +203,7 @@ namespace VaroGO.Client
             }
 
             // 2) 번쩍 + 짧은 카메라 흔들림
+            SystemAudio.Once("sfx_lob_partner_join", 0.9f, 0.5f);
             if (fxFlash != null) fxFlash.Play(true);
             Shake();
             StartCoroutine(Flash());
@@ -293,6 +295,7 @@ namespace VaroGO.Client
         {
             // Occupied가 꺼져도 캐릭터가 보이도록 연출 동안만 슬롯 루트로 옮긴다
             characterAnchor.SetParent(transform, true);
+            SystemAudio.Once("sfx_lob_partner_leave", 0.9f, 0.5f);
             ShowPortal(true, 0f);
             portal.localPosition = BehindPos;
             for (float t = 0; t < portalScaleSeconds; t += Time.deltaTime)

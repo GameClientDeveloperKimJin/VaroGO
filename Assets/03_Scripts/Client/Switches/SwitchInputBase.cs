@@ -47,7 +47,8 @@ namespace VaroGO.Client
         void OnStateChanged(bool on)
         {
             RefreshIndicator();
-            Play(TempSfx.Click);
+            string sound = this is PressurePlate ? (on ? "sfx_com_plate_down" : "sfx_com_plate_up") : (on ? "sfx_com_switch_on" : "sfx_com_switch_off");
+            if (!GameAudio.PlayAt(sound, transform.position, volume)) Play(TempSfx.Click);
         }
 
         protected static PlayerController LocalPlayerOf(Collider other)
@@ -63,7 +64,7 @@ namespace VaroGO.Client
             var role = SwitchStates.LocalRole;
             if (!SwitchStates.CanUse(state, role))
             {
-                Play(TempSfx.Beep);
+                if (!GameAudio.Play2D("ui_com_denied", volume)) Play(TempSfx.Beep);
                 return false;
             }
             state.RequestSet(on, role);

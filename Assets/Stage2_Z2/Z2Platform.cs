@@ -46,7 +46,13 @@ namespace HiddenPath.Stage2Z2
         Material[] fadeMats;Renderer[] plainRenderers;float lastDissolve=-1f;int lastSolid=-1,lastPlain=-1;
         public void SetState(bool active,double time,bool used)
         {
-            bool was=IsActive;
+            bool was=IsActive;bool wasUsed=Consumed;
+            if(Application.isPlaying&&stateInit)
+            {
+                if(used&&!wasUsed)GameAudio.PlayAt("sfx_s2_z2_step_ok",transform.position,.9f);
+                if(active!=was)GameAudio.PlayAt(active?"sfx_s2_z2_platform_on":"sfx_s2_z2_platform_off",transform.position,.8f);
+                if(!active&&moveSound!=null){moveSound.Stop(.1f);moveSound=null;}
+            }
             IsActive=active;ActivatedAt=time;Consumed=used;
             if(rim){if(block==null)block=new MaterialPropertyBlock();rim.GetPropertyBlock(block);var c=role==PlayerRole.A_Red?new Color(1,.13f,.08f):new Color(.06f,.55f,1);if(used)c*=.45f;block.SetColor("_BaseColor",c);block.SetColor("_EmissionColor",c*1.5f);rim.SetPropertyBlock(block);}
             if(!Application.isPlaying||!stateInit)
@@ -63,7 +69,29 @@ namespace HiddenPath.Stage2Z2
             else{frozen=true;frozenPos=transform.position;frozenRot=transform.rotation;} // 꺼진 발판은 그 자리에 멈춘다 (위에 사람이 있어도)
             ApplyFade(false);
         }
-        void Update(){if(stateInit)ApplyFade(false);}
+        void Update(){if(stateInit){ApplyFade(false);UpdateSound();}}
+        // 왕복 1회분 이동음 + 끝점 도착음 (공유 시계 기준이라 두 PC가 같은 때 낸다)
+        GameAudio.AudioLoop moveSound;int soundLeg=-1;bool arrived=true;bool? isLift;
+        void UpdateSound()
+        {
+            if(!IsActive||motion==Z2Motion.Spawn){soundLeg=-1;return;}
+            double elapsed=System.Math.Max(0,Z2Sequence.Now-ActivatedAt);float leg=moveSeconds+pauseSeconds;
+            if(leg<=0f)return;
+            int n=(int)(elapsed/leg);float into=(float)(elapsed-n*(double)leg);
+            if(n!=soundLeg)
+            {
+                soundLeg=n;arrived=into>=moveSeconds;
+                if(into<.3f)
+                {
+                    if(isLift==null)isLift=GetComponent<Z2EntryLift>()!=null;
+                    var name=isLift==true?"amb_s2_z2_lift":motion==Z2Motion.Vertical?"amb_s2_z2_vertical":"amb_s2_z2_horizontal";
+                    moveSound?.Stop(.1f);
+                    moveSound=GameAudio.Loop(name,AudioKind.Sfx,.7f,.05f,false,()=>this!=null?transform.position:Vector3.zero,3f,30f);
+                }
+            }
+            if(!arrived&&into>=moveSeconds){arrived=true;GameAudio.PlayAt("sfx_s2_z2_move_end",transform.position,.7f,1f,null,3f,30f);}
+        }
+        void OnDisable(){moveSound?.Stop(.1f);moveSound=null;}
         void SnapToOrigin(){GetComponent<Rigidbody>().position=originPos;transform.SetPositionAndRotation(originPos,originRot);}
         void ApplyFade(bool force)
         {

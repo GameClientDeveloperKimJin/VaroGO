@@ -14,12 +14,13 @@ namespace VaroGO.Client
         public int RoomA, RoomB;    // 판정상 지금 방
         public int PrevA, PrevB;    // 직전 방
         public int Entered;         // 입구 포털로 들어간 역할 비트 (1 = 레드, 2 = 블루)
-        public int Clues;           // 읽은 단서 비트 (팀 공용, F9 기록)
+        public int Clues;           // 읽은 단서 비트 (팀 공용)
         public bool Unlocked;       // 출구 방 봉인이 풀려 출구 포털이 열렸다
         public int Portal;          // 출구 포털에 들어간 역할 비트
         public bool Cleared;        // 두 사람 모두 포털에 들어갔다
         public bool Stuck;          // 남은 열쇠로는 두 사람이 출구에 모일 수 없다 → 잠시 뒤 새 배치
-        public int WarpA, WarpB;    // 이 역할 캐릭터를 판정 방으로 옮겨야 할 때마다 1씩 증가 (입장·함정)
+        public int WarpA, WarpB;    // 이 역할 캐릭터를 판정 방으로 옮겨야 할 때마다 1씩 증가 (입장)
+        public int Collapse;        // 함정으로 천장이 무너진 횟수 (0~255 돌려 씀). 바뀌면 모든 PC가 붕괴 → 미로 안 전원 사망·부활
 
         public int Room(int actor) => actor == 0 ? RoomA : RoomB;
         public bool HasEntered(int actor) => (Entered & (1 << actor)) != 0;
@@ -27,13 +28,13 @@ namespace VaroGO.Client
         public int Warp(int actor) => actor == 0 ? WarpA : WarpB;
 
         public int PackRooms => (RoomA & 15) | ((RoomB & 15) << 4) | ((PrevA & 15) << 8) | ((PrevB & 15) << 12);
-        public int PackFlags => (Entered & 3) | (Unlocked ? 4 : 0) | ((Portal & 3) << 3) | (Cleared ? 32 : 0) | (Stuck ? 64 : 0) | ((Open & 1) << 7);
+        public int PackFlags => (Entered & 3) | (Unlocked ? 4 : 0) | ((Portal & 3) << 3) | (Cleared ? 32 : 0) | (Stuck ? 64 : 0) | ((Open & 1) << 7) | ((Collapse & 255) << 8);
         public int PackWarps => (WarpA & 0xFFFF) | ((WarpB & 0xFFFF) << 16);
 
         public void Unpack(int rooms, int flags, int warps, int keys, int spent, int clues)
         {
             RoomA = rooms & 15; RoomB = (rooms >> 4) & 15; PrevA = (rooms >> 8) & 15; PrevB = (rooms >> 12) & 15;
-            Entered = flags & 3; Unlocked = (flags & 4) != 0; Portal = (flags >> 3) & 3; Cleared = (flags & 32) != 0; Stuck = (flags & 64) != 0; Open = (flags >> 7) & 1;
+            Entered = flags & 3; Unlocked = (flags & 4) != 0; Portal = (flags >> 3) & 3; Cleared = (flags & 32) != 0; Stuck = (flags & 64) != 0; Open = (flags >> 7) & 1; Collapse = (flags >> 8) & 255;
             WarpA = warps & 0xFFFF; WarpB = (warps >> 16) & 0xFFFF;
             Keys = keys; Spent = spent; Clues = clues;
         }
@@ -78,11 +79,12 @@ namespace VaroGO.Client
 
         void ResetSnap()
         {
-            int warpA = Snap.WarpA, warpB = Snap.WarpB;
+            int warpA = Snap.WarpA, warpB = Snap.WarpB, collapse = Snap.Collapse;
             Snap.Unpack(0, 0, 0, 0, 0, 0);
             Snap.Open = RedOpenFirst ? 0 : 1;
             Snap.RoomA = Snap.PrevA = Model.Starts[0];
             Snap.RoomB = Snap.PrevB = Model.Starts[1];
+            Snap.Collapse = collapse;
             Snap.WarpA = warpA; Snap.WarpB = warpB; // 순간이동 횟수는 이어서 센다 (각 PC가 바뀐 것만 보고 옮긴다)
             nextSwitch = 0f;
         }
@@ -98,6 +100,17 @@ namespace VaroGO.Client
         public void CheckStuck()
         {
             Snap.Stuck = !Snap.Unlocked && Model.Solve(Snap.RoomA, Snap.RoomB, Snap.Open, Snap.Keys, Snap.Spent, false) == null;
+        }
+
+        // 함정 (사용자 결정 2026-12-12): 미로 전체 천장이 무너지고, 들어와 있는 사람 모두 자기 시작 방에서 부활한다.
+        // 배치·주운 열쇠·열린 색·단서는 그대로. 시작 방에서 다시 모일 수 없으면 막힘 → 새 배치.
+        // 출구 봉인이 이미 풀렸으면 문을 더 바꿀 수 없으므로 출구 방에서 부활한다 (갇힘 방지).
+        void CollapseAll()
+        {
+            if (Snap.HasEntered(0)) Snap.RoomA = Snap.PrevA = Snap.Unlocked ? Model.Exit : Model.Starts[0];
+            if (Snap.HasEntered(1)) Snap.RoomB = Snap.PrevB = Snap.Unlocked ? Model.Exit : Model.Starts[1];
+            Snap.Collapse = (Snap.Collapse + 1) & 255;
+            CheckStuck();
         }
 
         void Warp(int actor) { if (actor == 0) Snap.WarpA++; else Snap.WarpB++; }
@@ -136,8 +149,8 @@ namespace VaroGO.Client
                 {
                     if (index < 0 || index >= DoorMazeModel.Rooms || index == room) return false;
                     int edge = Model.Edge(room, index);
-                    if (edge < 0 || Model.Color[edge] != s.Open) return false;
-                    if (Model.Trap[index]) { Warp(actor); return true; } // 함정: 들어간 사람만 직전(지금) 방으로
+                    if (edge < 0 || !Model.Passable(edge, s.Open)) return false;
+                    if (Model.Trap[index]) { CollapseAll(); return true; }
                     if (actor == 0) { s.PrevA = room; s.RoomA = index; } else { s.PrevB = room; s.RoomB = index; }
                     return true;
                 }
@@ -145,6 +158,7 @@ namespace VaroGO.Client
                 {
                     if (s.Stuck || s.Unlocked || index < 0 || index >= DoorMazeModel.Edges) return false;
                     if (Model.Color[index] < 0 || Model.Color[index] == s.Open || s.Inventory <= 0 || now < nextSwitch) return false;
+                    if (!Model.CanUnlock(index, actor)) return false; // 자기 색 문만 열 수 있다
                     if (Model.From[index] != room && Model.To[index] != room) return false;
                     if (DoorwayBlocked != null && DoorwayBlocked(s.Open)) return false;
                     s.Spent++;

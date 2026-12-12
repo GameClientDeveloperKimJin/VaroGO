@@ -153,10 +153,12 @@ namespace VaroGO.Client.UI
             PlayerInputReader.PauseOpen = true;
             Cursor.lockState = CursorLockMode.None;
             ShowPage(Page.Pause);
+            SystemAudio.Once("ui_com_pause_open", 0.8f);
         }
 
         void Close()
         {
+            SystemAudio.Once("ui_com_pause_close", 0.8f);
             ShowPage(Page.Closed);
             PlayerInputReader.PauseOpen = false;
             standalone = false;
