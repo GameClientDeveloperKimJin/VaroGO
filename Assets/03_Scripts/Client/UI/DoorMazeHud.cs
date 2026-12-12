@@ -66,6 +66,11 @@ namespace VaroGO.Client
         Image readImage, mapImage, markImage;
         Material outlined; // 어두운 패널용 검은 외곽선 글자
         float noticeUntil;
+        // 관전 화면용 사본: watched가 있으면 그 플레이어 시점을 watchedCamera 영역에 그린다
+        PlayerController watched;
+        Camera watchedCamera;
+        readonly System.Collections.Generic.Dictionary<PlayerController, DoorMazeHud> spectatorHuds = new System.Collections.Generic.Dictionary<PlayerController, DoorMazeHud>();
+        Canvas rootCanvas;
 
         void Awake()
         {
@@ -79,7 +84,32 @@ namespace VaroGO.Client
 
         void OnEnable() { if (maze != null) maze.Notice += ShowNotice; }
         void OnDisable() { if (maze != null) maze.Notice -= ShowNotice; }
-        void OnDestroy() { if (outlined != null) Destroy(outlined); }
+        void OnDestroy()
+        {
+            if (outlined != null) Destroy(outlined);
+            foreach (var h in spectatorHuds.Values) if (h != null) Destroy(h.gameObject);
+        }
+
+        // 관전자 PC: 원본 화면은 숨기고, 보고 있는 플레이어마다 사본을 하나씩 만든다
+        void UpdateSpectatorHuds()
+        {
+            bool spectator = TeamView.SpectatorView;
+            if (rootCanvas.enabled == spectator) rootCanvas.enabled = !spectator;
+            if (!spectator && spectatorHuds.Count == 0) return;
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null || !p.SpectatorViewed) continue;
+                if (spectatorHuds.TryGetValue(p, out var old) && old != null && old.watchedCamera == p.SpectatorCamera) continue;
+                if (old != null) Destroy(old.gameObject);
+                var copy = Instantiate(gameObject, transform.parent).GetComponent<DoorMazeHud>();
+                copy.name = name + " (관전 " + p.Role + ")";
+                copy.watched = p;
+                copy.watchedCamera = p.SpectatorCamera;
+                copy.rootCanvas.enabled = true;
+                SpectatorCanvas.Attach(copy.gameObject, p.SpectatorCamera);
+                spectatorHuds[p] = copy;
+            }
+        }
 
         void ShowNotice(string msg)
         {
@@ -89,18 +119,33 @@ namespace VaroGO.Client
 
         void LateUpdate()
         {
+            bool copy = watchedCamera != null;
+            if (copy && (watched == null || !watched.SpectatorViewed)) { Destroy(gameObject); return; }
+            if (!copy) UpdateSpectatorHuds();
+
             var st = maze != null ? maze.State : null;
-            bool inZone = st != null && st.Ready && maze.ViewerInZone && maze.View != null;
+            var look = new DoorMaze.ViewerLook();
+            if (copy && maze != null) look = maze.LookFor(watched);
+            else if (maze != null)
+                look = new DoorMaze.ViewerLook { inZone = maze.ViewerInZone, inMaze = maze.ViewerInMaze, kind = maze.FocusKind, index = maze.FocusIndex, block = maze.FocusBlock };
+            var readingKind = maze != null ? maze.ReadingKind : DoorMaze.Target.None;
+            int readingIndex = maze != null ? maze.ReadingIndex : -1;
+            if (copy)
+            {
+                readingKind = watched.MazeReading == 0 ? DoorMaze.Target.None : (DoorMaze.Target)(watched.MazeReading >> 8);
+                readingIndex = (watched.MazeReading & 0xff) - 1;
+            }
+            bool inZone = st != null && st.Ready && look.inZone && maze.View != null;
             var s = inZone ? st.Snap : null;
 
             // 알림. 막힌 동안에는 "미로 실패!"를 계속 띄우고 바로 밑에 남은 초를 보여준다
             bool stuck = inZone && s.Stuck;
-            Show(notice, Time.time < noticeUntil || (stuck && noticeText.text.Length > 0));
+            Show(notice, (!copy || inZone) && (Time.time < noticeUntil || (stuck && noticeText.text.Length > 0)));
             Show(countdown, stuck);
             if (stuck) SetText(countdownText, Mathf.CeilToInt(st.StuckRemaining) + "초 뒤 새 미로");
 
             // 위: 열쇠·열린 색
-            bool showStatus = inZone && (maze.ViewerInMaze || s.Entered != 0);
+            bool showStatus = inZone && (look.inMaze || s.Entered != 0);
             Show(status, showStatus);
             if (showStatus)
             {
@@ -110,7 +155,7 @@ namespace VaroGO.Client
 
             // 아래: E 안내
             string label = null; bool key = false;
-            if (inZone) Label(maze.FocusKind, maze.FocusIndex, maze.FocusBlock, out label, out key);
+            if (inZone) Label(look.kind, look.index, look.block, readingKind, readingIndex, out label, out key);
             bool on = label != null;
             Show(prompt, on);
             if (on)
@@ -120,12 +165,12 @@ namespace VaroGO.Client
             }
 
             // 가운데: 읽기 창
-            bool read = inZone && maze.ReadingKind != DoorMaze.Target.None;
+            bool read = inZone && readingKind != DoorMaze.Target.None;
             Show(reading, read);
-            if (read) FillReading();
+            if (read) FillReading(readingKind, readingIndex);
         }
 
-        void Label(DoorMaze.Target kind, int index, DoorMaze.Block block, out string label, out bool key)
+        void Label(DoorMaze.Target kind, int index, DoorMaze.Block block, DoorMaze.Target readingKind, int readingIndex, out string label, out bool key)
         {
             label = null; key = true;
             switch (kind)
@@ -136,9 +181,9 @@ namespace VaroGO.Client
                     else label = "미로로 들어가기";
                     break;
                 case DoorMaze.Target.Key: label = "열쇠 줍기"; break;
-                case DoorMaze.Target.Clue: label = maze.ReadingKind == kind && maze.ReadingIndex == index ? "닫기" : "조사하기"; break;
-                case DoorMaze.Target.Remains: label = maze.ReadingKind == kind && maze.ReadingIndex == index ? "닫기" : (index == 0 ? "낡은 지도와 일기 보기" : "낡은 지도와 벽화 보기"); break;
-                case DoorMaze.Target.Owl: label = maze.ReadingKind == kind && maze.ReadingIndex == index ? "닫기" : "조사하기"; break;
+                case DoorMaze.Target.Clue: label = readingKind == kind && readingIndex == index ? "닫기" : "조사하기"; break;
+                case DoorMaze.Target.Remains: label = readingKind == kind && readingIndex == index ? "닫기" : (index == 0 ? "낡은 지도와 일기 보기" : "낡은 지도와 벽화 보기"); break;
+                case DoorMaze.Target.Owl: label = readingKind == kind && readingIndex == index ? "닫기" : "조사하기"; break;
                 case DoorMaze.Target.Seal:
                     label = block == DoorMaze.Block.None ? "봉인 풀기" : "조사하기";
                     break;
@@ -155,10 +200,9 @@ namespace VaroGO.Client
             }
         }
 
-        void FillReading()
+        void FillReading(DoorMaze.Target kind, int i)
         {
-            int i = maze.ReadingIndex;
-            bool map = maze.ReadingKind == DoorMaze.Target.Remains;
+            bool map = kind == DoorMaze.Target.Remains;
             Show(mapImage.rectTransform, map);
             if (map)
             {
@@ -172,7 +216,7 @@ namespace VaroGO.Client
                 Show(markImage.rectTransform, room >= 0);
                 if (room >= 0) markImage.rectTransform.anchoredPosition = new Vector2(14f + 60f * (room % 4), -(14f + 60f * (room / 4)));
             }
-            else if (maze.ReadingKind == DoorMaze.Target.Owl)
+            else if (kind == DoorMaze.Target.Owl)
             {
                 Page(owlPanel, new Vector2(900f, 300f), new Rect(270f, 70f, 580f, 160f), OwlColor, true, TextAlignmentOptions.Center);
                 SetText(readBody, DoorMazeNorthLandmarks.Hint.Replace(". ", ".\n")); // 문장마다 한 줄
@@ -209,6 +253,9 @@ namespace VaroGO.Client
             if (font == null) font = TMP_Settings.defaultFontAsset;
             var canvas = GetComponent<Canvas>();
             if (canvas == null) canvas = gameObject.AddComponent<Canvas>();
+            rootCanvas = canvas;
+            // 관전 사본은 원본이 만든 화면 조각까지 복제된다 → 지우고 새로 만든다
+            for (int i = transform.childCount - 1; i >= 0; i--) DestroyImmediate(transform.GetChild(i).gameObject);
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = sortingOrder;
             var scaler = GetComponent<CanvasScaler>();

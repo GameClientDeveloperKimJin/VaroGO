@@ -39,6 +39,9 @@ namespace VaroGO.Net
         // CamYaw = HorizontalAxis(도, -180~180), CamPitch = VerticalAxis(도, Sphere 궤도라 -10~45)
         [Networked] public float CamYaw { get; set; }
         [Networked] public float CamPitch { get; set; }
+        // 관전 멀티뷰(2026-12-13): 내 화면에만 뜨는 수정구 탑뷰·미로 읽기 창을 관전자도 보게
+        [Networked] public NetworkBool TopViewing { get; set; }
+        [Networked] public int MazeReading { get; set; }
 
         /// <summary>스폰될 때(로컬·원격 모두). 관전자 멀티뷰가 늦게 들어와도 붙을 수 있게 All과 같이 본다.</summary>
         public static event System.Action<NetPlayer> PlayerSpawned;
@@ -137,6 +140,8 @@ namespace VaroGO.Net
                 Dead = controller.IsDead;
                 Stunned = controller.IsStunnedLocal;
                 MushroomJumpCount = controller.MushroomJumpCount;
+                TopViewing = controller.TopViewing;
+                MazeReading = controller.MazeReading;
             }
             if (localOrbit != null)
             {
@@ -154,6 +159,8 @@ namespace VaroGO.Net
             controller.SetRemoteLifeState(Bound, Hanging, Carrying, Dead);
             controller.SetRemoteStunned(Stunned);
             controller.SetRemoteMushroomJumps(MushroomJumpCount);
+            controller.TopViewing = TopViewing;
+            controller.MazeReading = MazeReading;
         }
 
         // 순간이동은 틱 안에서 다시 적용한다.

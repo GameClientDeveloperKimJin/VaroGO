@@ -308,19 +308,21 @@ namespace VaroGO.Client
         // ---- 탑뷰 표시 (TopViewConsole이 켠다) ----
         // viewerRole: 탑뷰를 보는 사람의 역할 (None이면 이 PC의 로컬 역할). 온라인은 PC마다 로컬이 한 명이라 같고,
         // 한 에디터 2인 테스트에서 블루가 볼 때도 블루 칸이 보이게 한다.
-        public void SetHintsVisible(bool on, PlayerRole viewerRole = PlayerRole.None)
+        public void SetHintsVisible(bool on, PlayerRole viewerRole = PlayerRole.None, bool bothColors = false)
         {
+            hintBoth = bothColors;
             hintsOn = on;
             hintRole = viewerRole;
             RefreshHints();
         }
         PlayerRole hintRole = PlayerRole.None;
+        bool hintBoth; // 관전: 두 사람이 동시에 탑뷰를 볼 때
 
         void RefreshHints()
         {
             if (tiles == null) return;
             var role = hintRole != PlayerRole.None ? hintRole : SwitchStates.LocalRole;
-            bool all = MagicVisibility.DebugShowAll;
+            bool all = MagicVisibility.DebugShowAll || hintBoth;
             long layout = Layout;
             int broken = Broken;
             for (int i = 0; i < TileCount; i++)

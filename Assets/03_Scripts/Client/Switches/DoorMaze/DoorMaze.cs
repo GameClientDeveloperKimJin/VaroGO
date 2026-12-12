@@ -751,15 +751,10 @@ namespace VaroGO.Client
         {
             var v = Viewer();
             ViewerActor = v != null ? Actor(v.Role) : -1;
-            var s = st.Snap;
-            ViewerInMaze = v != null && !clearing && !s.Cleared && InMaze(v.transform.position, out _, out _);
-            ViewerInZone = v != null && !clearing && !s.Cleared && (ViewerInMaze || InForecourt(v.transform.position));
-            FocusKind = Target.None; FocusIndex = -1; FocusBlock = Block.None;
-            if (ViewerInZone && ViewerActor >= 0 && !v.IsDead && !collapsing)
-            {
-                FindTarget(v, ViewerActor, st, out var kind, out int index, out var block);
-                FocusKind = kind; FocusIndex = index; FocusBlock = block;
-            }
+            var look = LookFor(v);
+            ViewerInMaze = look.inMaze;
+            ViewerInZone = look.inZone;
+            FocusKind = look.kind; FocusIndex = look.index; FocusBlock = look.block;
             // 읽는 중인 판에서 멀어지면 닫는다
             if (ReadingKind != Target.None)
             {
@@ -768,6 +763,30 @@ namespace VaroGO.Client
                 if (v == null || at == null || !at.gameObject.activeInHierarchy || Flat(v.transform.position, at.position) > interactRange + 1.5f)
                 { ReadingKind = Target.None; ReadingIndex = -1; }
             }
+            if (v != null) v.MazeReading = ReadingKind == Target.None ? 0 : ((int)ReadingKind << 8) | (ReadingIndex + 1);
+        }
+
+        /// <summary>한 플레이어 시점의 안내 상태 (안내 화면이 쓴다. 관전 화면은 보고 있는 플레이어로 부른다)</summary>
+        public struct ViewerLook
+        {
+            public bool inZone, inMaze;
+            public Target kind;
+            public int index;
+            public Block block;
+        }
+
+        public ViewerLook LookFor(PlayerController v)
+        {
+            var look = new ViewerLook { kind = Target.None, index = -1, block = Block.None };
+            var st = State;
+            if (v == null || st == null || !st.Ready || view == null) return look;
+            var s = st.Snap;
+            look.inMaze = !clearing && !s.Cleared && InMaze(v.transform.position, out _, out _);
+            look.inZone = !clearing && !s.Cleared && (look.inMaze || InForecourt(v.transform.position));
+            int actor = Actor(v.Role);
+            if (look.inZone && actor >= 0 && !v.IsDead && !collapsing)
+                FindTarget(v, actor, st, out look.kind, out look.index, out look.block);
+            return look;
         }
 
         // 부엉이 석상 (씬에만 있을 수 있다 — 없으면 null)

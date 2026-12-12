@@ -1,6 +1,7 @@
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using VaroGO.Shared;
 
 namespace VaroGO.Client
 {
@@ -87,6 +88,7 @@ namespace VaroGO.Client
         void OnDisable()
         {
             Close();
+            StopSpectate();
             SetInRange(null);
             // 내가 건 가로채기가 아직 맨 앞일 때만 되돌린다 (그 뒤에 다른 것이 걸었으면 그대로 둔다)
             if (blendHooked && CinemachineCore.GetBlendOverride == myBlendOverride)
@@ -161,6 +163,7 @@ namespace VaroGO.Client
         void Open(PlayerController player)
         {
             viewer = player;
+            viewer.TopViewing = true;
             openedFrame = Time.frameCount;
             wasHeld = true; // 켤 때 누른 키를 떼기 전까지는 끄지 않는다
             riseStartedAt = Time.time;
@@ -197,6 +200,7 @@ namespace VaroGO.Client
             if (viewer == null) return;
             GameAudio.Play2D("sfx_s2_topview_off", 0.8f);
             viewer.InputLocked = false;
+            viewer.TopViewing = false;
             // 컷으로 돌아온 플레이어 카메라가 예전 자리에서 미끄러져 오지 않게 (GlassBridge.ReleaseCamera와 같은 방식)
             var playerCam = viewer.GetComponentInChildren<CinemachineCamera>(true);
             if (playerCam != null) playerCam.PreviousStateIsValid = false;
@@ -215,8 +219,114 @@ namespace VaroGO.Client
             if (bridge != null) bridge.SetHintsVisible(false);
         }
 
+        // ---- 관전 멀티뷰 ----
+        // 탑뷰를 보는 플레이어 쪽 관전 카메라에만 탑뷰 카메라를 연결한다(출력 채널: A = 01, B = 02).
+        // 천장은 상대 팀 전용 레이어(VisRed/VisBlue)로 옮겨 숨긴다 → 보는 쪽 카메라 마스크에서만 빠지고 다른 쪽 화면은 그대로
+        // (카메라가 그릴 때 렌더러를 껐다 켜는 방식은 GPU Resident Drawer에서 반영되지 않을 수 있다)
+        int[] spectateLayers;
+        bool[] spectateEnabled;
+        OutputChannels spectateChannels, originalChannel;
+        bool spectating;
+        PlayerRole spectateRole;
+        bool spectateBoth;
+
+        void UpdateSpectate()
+        {
+            OutputChannels channels = 0;
+            var role = PlayerRole.None;
+            int count = 0;
+            if (TeamView.SpectatorView)
+                foreach (var p in PlayerController.All)
+                {
+                    if (p == null || !p.SpectatorViewed || !p.TopViewing || !StillInRange(p)) continue;
+                    channels |= p.Role == PlayerRole.A_Red ? OutputChannels.Channel01 : OutputChannels.Channel02;
+                    role = p.Role;
+                    count++;
+                }
+            if (count == 0 || topCamera == null) { StopSpectate(); return; }
+
+            if (!spectating)
+            {
+                spectating = true;
+                originalChannel = topCamera.OutputChannel;
+                spectateChannels = 0;
+                riseStartedAt = Time.time;
+                SaveCeiling();
+            }
+            PlaceCamera();
+            bool both = count > 1;
+            if (spectateChannels != channels || spectateRole != role || spectateBoth != both)
+            {
+                spectateChannels = channels;
+                spectateRole = role;
+                spectateBoth = both;
+                topCamera.OutputChannel = channels;
+                topCamera.PreviousStateIsValid = false;
+                topCamera.enabled = true;
+                if (bridge != null) bridge.SetHintsVisible(true, role, both);
+                HideCeiling(role, both);
+            }
+        }
+
+        void StopSpectate()
+        {
+            if (!spectating) return;
+            spectating = false;
+            RestoreCeiling();
+            spectateRole = PlayerRole.None;
+            if (topCamera != null)
+            {
+                topCamera.enabled = false;
+                topCamera.OutputChannel = originalChannel;
+                if (cameraEndKnown) topCamera.transform.SetPositionAndRotation(cameraEnd, cameraEndRot);
+            }
+            if (bridge != null) bridge.SetHintsVisible(false);
+        }
+
+        void SaveCeiling()
+        {
+            int n = hideWhileViewing != null ? hideWhileViewing.Length : 0;
+            spectateLayers = new int[n];
+            spectateEnabled = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                var r = hideWhileViewing[i];
+                if (r == null) continue;
+                spectateLayers[i] = r.gameObject.layer;
+                spectateEnabled[i] = r.enabled;
+            }
+        }
+
+        // viewerRole 카메라에서만 숨긴다. 둘 다 보는 중이거나 팀 레이어가 없으면 그냥 끈다
+        void HideCeiling(PlayerRole viewerRole, bool both)
+        {
+            int layer = viewerRole == PlayerRole.A_Red ? TeamView.BlueLayer : TeamView.RedLayer;
+            bool byLayer = !both && TeamView.Available;
+            for (int i = 0; i < spectateLayers.Length; i++)
+            {
+                var r = hideWhileViewing[i];
+                if (r == null) continue;
+                r.gameObject.layer = byLayer ? layer : spectateLayers[i];
+                r.enabled = byLayer && spectateEnabled[i];
+            }
+        }
+
+        void RestoreCeiling()
+        {
+            if (spectateLayers == null) return;
+            for (int i = 0; i < spectateLayers.Length; i++)
+            {
+                var r = hideWhileViewing[i];
+                if (r == null) continue;
+                r.gameObject.layer = spectateLayers[i];
+                r.enabled = spectateEnabled[i];
+            }
+            spectateLayers = null;
+        }
+
         void Update()
         {
+            UpdateSpectate();
             // 순간이동(추락 복귀·디버그 move 등)으로 범위를 벗어나면 OnTriggerExit가 오지 않는다 → 직접 거리로 확인
             if (inRange != null && viewer == null && !StillInRange(inRange)) SetInRange(null);
             if (inRange != null && viewer == null) InteractPrompt.Show(inRange, PromptPoint(), promptLabel);

@@ -217,6 +217,12 @@ MonoBehaviour:
   fadeInTime: 0.6
   fadeOutTime: 0.8
   solidWhenHidden: 0
+  holdWhileStood: 1
+  standHeight: 3
+  stoneHolds: 1
+  stoneHeight: 1
+  refreshInterval: 0.5
+  leaveGrace: 0.15
   renderers: []
   colliders: []
 --- !u!65 &3417647461106680572
