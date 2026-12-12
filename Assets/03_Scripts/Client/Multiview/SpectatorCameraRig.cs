@@ -33,6 +33,7 @@ namespace VaroGO.Client.Multiview
         OutputChannels rigOriginalChannel;
         float yaw, pitch;
         Vector3 lastPos;
+        PlayerController viewed; // 구출 화면을 띄운 플레이어
 
         public void Init(Camera cam, PlayerRole role, OutputChannels outputChannel)
         {
@@ -70,6 +71,8 @@ namespace VaroGO.Client.Multiview
             yaw = p.CamYaw;
             pitch = p.CamPitch;
             Snap();
+            viewed = p.GetComponentInChildren<PlayerController>(true);
+            if (viewed != null) viewed.SetSpectatorView(Cam);
             Debug.Log($"[Multiview] {Role} 카메라 → {p.name}");
         }
 
@@ -81,6 +84,8 @@ namespace VaroGO.Client.Multiview
                 if (vcam != null) vcam.OutputChannel = rigOriginalChannel;
                 rigObject.SetActive(false);
             }
+            if (viewed != null) viewed.SetSpectatorView(null);
+            viewed = null;
             rigObject = null; vcam = null; orbit = null; Target = null;
         }
 

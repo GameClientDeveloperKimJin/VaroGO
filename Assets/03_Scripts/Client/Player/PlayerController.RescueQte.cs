@@ -291,11 +291,49 @@ namespace VaroGO.Client
 
         bool hasRescuePromptUi, hasThornPromptUi;
 
+        // ---------- 관전 화면 (멀티뷰) ----------
+
+        /// <summary>관전자 PC에서 이 플레이어 시점의 화면을 그리는 중. 구출 화면은 내 캐릭터가 아니어도 값을 읽는다</summary>
+        public bool SpectatorViewed { get; private set; }
+        readonly System.Collections.Generic.List<GameObject> spectatorUis = new System.Collections.Generic.List<GameObject>();
+
+        /// <summary>관전자 PC: 이 플레이어 시점의 구출 화면(QTE 4종·가시 묶임)을 그 카메라 영역에 띄운다. null이면 지운다</summary>
+        public void SetSpectatorView(Camera cam)
+        {
+            foreach (var go in spectatorUis) if (go != null) Destroy(go);
+            spectatorUis.Clear();
+            SpectatorViewed = cam != null;
+            if (cam == null || tuning == null) return;
+            if (tuning.rescueQteUis != null)
+                for (int i = 0; i < tuning.rescueQteUis.Length; i++)
+                {
+                    var prefab = tuning.rescueQteUis[i];
+                    if (prefab == null) continue;
+                    var go = Instantiate(prefab);
+                    go.name = prefab.name + " (관전 " + name + ")";
+                    var ui = go.GetComponent<RescueQteUIBase>();
+                    if (ui != null) { ui.Bind(this, i + 1); ui.BindSpectator(cam); }
+                    SpectatorCanvas.Attach(go, cam);
+                    spectatorUis.Add(go);
+                }
+            if (tuning.thornPromptUi != null)
+            {
+                var go = Instantiate(tuning.thornPromptUi);
+                go.name = tuning.thornPromptUi.name + " (관전 " + name + ")";
+                var prompt = go.GetComponent<ThornRescuePromptUI>();
+                if (prompt != null) prompt.Bind(this);
+                SpectatorCanvas.Attach(go, cam);
+                spectatorUis.Add(go);
+            }
+        }
+
         // 가시 묶임 안내 (ThornRescuePromptUI): 0 숨김, 1 내가 묶임 "동료를 기다려요", 2 묶인 동료 옆 "가시 풀기 [A]⇄[D]"
         public int ThornPromptMode
         {
             get
             {
+                // 관전 화면: 묶인 쪽 안내만 (연타 수는 동기화되지 않는다)
+                if (SpectatorViewed) return !dead && IsBound && !TryGetRescueQteView(out _) ? 1 : 0;
                 if (!IsLocal || dead || PlayerInputReader.Blocked || PlayerInputReader.MenuOpen || PlayerInputReader.PauseOpen) return 0;
                 if (TryGetRescueQteView(out _)) return 0;
                 return bound ? 1 : rescuing ? 2 : 0;
@@ -360,12 +398,14 @@ namespace VaroGO.Client
         {
             foreach (var go in qteUis) if (go != null) Destroy(go);
             qteUis.Clear();
+            foreach (var go in spectatorUis) if (go != null) Destroy(go);
+            spectatorUis.Clear();
         }
 
         public bool TryGetRescueQteView(out RescueQteView v)
         {
             v = default;
-            if (!IsLocal || dead) return false;
+            if ((!IsLocal && !SpectatorViewed) || dead) return false;
             IRescueQteState s = null;
             bool hanger = false;
             var own = QteState;

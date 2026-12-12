@@ -113,7 +113,7 @@ namespace VaroGO.Client
             float live = Mathf.Clamp01(waiting ? 0f : t);
 
             // 위치: 각 캐릭터 옆
-            var cam = cameraOverride != null ? cameraOverride : Camera.main;
+            var cam = cameraOverride != null ? cameraOverride : ViewCamera;
             Place(mine, cam, v.MyPos, v.PartnerPos);
             Place(partner, cam, v.PartnerPos, v.MyPos);
 
@@ -149,7 +149,7 @@ namespace VaroGO.Client
 
         void Place(Gauge g, Camera cam, Vector3 body, Vector3 other)
         {
-            Vector2 screen = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            Vector2 screen = ViewArea.center;
             float side = 1f;
             if (cam != null)
             {

@@ -161,9 +161,13 @@ namespace VaroGO.Client.Ambient
         void Update()
         {
             if (cave == null) return;
-            var cam = Camera.main;
+            // 관전 멀티뷰는 카메라가 둘이다. Camera.main은 B만 볼 때 없으므로 리그 카메라를 직접 쓴다
+            var multi = Multiview.MultiviewController.Instance;
+            var cam = multi != null && multi.RigA != null ? multi.RigA.Cam : Camera.main;
             if (cam == null) return;
             Vector3 cp = cam.transform.position;
+            var other = multi != null && multi.RigB != null ? multi.RigB.Cam : null;
+            Vector3 cp2 = other != null ? other.transform.position : cp;
 
             findTimer -= Time.deltaTime;
             if (player == null || findTimer <= 0f)
@@ -174,7 +178,7 @@ namespace VaroGO.Client.Ambient
                     if (p != null && p.IsLocal) { player = p; break; }
             }
 
-            bool inside = IsInside(cp) || (player != null && IsInside(player.transform.position));
+            bool inside = IsInside(cp) || IsInside(cp2) || (player != null && IsInside(player.transform.position));
             if (inside != active) SetActive(inside);
             if (!active) return;
 
@@ -206,7 +210,7 @@ namespace VaroGO.Client.Ambient
                     b.root.rotation = Quaternion.Slerp(b.root.rotation, look * Quaternion.Euler(0f, 0f, -bank), 1f - Mathf.Exp(-6f * dt));
                 }
 
-                bool visible = (pos - cp).sqrMagnitude < r2;
+                bool visible = (pos - cp).sqrMagnitude < r2 || (pos - cp2).sqrMagnitude < r2;
                 if (visible != b.visible)
                 {
                     b.visible = visible;

@@ -80,17 +80,19 @@ namespace VaroGO.Client
             if (!Mathf.Approximately(builtTarget, v.Target) || !Mathf.Approximately(builtWindow, v.Window)) Layout(v.Target, v.Window);
 
             // 위치: 맞잡은 손. 카메라 뒤·화면 밖이면 화면 안쪽으로
-            var cam = Camera.main;
-            Vector2 screen = new Vector2(Screen.width * 0.5f, Screen.height * 0.45f);
+            var cam = ViewCamera;
+            var area = ViewArea;
+            Vector2 screen = new Vector2(area.center.x, area.y + area.height * 0.45f);
             if (cam != null)
             {
                 Vector3 sp = cam.WorldToScreenPoint(v.Anchor);
                 if (sp.z > 0f) screen = sp;
                 float m = ringSize * 0.7f * canvas.scaleFactor;
-                screen.x = Mathf.Clamp(screen.x, m, Screen.width - m);
-                screen.y = Mathf.Clamp(screen.y, m, Screen.height - m);
+                screen.x = Mathf.Clamp(screen.x, area.xMin + m, area.xMax - m);
+                screen.y = Mathf.Clamp(screen.y, area.yMin + m, area.yMax - m);
             }
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out Vector2 local);
+            var uiCam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, uiCam, out Vector2 local);
             root.anchoredPosition = local;
 
             float t = v.Progress;

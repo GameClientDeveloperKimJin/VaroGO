@@ -21,11 +21,21 @@ namespace VaroGO.Client
             variant = v;
         }
 
+        Camera spectatorCamera; // 관전 화면이면 그 팀 카메라
+
+        public void BindSpectator(Camera cam) => spectatorCamera = cam;
+
+        // 월드 위치를 화면에 옮길 때 쓰는 카메라
+        protected Camera ViewCamera => spectatorCamera != null ? spectatorCamera : Camera.main;
+
+        // 화면에서 이 UI가 쓰는 영역 (px). 관전 분할 화면이면 그 카메라 쪽 절반
+        protected Rect ViewArea => spectatorCamera != null ? spectatorCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
+
         // 이번 프레임에 보여야 하면 true. 판정 뒤 0.9초까지 결과를 보여 준다
         protected bool TryView(out PlayerController.RescueQteView v)
         {
             v = default;
-            bool on = owner != null && owner.IsLocal && owner.TryGetRescueQteView(out v) && v.Variant == variant;
+            bool on = owner != null && (owner.IsLocal || owner.SpectatorViewed) && owner.TryGetRescueQteView(out v) && v.Variant == variant;
             if (on && v.Outcome != 0 && v.OutcomeAge > 0.9f) on = false;
             return on;
         }

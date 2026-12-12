@@ -185,7 +185,7 @@ namespace VaroGO.Client
             if (guiding) { StepGuide(); return; }
             if (gone) return;
 
-            var me = LocalPlayer();
+            var me = Viewer(transform.position);
             if (me != null)
             {
                 float d = Vector3.Distance(me.transform.position, transform.position);
@@ -459,11 +459,19 @@ namespace VaroGO.Client
             audioSource.PlayOneShot(cry);
         }
 
-        static PlayerController LocalPlayer()
+        // 내 캐릭터. 관전 멀티뷰(내 캐릭터 없음)면 가장 가까운 플레이어 기준으로 드러난다
+        static PlayerController Viewer(Vector3 at)
         {
             var all = PlayerController.All;
-            for (int i = 0; i < all.Count; i++) if (all[i].IsLocal) return all[i];
-            return null;
+            PlayerController near = null;
+            float best = float.MaxValue;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].IsLocal) return all[i];
+                float d = (all[i].transform.position - at).sqrMagnitude;
+                if (d < best) { best = d; near = all[i]; }
+            }
+            return TeamView.SpectatorView ? near : null;
         }
 
         void OnDrawGizmosSelected()

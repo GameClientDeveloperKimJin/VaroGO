@@ -108,7 +108,7 @@ namespace VaroGO.Client
             else if (mode != 0) lingerUntil = -1f;
             bool on = mode != 0;
             if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
-            pipRoot.gameObject.SetActive(on && !stunShown); // 기절은 연타가 아니라 파트너가 E로 깨운다 → 점 숨김
+            pipRoot.gameObject.SetActive(on && !stunShown && !(owner != null && owner.SpectatorViewed)); // 기절은 연타가 아니라 파트너가 E로 깨운다 → 점 숨김
             if (on) UpdateMash(mode);
         }
 
