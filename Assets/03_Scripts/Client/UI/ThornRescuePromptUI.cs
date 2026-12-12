@@ -7,7 +7,7 @@ namespace VaroGO.Client
 {
     /// <summary>
     /// 가시 넝쿨에 묶였을 때 안내 (2026-11-30, 예전 "묶였어요! ... (0/10)" 대체). 구출 안내(UI_RescuePrompt)와 같은 알약.
-    ///   묶인 사람 화면:    [가시] 동료를 기다려요
+    ///   묶인 사람 화면:    [가시] 동료를 기다려요   (기절이면 아이콘 [별], 연타 점 없음)
     ///   구하러 온 사람 화면: [가시] 가시 풀기 [A] ⇄ [D]   (묶인 동료 가까이 갔을 때, 풀리면 숨김)
     /// 숫자(0/10)는 보여주지 않는다. PlayerController가 로컬 플레이어마다 하나 만든다 (PlayerTuning.thornPromptUi).
     /// </summary>
@@ -16,6 +16,8 @@ namespace VaroGO.Client
         [SerializeField] TMP_FontAsset font;
         [SerializeField] Sprite pillSprite;
         [SerializeField] Sprite iconSprite;
+        [Tooltip("기절(불화살·롤러)했을 때 아이콘. 비우면 가시 아이콘")]
+        [SerializeField] Sprite stunIconSprite;
         [SerializeField] Sprite keySprite;
         [SerializeField] string boundLabel = "동료를 기다려요";
         [SerializeField] string rescuerLabel = "가시 풀기";
@@ -51,6 +53,8 @@ namespace VaroGO.Client
         PlayerController owner;
         RectTransform root, pipRoot;
         TMP_Text label;
+        Image iconImg;
+        bool stunShown; // 기절 안내 중 (풀린 뒤 남겨 두는 동안에도 유지)
         GameObject[] rescuerParts;
         Image keyAImg, keyDImg;
         readonly System.Collections.Generic.List<Image> pips = new System.Collections.Generic.List<Image>();
@@ -81,6 +85,12 @@ namespace VaroGO.Client
                 lastCount = owner.RescueProgressCount;
                 pressAt = -10f;
             }
+            if (mode != 0)
+            {
+                stunShown = mode == 1 && owner.IsStunned;
+                var icon = stunShown && stunIconSprite != null ? stunIconSprite : iconSprite;
+                if (iconImg.sprite != icon) iconImg.sprite = icon;
+            }
             // 풀리는 순간: 점이 전부 찬 모습을 lingerTime 동안 남겨 마지막 팝이 보이게 한다
             if (mode == 0 && shownMode > 0 && lingerUntil < 0f)
             {
@@ -98,7 +108,7 @@ namespace VaroGO.Client
             else if (mode != 0) lingerUntil = -1f;
             bool on = mode != 0;
             if (root.gameObject.activeSelf != on) root.gameObject.SetActive(on);
-            pipRoot.gameObject.SetActive(on);
+            pipRoot.gameObject.SetActive(on && !stunShown); // 기절은 연타가 아니라 파트너가 E로 깨운다 → 점 숨김
             if (on) UpdateMash(mode);
         }
 
@@ -309,6 +319,7 @@ namespace VaroGO.Client
             var icon = NewRect("ThornIcon", root);
             Size(icon, iconSize, iconSize);
             Img(icon, iconSprite);
+            iconImg = icon.GetComponent<Image>();
 
             var labelRt = NewRect("Label", root);
             label = Text(labelRt, boundLabel, Mathf.Round(height * 0.52f), textColor);

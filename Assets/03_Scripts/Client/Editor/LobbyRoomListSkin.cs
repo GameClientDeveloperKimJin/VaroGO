@@ -448,7 +448,7 @@ namespace VaroGO.Client.EditorTools
                 s.sizeDelta = new Vector2(92f, 92f);
                 var img = Img(s, "UI_Lobby_CodeSlot"); img.type = Image.Type.Simple; img.raycastTarget = false;
                 var st = s.Find("SlotText").GetComponent<TMP_Text>();
-                Text(st, 50f, Ink, false); st.alignment = TextAlignmentOptions.Center; st.fontStyle = FontStyles.Bold;
+                Text(st, 50f, Ink, false); st.alignment = TextAlignmentOptions.Center;
                 images.GetArrayElementAtIndex(i).objectReferenceValue = img;
                 texts.GetArrayElementAtIndex(i).objectReferenceValue = st;
             }
@@ -524,7 +524,7 @@ namespace VaroGO.Client.EditorTools
             clt.text = "방 코드"; Text(clt, 26f, Ink, false); clt.alignment = TextAlignmentOptions.MidlineLeft; clt.raycastTarget = false;
             var code = (RectTransform)bar.Find("CodeText");
             Place(code, new Vector2(0f, 0.5f), new Vector2(124f, 0f), new Vector2(200f, 70f));
-            var ct = code.GetComponent<TMP_Text>(); Text(ct, 32f, Ink, false); ct.alignment = TextAlignmentOptions.MidlineLeft; ct.fontStyle = FontStyles.Bold; ct.characterSpacing = 4f;
+            var ct = code.GetComponent<TMP_Text>(); Text(ct, 32f, Ink, false); ct.alignment = TextAlignmentOptions.MidlineLeft; ct.characterSpacing = 4f;
             var copy = (RectTransform)bar.Find("CopyCodeButton");
             Place(copy, new Vector2(0f, 0.5f), new Vector2(338f, 0f), new Vector2(64f, 64f));
             PrimaryButton(copy.GetComponent<Button>(), 1f, "UI_Lobby_RoundBtn", false);

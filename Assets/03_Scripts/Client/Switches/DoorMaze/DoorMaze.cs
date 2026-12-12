@@ -273,6 +273,15 @@ namespace VaroGO.Client
             var st = State;
             if (st == null || !st.Ready) return;
             var s = st.Snap;
+            // 함정: 새 배치는 이미 정해졌지만, 천장이 덮치는 순간까지는 이전 배치를 보여 준다 (Collapse가 이어서 부른다)
+            if (seenInit && !collapsing && s.Collapse != seen.Collapse)
+            {
+                layoutHeld = true;
+                Notice?.Invoke("검은 달의 함정에 걸렸습니다!");
+                GameAudio.Play2D("sfx_s2_maze_collapse", 0.9f);
+                StartCoroutine(Collapse());
+            }
+            if (layoutHeld) return;
             bool newLayout = view == null || view.Seed != st.Seed;
             if (newLayout) view = new DoorMazeModel(st.Seed, keyCount, trapCount, redOpenFirst);
 
@@ -361,10 +370,10 @@ namespace VaroGO.Client
         {
             var s = st.Snap;
             if (!seenInit) { seen.CopyFrom(s); seenRound = st.Round; return; }
+            if (s.Collapse != seen.Collapse) return; // 함정: 안내는 Apply(시작)와 Collapse(부활 뒤)가 한다
             if (st.Round != seenRound) { Notice?.Invoke("새로운 미로를 만들었습니다."); GameAudio.Play2D("sfx_s2_maze_rearrange", 0.8f); }
             else
             {
-                if (s.Collapse != seen.Collapse) { Notice?.Invoke("검은 달의 함정에 걸렸습니다!"); GameAudio.Play2D("sfx_s2_maze_collapse", 0.9f); }
                 if (DoorMazeModel.Count(s.Keys) > DoorMazeModel.Count(seen.Keys)) { Notice?.Invoke("열쇠를 얻었습니다."); GameAudio.Play2D("ui_s2_maze_action_restored", 0.7f); }
                 if (s.Spent > seen.Spent)
                 {
@@ -396,7 +405,7 @@ namespace VaroGO.Client
             if (nearShut != null) GameAudio.PlayAt("sfx_s2_maze_door_close", nearShut.position, 0.9f, 1f, null, 5f, 40f);
         }
 
-        // 내 캐릭터 순간이동: 라운드가 바뀌면(새 배치) 미로 안에 있던 사람은 앞마당으로, 순간이동 횟수가 바뀌면 판정 방으로
+        // 내 캐릭터 순간이동: 라운드가 바뀌면(막힘 뒤 새 배치) 미로 안에 있던 사람은 앞마당으로 (함정은 CrushLocals가 죽이고 앞마당에서 부활), 순간이동 횟수가 바뀌면 판정 방으로
         void MoveOnStateChange(IDoorMazeState st)
         {
             var s = st.Snap;
@@ -405,8 +414,7 @@ namespace VaroGO.Client
                 seenInit = true; seenRound = st.Round; seenWarp[0] = s.WarpA; seenWarp[1] = s.WarpB;
                 return;
             }
-            bool newRound = st.Round != seenRound;
-            if (!newRound && s.Collapse != seen.Collapse && !collapsing) StartCoroutine(Collapse());
+            bool trapped = s.Collapse != seen.Collapse, newRound = st.Round != seenRound && !trapped;
             foreach (var p in PlayerController.All)
             {
                 if (p == null || !p.IsLocal || p.IsDead) continue;
@@ -451,6 +459,8 @@ namespace VaroGO.Client
             for (int i = 0; i < pieces.Length; i++) if (pieces[i]) pieces[i].SetPositionAndRotation(pieceHome[i], pieceHomeRot[i]);
         }
 
+        bool layoutHeld; // 함정에 걸린 뒤 천장이 덮칠 때까지 새 배치 반영을 미룬다
+
         IEnumerator Collapse()
         {
             collapsing = true;
@@ -475,7 +485,7 @@ namespace VaroGO.Client
                     pieces[i].SetPositionAndRotation(pieceHome[i] + Vector3.down * drop + shake,
                         Quaternion.Euler((r - 0.5f) * 2f * collapseTilt * k, 0f, (q - 0.5f) * 2f * collapseTilt * k) * pieceHomeRot[i]);
                 }
-                if (!crushed && t >= crushAt) { crushed = true; CollapseImpact?.Invoke(); CrushLocals(); }
+                if (!crushed && t >= crushAt) { crushed = true; CollapseImpact?.Invoke(); layoutHeld = false; Apply(); CrushLocals(); }
                 yield return null;
             }
             // 부활(화면이 어두운 때)하면 천장을 되돌린다. 구경하던 PC도 비슷한 때에 되돌린다
@@ -489,11 +499,13 @@ namespace VaroGO.Client
             RestorePieces();
             foreach (var t in tracks.Values) t.room = -1;
             collapsing = false;
+            Notice?.Invoke("새로운 미로를 만들었습니다.");
+            GameAudio.Play2D("sfx_s2_maze_rearrange", 0.8f);
         }
 
         bool crushedAny;
 
-        // 각 PC는 자기 캐릭터만: 미로 안에 있으면 죽고 판정 방(자기 시작 방)에서 부활. 가루 연출·페이드는 PlayerRespawn이 한다
+        // 각 PC는 자기 캐릭터만: 미로 안에 있으면 죽고 앞마당의 자기 입구 포털 앞에서 부활. 가루 연출·페이드는 PlayerRespawn이 한다
         void CrushLocals()
         {
             crushedAny = false;
@@ -503,8 +515,8 @@ namespace VaroGO.Client
             {
                 if (p == null || !p.IsLocal || p.IsDead || !InMaze(p.transform.position, out _, out _)) continue;
                 int actor = Actor(p.Role);
-                if (actor < 0 || !st.Snap.HasEntered(actor)) continue;
-                var at = SafePoint(st.Snap.Room(actor), actor);
+                if (actor < 0) continue;
+                var at = EntryFront(actor);
                 var respawn = p.GetComponent<PlayerRespawn>();
                 if (respawn != null) respawn.KillAndRespawnAt(at, FaceNorth);
                 if (p.IsDead) crushedAny = true;
@@ -554,7 +566,7 @@ namespace VaroGO.Client
             return false;
         }
 
-        // ---- 단서판 그림 (시제품 BuildClueArt: 태양·달 문장 + 태양 순서 또는 인물 수) ----
+        // ---- 단서판 그림 (시제품 BuildClueArt: 태양·달 문장 + 태양·달 순서 또는 인물 수) ----
         void BuildClueGlyphs()
         {
             for (int n = 0; n < clues.Length && n < view.ClueRooms.Length; n++)
@@ -579,9 +591,9 @@ namespace VaroGO.Client
                 {
                     float x = (i - (amount - 1) * 0.5f) * 0.22f; // 4개가 판 테두리 안에 들도록 (Fable 점검 2026-12-06)
                     var mark = row
-                        ? Glyph(g, new Vector3(x, -0.25f, -0.12f), new Vector3(0.21f, 0.21f, 1f), Quaternion.identity, sunMat)
+                        ? Glyph(g, new Vector3(x, -0.25f, -0.12f), new Vector3(0.21f, 0.21f, 1f), Quaternion.identity, sun ? sunMat : moonMat) // 함정 단서는 순서도 달로
                         : Glyph(g, new Vector3(x, -0.26f, -0.12f), new Vector3(0.28f, 0.28f, 1f), Quaternion.identity, personMat);
-                    mark.name = row ? "SunOrder" : "Person";
+                    mark.name = row ? (sun ? "SunOrder" : "MoonOrder") : "Person";
                 }
             }
         }
@@ -600,14 +612,14 @@ namespace VaroGO.Client
             return t;
         }
 
-        // ---- 글 (HUD가 쓴다. 기획서 문장 그대로) ----
+        // ---- 글 (HUD가 쓴다. 기획서 문장. 함정 단서의 순서는 태양 대신 검은 달, KJ 2026-12-12) ----
         public string ClueText(int n)
         {
             if (view == null || n < 0 || n >= view.ClueRooms.Length) return "";
             int amount = view.ClueAmount(n);
             string what = view.ClueIsSun(n) ? "봉인의 방을 찾으리라" : "그 방에 발을 들이지 말라";
             return view.ClueIsRow(n)
-                ? $"{amount}번째 태양이 떠오른 날, {what}."
+                ? $"{amount}번째 {(view.ClueIsSun(n) ? "태양이" : "검은 달이")} 떠오른 날, {what}."
                 : $"벽화 속 인물 {amount}명 — {what}.";
         }
 
@@ -751,7 +763,8 @@ namespace VaroGO.Client
             // 읽는 중인 판에서 멀어지면 닫는다
             if (ReadingKind != Target.None)
             {
-                var at = ReadingKind == Target.Clue ? clues[ReadingIndex] : ReadingKind == Target.Owl ? Owls.statues[ReadingIndex] : startRemains[ReadingIndex];
+                var at = ReadingKind == Target.Remains && ReadingIndex == 1 && v != null && MuralGap(v.transform.position) < Flat(v.transform.position, startRemains[1].position) ? Mural
+                    : ReadingKind == Target.Clue ? clues[ReadingIndex] : ReadingKind == Target.Owl ? Owls.statues[ReadingIndex] : startRemains[ReadingIndex];
                 if (v == null || at == null || !at.gameObject.activeInHierarchy || Flat(v.transform.position, at.position) > interactRange + 1.5f)
                 { ReadingKind = Target.None; ReadingIndex = -1; }
             }
@@ -762,6 +775,31 @@ namespace VaroGO.Client
         DoorMazeNorthLandmarks Owls
         {
             get { if (!owlsLooked) { owlsLooked = true; owls = GetComponent<DoorMazeNorthLandmarks>(); } return owls; }
+        }
+
+        // 블루 시작 방 벽화 (2026-12-12): 유골에서 6.7m 떨어진 남쪽 벽에 있어 유골 자리(startRemains)로는 닿지 않는다.
+        // 겉모습 오브젝트라 이름으로 찾는다 (startRemains[1]/_Look/Mural, Stage2PropDresser가 만든 것). 없으면 null
+        const float MuralHalfWidth = 1.4f;
+        Transform mural; bool muralLooked;
+        Transform Mural
+        {
+            get
+            {
+                if (!muralLooked)
+                {
+                    muralLooked = true;
+                    if (startRemains.Length > 1 && startRemains[1] != null) mural = startRemains[1].Find("_Look/Mural");
+                }
+                return mural;
+            }
+        }
+
+        // 벽화 판까지 남은 수평 거리 (판 너비를 뺀 값)
+        float MuralGap(Vector3 pos)
+        {
+            if (Mural == null) return float.MaxValue;
+            var d = pos - Mural.position;
+            return new Vector2(Mathf.Max(0f, Mathf.Abs(d.x) - MuralHalfWidth), d.z).magnitude;
         }
 
         static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
@@ -795,6 +833,15 @@ namespace VaroGO.Client
             for (int a = 0; a < 2; a++)
                 if (startRemains[a] != null && view.Starts[a] == room && Flat(pos, startRemains[a].position) < interactRange)
                 { kind = Target.Remains; index = a; return; }
+            // 블루 벽화: 바로 옆(3.5m)에 남쪽 문이 있어 둘 중 가까운 쪽을 고른다
+            if (Mural != null && view.Starts[1] == room)
+            {
+                float gap = MuralGap(pos), doorD = float.MaxValue;
+                for (int e = 0; e < DoorMazeModel.Edges && e < doors.Length; e++)
+                    if (doors[e] != null && view.Color[e] >= 0 && view.Color[e] != s.Open && (view.From[e] == room || view.To[e] == room))
+                        doorD = Mathf.Min(doorD, Flat(pos, doors[e].position));
+                if (gap < interactRange && gap < doorD) { kind = Target.Remains; index = 1; return; }
+            }
             // 북쪽을 보는 부엉이 석상 (봉인과 겹치는 자리에서는 가까운 쪽)
             if (Owls != null)
             {

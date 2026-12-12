@@ -13,6 +13,7 @@ namespace VaroGO.Client
         static readonly int HangingHash = Animator.StringToHash("Hanging");
         static readonly int ClimbHash = Animator.StringToHash("Climb");
         static readonly int BoundHash = Animator.StringToHash("Bound");
+        static readonly int StunnedHash = Animator.StringToHash("Stunned");
         static readonly int StruggleHash = Animator.StringToHash("Struggle");
         static readonly int CarryingHash = Animator.StringToHash("Carrying");
         static readonly int PushingHash = Animator.StringToHash("Pushing");
@@ -1627,7 +1628,10 @@ namespace VaroGO.Client
         {
             if (animator == null || animator.runtimeAnimatorController == null) return;
             SetAnimBool(HangingHash, IsHanging || ExternalHangPose);
-            SetAnimBool(BoundHash, IsBound);
+            // 기절도 내부로는 묶임이지만 애니는 따로 (가시 = Bound, 롤러·불화살 = Stunned, 2026-12-12 KJ)
+            bool stunAnim = IsStunned && !IsDead;
+            SetAnimBool(StunnedHash, stunAnim);
+            SetAnimBool(BoundHash, IsBound && !stunAnim);
             UpdateStunFx();
             SetAnimBool(StruggleHash, InSap);
             int carryPose = HeldCarryPose();

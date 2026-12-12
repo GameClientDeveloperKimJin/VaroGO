@@ -97,6 +97,20 @@ namespace VaroGO.Client
             facingLocked = true;
         }
 
+        const string StunHeadBone = "spine.005";
+        // 머리뼈 기준 정수리 방향 (C1·C2 공통, Idle 자세에서 잰 값)
+        static readonly Vector3 StunCrownAxis = new Vector3(0f, 0.22f, 0.975f);
+        const float StunCrownReach = 0.27f; // 고개를 숙인 만큼 별도 앞으로 나간다 (m)
+        Transform stunHead;
+
+        // 별 가운데: 기절하면 무릎을 꿇고 고개를 숙이므로 머리뼈를 따라간다. 머리뼈가 없으면 고정 높이
+        Vector3 StunFxPoint()
+        {
+            if (stunHead == null || !stunHead.gameObject.activeInHierarchy)
+                return transform.position + Vector3.up * tuning.stunFxHeight;
+            return stunHead.position + stunHead.rotation * StunCrownAxis * StunCrownReach + Vector3.up * tuning.stunFxHeadGap;
+        }
+
         // 머리 위 별 (모든 PC, UpdateGimmickAnimator에서)
         void UpdateStunFx()
         {
@@ -109,8 +123,7 @@ namespace VaroGO.Client
             if (stunFxInstance == null) return;
             if (stunFxInstance.activeSelf != show) stunFxInstance.SetActive(show);
             if (show)
-                stunFxInstance.transform.SetLocalPositionAndRotation(Vector3.up * tuning.stunFxHeight,
-                    Quaternion.Inverse(transform.rotation) * Quaternion.Euler(0f, Time.time * 220f, 0f)); // 몸 방향과 상관없이 빙글빙글
+                stunFxInstance.transform.SetPositionAndRotation(StunFxPoint(), Quaternion.Euler(0f, Time.time * 220f, 0f)); // 몸 방향과 상관없이 빙글빙글
         }
     }
 }

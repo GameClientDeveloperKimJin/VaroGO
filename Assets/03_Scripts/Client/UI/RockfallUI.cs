@@ -285,7 +285,6 @@ namespace VaroGO.Client
             var lbl = NewRect("Label", goPill);
             lbl.gameObject.AddComponent<LayoutElement>().preferredHeight = pillHeight;
             goLabel = Text(lbl, goText, Mathf.Round(pillHeight * 0.52f), goColor);
-            goLabel.fontStyle = FontStyles.Bold;
             goPill.gameObject.SetActive(false);
 
             // 파트너 게이지 (작게, 알약 아래)
@@ -327,7 +326,7 @@ namespace VaroGO.Client
             Text(t, "E", 46f, keyTextColor);
             var lbl = NewRect("Label", bracePill);
             lbl.gameObject.AddComponent<LayoutElement>().preferredHeight = 104f;
-            Text(lbl, braceText, 64f, dangerColor).fontStyle = FontStyles.Bold;
+            Text(lbl, braceText, 64f, dangerColor);
             bracePill.gameObject.SetActive(false);
         }
 
@@ -353,7 +352,7 @@ namespace VaroGO.Client
             Text(t, "E", 46f, keyTextColor);
             var lbl = NewRect("Label", shovePill);
             lbl.gameObject.AddComponent<LayoutElement>().preferredHeight = 104f;
-            Text(lbl, shoveText, 60f, goColor).fontStyle = FontStyles.Bold;
+            Text(lbl, shoveText, 60f, goColor);
             shovePill.gameObject.SetActive(false);
         }
 
@@ -378,7 +377,7 @@ namespace VaroGO.Client
             markRing.fillClockwise = false;
             var ex = NewRect("Mark", mark);
             Stretch(ex);
-            Text(ex, "!", 42f, textColor).fontStyle = FontStyles.Bold;
+            Text(ex, "!", 42f, textColor);
             markArrowAxis = NewRect("ArrowAxis", mark);
             markArrowAxis.sizeDelta = Vector2.zero;
             var arrow = NewRect("Arrow", markArrowAxis);

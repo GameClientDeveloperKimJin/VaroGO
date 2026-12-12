@@ -346,7 +346,6 @@ namespace VaroGO.Client
             var num = NewRect("Count", h.world);
             Stretch(num);
             h.count = Text(num, "", countSize, textColor);
-            h.count.fontStyle = FontStyles.Bold;
             h.count.outlineColor = countOutline;
             h.count.outlineWidth = 0.25f;
             h.world.gameObject.SetActive(false);
@@ -361,7 +360,7 @@ namespace VaroGO.Client
             dimg.color = new Color(1f, 0.55f, 0.2f, 0.95f);
             var ex = NewRect("Mark", h.warn);
             Stretch(ex);
-            Text(ex, "!", 40f, textColor).fontStyle = FontStyles.Bold;
+            Text(ex, "!", 40f, textColor);
             // 가장자리일 때 방향 화살표: 빈 회전 축을 돌리고, 그 안 바깥쪽에 화살표를 둔다
             h.warnArrow = NewRect("ArrowAxis", h.warn);
             h.warnArrow.sizeDelta = Vector2.zero;

@@ -246,7 +246,9 @@ namespace VaroGO.Client
         public float bothStunResetDelay = 0.8f;
         [Tooltip("기절한 동안 머리 위에 도는 별 (없으면 안 보임)")]
         public GameObject stunFx;
-        [Tooltip("별 높이 (발에서 m)")]
+        [Tooltip("별 높이 (발에서 m). 캐릭터 머리뼈를 못 찾을 때만 쓴다")]
         public float stunFxHeight = 1.95f;
+        [Tooltip("별이 머리를 따라다닐 때 높이 (m). 올리면 별이 머리에서 더 위로 뜬다")]
+        public float stunFxHeadGap = 0.62f;
     }
 }

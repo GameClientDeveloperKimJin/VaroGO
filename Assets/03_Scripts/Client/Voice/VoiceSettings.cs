@@ -10,9 +10,12 @@ namespace VaroGO.Client.Voice
     {
         const string KeyMic = "voice.micEnabled";
         const string KeyDevice = "voice.micDevice";
-        const string KeyVolume = "voice.partnerVolume";
+        const string KeyVolume = "voice.partnerVolumePercent";
+        const string KeyOldVolume = "voice.partnerVolume"; // 0~100만 되던 때의 저장값
 
-        public const int DefaultPartnerVolume = 80; // 설계서 기본값
+        // 설계서는 0~100(기본 80)이었으나 "목소리가 작다"는 유저 피드백으로 확장. 100 = 원본 크기, 초과 = 증폭
+        public const int MaxPartnerVolume = 200;
+        public const int DefaultPartnerVolume = 160;
 
         public static bool MicEnabled
         {
@@ -27,11 +30,12 @@ namespace VaroGO.Client.Voice
             set { PlayerPrefs.SetString(KeyDevice, value ?? ""); PlayerPrefs.Save(); }
         }
 
-        // 0~100
+        // 0~200 (%). 예전 저장값은 슬라이더 위치가 유지되도록 2배로 읽는다
         public static int PartnerVolume
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(KeyVolume, DefaultPartnerVolume), 0, 100);
-            set { PlayerPrefs.SetInt(KeyVolume, Mathf.Clamp(value, 0, 100)); PlayerPrefs.Save(); }
+            get => Mathf.Clamp(PlayerPrefs.GetInt(KeyVolume,
+                PlayerPrefs.GetInt(KeyOldVolume, DefaultPartnerVolume / 2) * 2), 0, MaxPartnerVolume);
+            set { PlayerPrefs.SetInt(KeyVolume, Mathf.Clamp(value, 0, MaxPartnerVolume)); PlayerPrefs.Save(); }
         }
     }
 }

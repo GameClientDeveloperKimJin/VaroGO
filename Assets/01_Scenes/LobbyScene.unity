@@ -809,11 +809,18 @@ MonoBehaviour:
   characterAnchor: {fileID: 1557070630}
   portal: {fileID: 175518926}
   portalLocalPos: {x: 0, y: 0, z: 0.9}
-  enterWalkSeconds: 0.7
+  portalCenterHeight: 1.1
+  enterChargeSeconds: 0.38
+  enterPopSeconds: 0.95
+  enterStartScale: 0.06
+  swirlFaceOffset: 0.38
   leaveSuckSeconds: 0.6
   portalScaleSeconds: 0.25
   flashIntensity: 3
   flashSeconds: 0.3
+  chargeSpin: 7
+  cameraShake: 0.06
+  portalBehindOnTransition: 1
 --- !u!114 &301938012
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1909,8 +1916,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
-  m_sharedMaterial: {fileID: -2632397469392534838, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  m_sharedMaterial: {fileID: 5173919011705305390, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -4300,11 +4307,18 @@ MonoBehaviour:
   characterAnchor: {fileID: 1259184916}
   portal: {fileID: 1015937432}
   portalLocalPos: {x: 0, y: 0, z: 0.9}
-  enterWalkSeconds: 0.7
+  portalCenterHeight: 1.1
+  enterChargeSeconds: 0.38
+  enterPopSeconds: 0.95
+  enterStartScale: 0.06
+  swirlFaceOffset: 0.38
   leaveSuckSeconds: 0.6
   portalScaleSeconds: 0.25
   flashIntensity: 3
   flashSeconds: 0.3
+  chargeSpin: 7
+  cameraShake: 0.06
+  portalBehindOnTransition: 1
 --- !u!114 &1665783621
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4605,8 +4619,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
-  m_sharedMaterial: {fileID: -2632397469392534838, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  m_sharedMaterial: {fileID: 5173919011705305390, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

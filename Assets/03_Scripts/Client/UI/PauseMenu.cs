@@ -83,7 +83,7 @@ namespace VaroGO.Client.UI
             micOffButton.onClick.AddListener(() => VoiceManager.SetMicEnabled(false));
             deviceDropdown.onValueChanged.AddListener(OnDeviceChanged);
             partnerVolumeSlider.minValue = 0f;
-            partnerVolumeSlider.maxValue = 100f;
+            partnerVolumeSlider.maxValue = VoiceSettings.MaxPartnerVolume;
             partnerVolumeSlider.wholeNumbers = true;
             partnerVolumeSlider.onValueChanged.AddListener(v => VoiceSettings.PartnerVolume = Mathf.RoundToInt(v));
 

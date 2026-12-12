@@ -8,7 +8,7 @@ namespace VaroGO.Client.Voice
     /// - 방향: Spatial Blend 1 (3D)
     /// - 벽 가림: 0.1초마다 리스너→상대 Linecast, 막히면 고음을 서서히 깎음 (AudioLowPassFilter)
     /// - 울림: 레벨에 AudioReverbZone을 놓으면 Unity가 알아서 적용 (코드 없음)
-    /// - 상대 음성 볼륨: 곡선 위에 곱함 (AudioSource.volume)
+    /// - 상대 음성 볼륨: 곡선 위에 곱함. 100%까지는 AudioSource.volume, 넘는 만큼은 VoiceGain으로 증폭
     /// </summary>
     public class VoiceSpatialAudio
     {
@@ -26,6 +26,7 @@ namespace VaroGO.Client.Voice
 
         AudioSource source;
         AudioLowPassFilter lowPass;
+        VoiceGain gain;
         float nextOcclusionTime;
         bool occluded;
 
@@ -51,7 +52,8 @@ namespace VaroGO.Client.Voice
             if (partnerAudio != source) Attach(partnerAudio);
             if (source == null) return;
 
-            source.volume = volume;
+            source.volume = Mathf.Min(volume, 1f);
+            gain.Gain = Mathf.Max(volume, 1f);
             UpdateOcclusion(listenerPos);
         }
 
@@ -69,6 +71,9 @@ namespace VaroGO.Client.Voice
             s.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Rolloff);
             s.dopplerLevel = 0f;
             s.spread = 0f;
+
+            gain = s.GetComponent<VoiceGain>();
+            if (gain == null) gain = s.gameObject.AddComponent<VoiceGain>();
 
             lowPass = s.GetComponent<AudioLowPassFilter>();
             if (lowPass == null) lowPass = s.gameObject.AddComponent<AudioLowPassFilter>();

@@ -120,6 +120,10 @@ MonoBehaviour:
   screenAnchor: {x: 0.5, y: 0}
   offset: {x: 0, y: 170}
   boxSize: {x: 900, y: 130}
+  fitToText: 1
+  minWidth: 380
+  maxHeight: 260
+  resizeSpeed: 18
   bodyFontSize: 30
   bodyPadding: {x: 44, y: 16, z: 30}
   nameTagSize: {x: 150, y: 44}
@@ -194,8 +198,8 @@ MonoBehaviour:
   m_text: "\uC800 \uC55E\uAE4C\uC9C0 \uAC78\uC5B4\uAC00\uAE34 \uB108\uBB34 \uBA40\uC9C0?
     \uD0C8 \uAC78 \uD558\uB098 \uB9CC\uB4E4\uC5B4 \uC904\uAC8C!"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
-  m_sharedMaterial: {fileID: -2632397469392534838, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  m_sharedMaterial: {fileID: 5173919011705305390, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -485,8 +489,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\uC870\uB825\uC790"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
-  m_sharedMaterial: {fileID: -2632397469392534838, guid: 982fc86045b314d4499951e4ce146a4b, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
+  m_sharedMaterial: {fileID: 5173919011705305390, guid: 362fc842fa2fc744ca57f1f18df60513, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -516,7 +520,7 @@ MonoBehaviour:
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
   m_fontSizeMax: 72
-  m_fontStyle: 1
+  m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
   m_textAlignment: 65535

@@ -102,15 +102,12 @@ namespace VaroGO.Client
             Snap.Stuck = !Snap.Unlocked && Model.Solve(Snap.RoomA, Snap.RoomB, Snap.Open, Snap.Keys, Snap.Spent, false) == null;
         }
 
-        // 함정 (사용자 결정 2026-12-12): 미로 전체 천장이 무너지고, 들어와 있는 사람 모두 자기 시작 방에서 부활한다.
-        // 배치·주운 열쇠·열린 색·단서는 그대로. 시작 방에서 다시 모일 수 없으면 막힘 → 새 배치.
-        // 출구 봉인이 이미 풀렸으면 문을 더 바꿀 수 없으므로 출구 방에서 부활한다 (갇힘 방지).
+        // 함정 (사용자 결정 2026-12-12): 미로 전체 천장이 무너지고 미로가 통째로 초기화된다 (새 배치, 열쇠·단서·열린 색·봉인 처음부터).
+        // 들어와 있던 사람은 앞마당 입구 포털 앞에서 부활해 포털로 다시 들어간다 (막힘 뒤 새 배치와 같음).
         void CollapseAll()
         {
-            if (Snap.HasEntered(0)) Snap.RoomA = Snap.PrevA = Snap.Unlocked ? Model.Exit : Model.Starts[0];
-            if (Snap.HasEntered(1)) Snap.RoomB = Snap.PrevB = Snap.Unlocked ? Model.Exit : Model.Starts[1];
+            Restart();
             Snap.Collapse = (Snap.Collapse + 1) & 255;
-            CheckStuck();
         }
 
         void Warp(int actor) { if (actor == 0) Snap.WarpA++; else Snap.WarpB++; }

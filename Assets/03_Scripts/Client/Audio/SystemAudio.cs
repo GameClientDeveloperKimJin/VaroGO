@@ -55,7 +55,7 @@ namespace VaroGO.Client
         void Enter(string name)
         {
             scene = name;
-            Toggle(ref titleBgm, name == TitleScene, "bgm_ttl_theme", AudioKind.Bgm, BgmVolume);
+            Toggle(ref titleBgm, name == TitleScene, "bgm_ttl_whimsical", AudioKind.Bgm, BgmVolume);
             Toggle(ref titleWind, name == TitleScene, "amb_ttl_forest_wind", AudioKind.Bgm, 0.3f);
             Toggle(ref lobbyBgm, name == LobbyScene, "bgm_lob_theme", AudioKind.Bgm, BgmVolume);
             wasInRoom = false;

@@ -6,13 +6,12 @@ using VaroGO.Shared;
 
 namespace VaroGO.Client
 {
-    // Stage2 Z8 마법의 돌. 2026-12-12 KJ: 두 사람이 발판을 밟으면 → 어두워지며 엔딩 영상 → 타이틀 씬. CLEAR 화면은 없앴다.
+    // Stage2 Z8 마법의 돌. 2026-12-12 KJ: 두 사람이 발판을 밟으면 → 바로 엔딩 영상 → 타이틀 씬. CLEAR 화면은 없앴다.
     // (선돌·돌 상승 연출은 엔딩 영상과 같은 장면이라 게임 안에서는 재생하지 않는다)
     // 영상은 각자 건너뛸 수 있고, 온라인은 둘 다 끝날 때까지 검은 화면에서 기다렸다가 같이 나간다
     // (NetSession의 코스 준비 표시를 다시 쓴다: 방장이 비우고, 영상이 끝난 PC가 준비를 보낸다).
     public class MagicStoneFinale : MonoBehaviour
     {
-        const float DelaySeconds = 0.6f, FadeSeconds = 1f;
         const float PartnerWaitSeconds = 60f;
         const string TitleScene = "TitleScene";
 
@@ -71,8 +70,6 @@ namespace VaroGO.Client
             if (startedAt >= 0f) return;
             startedAt = Time.unscaledTime;
             if (GameServices.IsOnline && NetSession.Instance != null) NetSession.Instance.ResetCourseReady(); // 방장만 실제로 비운다
-            GameAudio.Play2D("sfx_s2_finale_activate", 0.9f);
-            GameAudio.Play2D("ui_com_stage_clear", 0.7f);
             Debug.Log("[Z8] 두 사람 발판 도착 → 엔딩 영상");
         }
 
@@ -90,9 +87,8 @@ namespace VaroGO.Client
 
             if (!videoStarted)
             {
-                if (Time.unscaledTime - startedAt < DelaySeconds) return;
                 videoStarted = true;
-                ending = CutsceneVideo.Play(CutsceneVideo.Ending, PingHud.Skin != null ? PingHud.Skin.font : null, true, FadeSeconds);
+                ending = CutsceneVideo.Play(CutsceneVideo.Ending, PingHud.Skin != null ? PingHud.Skin.font : null, true);
             }
             if (ending != null && !ending.Done) return;
 

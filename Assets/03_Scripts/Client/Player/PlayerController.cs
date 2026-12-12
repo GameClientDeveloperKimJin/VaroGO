@@ -108,6 +108,7 @@ namespace VaroGO.Client
             carryHand = value != null ? FindChildRecursive(value.transform, CarryHandBone) : null;
             carryHandL = value != null ? FindChildRecursive(value.transform, CarryHandBoneL) : null;
             carryBack = value != null ? FindChildRecursive(value.transform, CarryBackBone) : null;
+            stunHead = value != null ? FindChildRecursive(value.transform, StunHeadBone) : null;
         }
 
         static Transform FindChildRecursive(Transform root, string childName)

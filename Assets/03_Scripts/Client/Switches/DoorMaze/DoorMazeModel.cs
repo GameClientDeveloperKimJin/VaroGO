@@ -214,7 +214,7 @@ namespace VaroGO.Client
                 if (!a.Execute(DoorMazeCommand.Portal, 0, 0, a.Round, now) || a.Snap.Cleared) throw new Exception("포털 한 명 판정 seed=" + seed);
                 if (!a.Execute(DoorMazeCommand.Portal, 1, 0, a.Round, now) || !a.Snap.Cleared) throw new Exception("공동 통과 실패 seed=" + seed);
 
-                // 함정: 천장 붕괴 1회, 둘 다 자기 시작 방으로, 열쇠·열린 색은 그대로
+                // 함정: 천장 붕괴 1회, 새 배치로 통째로 초기화, 입장도 풀려 입구 포털부터 다시
                 var t = new DoorMazeAuthority(seed);
                 t.Execute(DoorMazeCommand.Enter, 0, 0, t.Round, 0f); t.Execute(DoorMazeCommand.Enter, 1, 0, t.Round, 0f);
                 int trap = l.Traps[0], edgeToTrap = -1;
@@ -223,11 +223,14 @@ namespace VaroGO.Client
                 {
                     int beside = l.From[edgeToTrap] == trap ? l.To[edgeToTrap] : l.From[edgeToTrap];
                     t.Snap.RoomA = beside; t.Snap.Open = l.Color[edgeToTrap];
-                    int open = t.Snap.Open, keysBefore = t.Snap.Keys, collapse = t.Snap.Collapse;
+                    t.Snap.Keys = 3; t.Snap.Spent = 1; t.Snap.Clues = 5; // 초기화되는지 보려고 채워 둔다
+                    int collapse = t.Snap.Collapse, round = t.Round;
                     if (!t.Execute(DoorMazeCommand.Move, 0, trap, t.Round, 0f)) throw new Exception("함정 이동 거절 seed=" + seed);
-                    if (t.Snap.RoomA != l.Starts[0] || t.Snap.RoomB != l.Starts[1] || t.Snap.Collapse != collapse + 1 || t.Snap.Open != open || t.Snap.Keys != keysBefore) throw new Exception("함정 복귀 이상 seed=" + seed);
+                    if (t.Snap.RoomA != t.Model.Starts[0] || t.Snap.RoomB != t.Model.Starts[1] || t.Snap.Collapse != collapse + 1 || t.Snap.Entered != 0) throw new Exception("함정 복귀 이상 seed=" + seed);
+                    if (t.Round != round + 1 || t.Model.Seed == l.Seed || t.Snap.Keys != 0 || t.Snap.Spent != 0 || t.Snap.Clues != 0 || t.Snap.Open != 0 || t.Snap.Stuck) throw new Exception("함정 초기화 이상 seed=" + seed);
+                    if (t.Execute(DoorMazeCommand.Move, 0, trap, round, 0f)) throw new Exception("함정 뒤 지난 라운드 요청 허용 seed=" + seed);
                     var packed = new DoorMazeSnap(); packed.CopyFrom(t.Snap);
-                    if (packed.Collapse != t.Snap.Collapse || packed.Open != open || packed.Stuck != t.Snap.Stuck) throw new Exception("붕괴 값 전송 이상 seed=" + seed);
+                    if (packed.Collapse != t.Snap.Collapse || packed.Open != t.Snap.Open || packed.Stuck != t.Snap.Stuck) throw new Exception("붕괴 값 전송 이상 seed=" + seed);
                 }
                 // 잘못된 방 봉인은 반응 없음
                 var w = new DoorMazeAuthority(seed);
