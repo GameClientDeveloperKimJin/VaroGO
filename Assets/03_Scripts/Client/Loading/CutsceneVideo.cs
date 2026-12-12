@@ -211,6 +211,12 @@ namespace VaroGO.Client.Loading
         void OnDestroy()
         {
             if (!Done || keepBlack) Restore(); // 영상 도중 씬이 바뀌었거나, 검은 화면을 남겨 둔 경우
+            if (keepBlack)
+            {
+                // 엔딩 뒤에는 타이틀(메뉴)로 간다. 게임 중의 커서 잠금을 되살리면 타이틀에서 입력이 안 된다
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
             if (texture != null) texture.Release();
         }
     }
